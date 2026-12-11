@@ -2,7 +2,7 @@ import type { Request, Response } from "express";
 
 // Load the Express app lazily so import failures become a controlled response
 // instead of Vercel's opaque FUNCTION_INVOCATION_FAILED page.
-const appPromise = import("../server/_core/app").then(({ createApp }) => createApp());
+const appPromise = import("./app").then(({ createApp }) => createApp());
 
 export default async function handler(req: Request, res: Response) {
   try {

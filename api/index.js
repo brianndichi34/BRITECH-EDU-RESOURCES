@@ -1070,7 +1070,7 @@ var init_app = __esm({
   }
 });
 
-// api/index.ts
+// server/_core/vercelHandler.ts
 var appPromise = Promise.resolve().then(() => (init_app(), app_exports)).then(({ createApp: createApp2 }) => createApp2());
 async function handler(req, res) {
   try {
