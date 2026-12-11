@@ -1,25 +1,157 @@
 import { Button } from "@/components/ui/button";
-import { Loader2 } from "lucide-react";
-import { Streamdown } from 'streamdown';
+import { cn } from "@/lib/utils";
+import { trpc } from "@/lib/trpc";
+import { useAuth } from "@/_core/hooks/useAuth";
+import { startLogin } from "@/const";
+import {
+  ArrowRight, BookOpen, Check, ChevronDown, CircleHelp, ClipboardCheck,
+  Download, FileText, FlaskConical, GraduationCap, LayoutDashboard, LockKeyhole,
+  Menu, Pencil, RefreshCw, Search, Send, ShieldCheck, Sparkles, Table2,
+  UserRound, X
+} from "lucide-react";
+import { useMemo, useState } from "react";
 
-/**
- * All content in this page are only for example, replace with your own feature implementation
- * When building pages, remember your instructions in Frontend Workflow, Frontend Best Practices, Design Guide and Common Pitfalls
- */
+type Level = "Primary School" | "Junior School" | "Senior School";
+type Pathway = "STEM" | "Social Sciences" | "Arts and Sports Science";
+
+const gradeOptions: Record<Level, string[]> = {
+  "Primary School": ["PP1", "PP2", "Grade 1", "Grade 2", "Grade 3", "Grade 4", "Grade 5", "Grade 6"],
+  "Junior School": ["Grade 7", "Grade 8", "Grade 9"],
+  "Senior School": ["Grade 10", "Grade 11", "Grade 12"],
+};
+
+const subjects: Record<Level, Record<string, string[]>> = {
+  "Primary School": {
+    PP1: ["Language Activities", "Mathematical Activities", "Environmental Activities", "Creative Activities"],
+    PP2: ["Language Activities", "Mathematical Activities", "Environmental Activities", "Creative Activities"],
+    "Grade 1": ["English", "Kiswahili", "Mathematics", "Environmental Activities", "Creative Activities"],
+    "Grade 2": ["English", "Kiswahili", "Mathematics", "Environmental Activities", "Creative Activities"],
+    "Grade 3": ["English", "Kiswahili", "Mathematics", "Environmental Activities", "Creative Activities"],
+    "Grade 4": ["English", "Kiswahili", "Mathematics", "Science & Technology", "Social Studies"],
+    "Grade 5": ["English", "Kiswahili", "Mathematics", "Science & Technology", "Social Studies"],
+    "Grade 6": ["English", "Kiswahili", "Mathematics", "Science & Technology", "Social Studies"],
+  },
+  "Junior School": {
+    "Grade 7": ["English", "Kiswahili", "Mathematics", "Integrated Science", "Social Studies", "Business Studies"],
+    "Grade 8": ["English", "Kiswahili", "Mathematics", "Integrated Science", "Social Studies", "Business Studies"],
+    "Grade 9": ["English", "Kiswahili", "Mathematics", "Integrated Science", "Social Studies", "Business Studies"],
+  },
+  "Senior School": {
+    "Grade 10": ["Core Mathematics", "English", "Kiswahili", "Biology", "Chemistry", "Physics"],
+    "Grade 11": ["Core Mathematics", "English", "Kiswahili", "Biology", "Chemistry", "Physics"],
+    "Grade 12": ["Core Mathematics", "English", "Kiswahili", "Biology", "Chemistry", "Physics"],
+  },
+};
+
+const pathwaySubjects: Record<Pathway, string[]> = {
+  STEM: ["Advanced Mathematics", "Computer Science", "Agriculture", "Biology", "Chemistry", "Physics", "Technical Studies"],
+  "Social Sciences": ["Geography", "History & Citizenship", "Business Studies", "Economics", "Psychology", "Literature"],
+  "Arts and Sports Science": ["Fine Arts", "Music", "Theatre & Film", "Sports & Recreation", "Dance", "Media Studies"],
+};
+
+const documentTypes = [
+  ["Schemes of Work", "Plan every lesson with outcomes, activities and assessment."],
+  ["Lesson Plans", "Turn a topic into a teachable, timed classroom flow."],
+  ["Lesson Notes", "Clear teacher notes with examples and learner checks."],
+  ["Records of Work", "Keep a clean, term-long record of coverage."],
+  ["Assessment Tools", "Create classroom-ready assessment activities."],
+  ["Assessment Rubrics", "Use consistent, competency-based criteria."],
+  ["CATs & Exams", "Set balanced papers for your class."],
+  ["Marking Schemes", "Generate structured answers and scoring guides."],
+  ["Learner Progress Reports", "Write useful, evidence-based feedback."],
+  ["Individual Support Plans", "Plan targeted support for each learner."],
+  ["Remedial Teaching Plans", "Map practical catch-up interventions."],
+  ["Enrichment Activities", "Extend curious learners beyond the core."],
+  ["Practical Activity Guides", "Make resources and safety steps explicit."],
+  ["Project-Based Learning Guides", "Move from question to authentic project."],
+  ["CBE Assessment Records", "Capture competency evidence consistently."],
+  ["Teacher PD Plans", "Build a focused professional learning cycle."],
+  ["Departmental Work Plans", "Align departmental priorities and actions."],
+  ["Termly Teaching Reports", "Summarise progress, gaps and next steps."],
+  ["Annual Teaching Plans", "See the whole learning year at a glance."],
+  ["Timetables", "Balance lessons, rooms and teacher load."],
+  ["Homework & Revision", "Set purposeful practice for home."],
+  ["Question Banks", "Build a reusable bank by strand and skill."],
+  ["Resource Lists", "Know what to prepare before the lesson."],
+  ["Intervention Reports", "Document action, evidence and impact."],
+  ["Co-curricular Plans", "Plan activity, roles and learner participation."],
+  ["Attendance Registers", "Keep a simple, printable class register."],
+  ["Reflection Journals", "Turn weekly reflection into better teaching."],
+  ["Observation Forms", "Make lesson observation focused and fair."],
+  ["Classroom Observation Reports", "Record actionable feedback after a visit."],
+] as const;
+
+const demoRows = [
+  ["1", "1", "Numbers", "Whole numbers", "Learners represent numbers up to 100 using concrete objects.", "Sort bottle tops, count in groups and explain patterns.", "How can we show the same number in different ways?", "Critical thinking • Communication", "Financial literacy", "Responsibility", "Counters, number cards", "Observation + oral questions", ""],
+  ["1", "2", "Numbers", "Whole numbers", "Learners compare and order numbers using >, < and =.", "Pair cards, justify comparisons and create a number line.", "What makes one number greater than another?", "Collaboration • Problem solving", "Inclusion", "Respect", "Number line, cards", "Peer assessment", ""],
+  ["2", "3", "Measurement", "Length", "Learners estimate and measure length using standard units.", "Measure classroom objects and record results in a table.", "When is an estimate useful?", "Creativity • Self-efficacy", "Safety", "Integrity", "Rulers, objects", "Practical task", ""],
+];
+
+function SelectField({ label, value, onChange, options }: { label: string; value: string; onChange: (value: string) => void; options: string[] }) {
+  return <label className="field"><span>{label}</span><div className="select-wrap"><select value={value} onChange={e => onChange(e.target.value)}>{options.map(option => <option key={option}>{option}</option>)}</select><ChevronDown size={16} /></div></label>;
+}
+
+function SectionIcon({ level }: { level: Level }) {
+  if (level === "Primary School") return <BookOpen size={21} />;
+  if (level === "Junior School") return <FlaskConical size={21} />;
+  return <GraduationCap size={21} />;
+}
+
 export default function Home() {
-  // If theme is switchable in App.tsx, we can implement theme toggling like this:
-  // const { theme, toggleTheme } = useTheme();
+  const { user, loading: authLoading } = useAuth();
+  const [level, setLevel] = useState<Level>("Primary School");
+  const [grade, setGrade] = useState("Grade 4");
+  const [pathway, setPathway] = useState<Pathway>("STEM");
+  const [subject, setSubject] = useState("Mathematics");
+  const [docType, setDocType] = useState("Schemes of Work");
+  const [term, setTerm] = useState("Term 1");
+  const [weeks, setWeeks] = useState("10");
+  const [teacher, setTeacher] = useState("Your name");
+  const [school, setSchool] = useState("Your school");
+  const [activeStep, setActiveStep] = useState(1);
+  const [generated, setGenerated] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [mobileNav, setMobileNav] = useState(false);
 
-  return (
-    <div className="min-h-screen flex flex-col">
-      <main>
-        {/* Example: lucide-react for icons */}
-        <Loader2 className="animate-spin" />
-        Example Page
-        {/* Example: Streamdown for markdown rendering */}
-        <Streamdown>Any **markdown** content</Streamdown>
-        <Button variant="default">Example Button</Button>
+  const gradeList = gradeOptions[level];
+  const subjectList = useMemo(() => level === "Senior School" ? pathwaySubjects[pathway] : subjects[level][grade] ?? [], [level, grade, pathway]);
+  const isScheme = docType === "Schemes of Work";
+
+  const changeLevel = (next: Level) => { setLevel(next); const nextGrade = gradeOptions[next][0]; setGrade(nextGrade); setSubject(next === "Senior School" ? pathwaySubjects[pathway][0] : subjects[next][nextGrade][0]); setActiveStep(2); };
+  const changeGrade = (next: string) => { setGrade(next); setSubject(level === "Senior School" ? pathwaySubjects[pathway][0] : subjects[level][next][0]); };
+  const changePathway = (next: Pathway) => { setPathway(next); setSubject(pathwaySubjects[next][0]); };
+
+  return <div className="app-shell">
+    <header className="topbar">
+      <div className="brand"><span className="brand-mark"><BookOpen size={18} strokeWidth={2.5} /></span><span>BRITECH <b>EDU</b></span></div>
+      <div className="topbar-actions"><div className="status-pill"><span className="status-dot" /> CBE resource library live</div><button className="icon-btn mobile-menu" onClick={() => setMobileNav(!mobileNav)}>{mobileNav ? <X /> : <Menu />}</button><Button variant="outline" size="sm" className="account-btn" onClick={() => !user && startLogin()}>{user ? <UserRound size={15} /> : <UserRound size={15} />} {authLoading ? "Checking..." : user ? user.name?.split(" ")[0] : "Teacher login"}</Button></div>
+    </header>
+    <div className={cn("workspace", mobileNav && "nav-open")}>
+      <aside className="sidebar">
+        <div className="rail-label">CREATE A RESOURCE</div>
+        <nav className="step-nav">
+          {[['01', 'Curriculum context', 'Start with the class'], ['02', 'Resource type', 'Choose an output'], ['03', 'Build & preview', 'Review before you pay']].map(([num, title, desc], index) => <button key={num} className={cn("step-item", activeStep === index + 1 && "active", activeStep > index + 1 && "complete")} onClick={() => setActiveStep(index + 1)}><span className="step-number">{activeStep > index + 1 ? <Check size={14} /> : num}</span><span><strong>{title}</strong><small>{desc}</small></span></button>)}
+        </nav>
+        <div className="rail-divider" />
+        <div className="rail-label">YOUR WORKSPACE</div>
+        <button className="rail-link"><LayoutDashboard size={16} /> My documents <span>0</span></button>
+        <button className="rail-link"><ClipboardCheck size={16} /> Saved preferences</button>
+        <div className="sidebar-bottom"><div className="help-card"><CircleHelp size={18} /><div><strong>Need a hand?</strong><p>Our document team can help you get started.</p><a href="mailto:hello@britechedu.co.ke">Talk to us <ArrowRight size={13} /></a></div></div><div className="rail-footer"><ShieldCheck size={14} /> Built for Kenya's CBE curriculum</div></div>
+      </aside>
+      <main className="main-content">
+        <section className="welcome-row"><div><div className="eyebrow"><span className="eyebrow-line" /> TEACHING DOCUMENT STUDIO</div><h1>From curriculum<br /><em>to classroom-ready.</em></h1><p className="lede">Build thoughtful, structured teaching documents for your class in minutes — shaped around Kenya's Competency-Based Education curriculum.</p></div><div className="welcome-note"><Sparkles size={18} /><span><strong>Preview first.</strong><br />Pay only when it is ready.</span></div></section>
+        <section className="studio-grid">
+          <div className="builder-panel">
+            <div className="panel-heading"><div><span className="panel-kicker">STEP {String(activeStep).padStart(2, "0")}</span><h2>{activeStep === 1 ? "Set your curriculum context" : activeStep === 2 ? "Choose what to create" : "Build and preview"}</h2></div><span className="progress-copy">{activeStep} of 3</span></div>
+            {activeStep === 1 && <div className="form-stack"><div className="field-block"><span className="field-label">Curriculum section</span><div className="level-cards">{(Object.keys(gradeOptions) as Level[]).map(item => <button key={item} className={cn("level-card", level === item && "selected")} onClick={() => changeLevel(item)}><span className="level-icon"><SectionIcon level={item} /></span><span><strong>{item}</strong><small>{item === "Primary School" ? "PP1 — Grade 6" : item === "Junior School" ? "Grade 7 — 9" : "Grade 10 — 12"}</small></span>{level === item && <Check size={16} className="selected-check" />}</button>)}</div></div><div className="form-grid"><SelectField label="Grade" value={grade} onChange={changeGrade} options={gradeList} />{level === "Senior School" && <SelectField label="Pathway" value={pathway} onChange={value => changePathway(value as Pathway)} options={Object.keys(pathwaySubjects)} />}<SelectField label="Learning area / subject" value={subject} onChange={setSubject} options={subjectList} /></div><div className="form-actions"><span className="helper-text"><ShieldCheck size={14} /> Curriculum-aware choices</span><Button onClick={() => setActiveStep(2)}>Continue to resource <ArrowRight size={16} /></Button></div></div>}
+            {activeStep === 2 && <div className="form-stack"><div className="document-search"><Search size={17} /><input placeholder="Search resource types" /><span>30 resources</span></div><div className="document-list">{documentTypes.map(([title, description]) => <button key={title} className={cn("document-option", docType === title && "selected")} onClick={() => setDocType(title)}><span className="doc-icon"><FileText size={17} /></span><span><strong>{title}</strong><small>{description}</small></span>{docType === title && <Check size={16} className="selected-check" />}</button>)}</div><div className="form-actions"><button className="back-link" onClick={() => setActiveStep(1)}>Back</button><Button onClick={() => setActiveStep(3)}>Configure {docType} <ArrowRight size={16} /></Button></div></div>}
+            {activeStep === 3 && <div className="form-stack"><div className="selected-resource"><span className="doc-icon"><FileText size={17} /></span><div><span>Generating for</span><strong>{docType}</strong><small>{level} · {grade} · {subject}</small></div><button onClick={() => setActiveStep(2)}>Change</button></div><div className="form-grid"><SelectField label="Academic term" value={term} onChange={setTerm} options={["Term 1", "Term 2", "Term 3"]} /><label className="field"><span>Teaching weeks</span><input value={weeks} onChange={e => setWeeks(e.target.value)} /></label><label className="field"><span>Teacher name</span><input value={teacher} onChange={e => setTeacher(e.target.value)} /></label><label className="field"><span>School name</span><input value={school} onChange={e => setSchool(e.target.value)} /></label></div>{isScheme && <div className="advanced-options"><div className="advanced-title"><Table2 size={16} /><span><strong>Advanced scheme options</strong><small>These details help us shape a document that fits your school.</small></span></div><div className="chip-row"><button className="choice-chip selected">Learner-centred</button><button className="choice-chip">Project-based</button><button className="choice-chip">Practical & local resources</button></div><textarea placeholder="Anything else the teacher should consider? e.g. school calendar dates, available resources..." /></div>}<div className="form-actions"><button className="back-link" onClick={() => setActiveStep(2)}>Back</button><Button onClick={() => setGenerated(true)}><Sparkles size={16} /> {generated ? "Regenerate preview" : "Generate preview"}</Button></div><p className="form-disclaimer"><LockKeyhole size={13} /> Your draft is private. No account needed to preview.</p></div>}
+          </div>
+          <div className="preview-panel"><div className="preview-toolbar"><div><span className="panel-kicker">LIVE PREVIEW</span><strong>{generated ? `${docType} · ${term}` : "Your document will appear here"}</strong></div><div className="preview-tools"><button className="icon-btn" title="Edit" onClick={() => setEditing(!editing)} disabled={!generated}><Pencil size={15} /></button><button className="icon-btn" title="Regenerate" onClick={() => setGenerated(false)} disabled={!generated}><RefreshCw size={15} /></button><span className="zoom">100%</span></div></div>{!generated ? <div className="preview-empty"><div className="empty-illustration"><FileText size={34} /></div><h3>A clearer plan starts here.</h3><p>Choose your context and a resource type. We will shape a structured preview before you spend a shilling.</p><div className="empty-points"><span><Check size={13} /> Editable draft</span><span><Check size={13} /> Page-ready layout</span><span><Check size={13} /> Pay after review</span></div></div> : <div className="paper-wrap"><article className="paper"><div className="paper-topline"><span>BRITECH EDU RESOURCES</span><span>{term} · {new Date().getFullYear()}</span></div><div className="paper-title"><span className="paper-label">{level.toUpperCase()} · {grade.toUpperCase()}</span><h3>{docType}</h3><p>{subject} · {school} · {teacher}</p></div><div className="paper-meta"><span><b>Academic year</b> 2026</span><span><b>Term</b> {term}</span><span><b>Weeks</b> {weeks}</span></div><div className="paper-rule" />{isScheme ? <div className="table-scroll"><table><thead><tr>{["Week", "Lesson", "Strand / sub-strand", "Specific learning outcomes", "Suggested experiences", "Assessment"].map(label => <th key={label}>{label}</th>)}</tr></thead><tbody>{demoRows.map(row => <tr key={row[0] + row[1]}>{row.slice(0, 2).map(cell => <td key={cell}>{cell}</td>)}<td><strong>{row[2]}</strong><br />{row[3]}</td><td>{editing ? <textarea defaultValue={row[4]} /> : row[4]}</td><td>{row[11]}</td></tr>)}</tbody></table></div> : <div className="generic-preview"><h4>Learning intention</h4><p>Learners will connect the topic to a real classroom context and explain their thinking using appropriate subject language.</p><h4>Teacher preparation</h4><p>Prepare learner-friendly examples, locally available materials and a short check for understanding.</p><div className="note-box"><strong>Curriculum check</strong><span>This preview is structured for editing. Add or upload your verified curriculum design before final generation so strands and outcomes remain authoritative.</span></div></div>}<div className="paper-footer"><span>Draft preview · Not yet purchased</span><span>Page 1 of 3</span></div></article><div className="preview-bottom"><div><span className="price-label">READY WHEN YOU ARE</span><strong>KSh {isScheme ? "250" : "150"}</strong><small>One-time document purchase</small></div><Button onClick={() => alert("M-Pesa STK Push setup is ready for your Daraja credentials.")}><Send size={15} /> Pay with M-Pesa</Button></div></div>}</div>
+        </section>
+        <section className="trust-strip"><div><ShieldCheck size={17} /><span><strong>Built around Kenya's curriculum</strong><small>Structured for CBE teaching practice</small></span></div><div><ClipboardCheck size={17} /><span><strong>Preview before payment</strong><small>Make corrections while it is still a draft</small></span></div><div><Download size={17} /><span><strong>Download when verified</strong><small>Word, PDF and print-ready formats</small></span></div></section>
       </main>
     </div>
-  );
+    <footer className="site-footer"><span>© 2026 BRITECH EDU RESOURCES</span><span>Made for teachers, by people who understand the classroom.</span><span><a href="#">Curriculum library</a><a href="#">Help centre</a></span></footer>
+  </div>;
 }
