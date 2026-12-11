@@ -1,8 +1,15 @@
-import { createApp } from "../server/_core/app";
+import type { Request, Response } from "express";
 
-// Vercel invokes the Express app as a serverless function for /api/* routes.
-const app = createApp();
+// Load the Express app lazily so import failures become a controlled response
+// instead of Vercel's opaque FUNCTION_INVOCATION_FAILED page.
+const appPromise = import("../server/_core/app").then(({ createApp }) => createApp());
 
-export default function handler(req: Parameters<typeof app>[0], res: Parameters<typeof app>[1]) {
-  return app(req, res);
+export default async function handler(req: Request, res: Response) {
+  try {
+    const app = await appPromise;
+    return app(req, res);
+  } catch (error) {
+    console.error("[Vercel API] Failed to initialize application", error);
+    return res.status(500).json({ error: "API initialization failed." });
+  }
 }
