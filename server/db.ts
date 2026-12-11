@@ -145,9 +145,18 @@ export async function getUserByEmail(email: string) {
 
 async function ensureEmailAuthSchema(db: ReturnType<typeof createDb>) {
   if (_emailAuthSchemaReady) return;
-  await db.execute(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS passwordHash varchar(255)`);
-  await db.execute(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS passwordExpiresAt timestamp`);
-  await db.execute(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS mustChangePassword boolean NOT NULL DEFAULT false`);
+  const addColumn = async (statement: ReturnType<typeof sql>) => {
+    try {
+      await db.execute(statement);
+    } catch (error) {
+      const code = (error as { code?: unknown } | null)?.code;
+      const message = String(error);
+      if (code !== "ER_DUP_FIELDNAME" && !/duplicate column|already exists/i.test(message)) throw error;
+    }
+  };
+  await addColumn(sql`ALTER TABLE users ADD COLUMN passwordHash varchar(255)`);
+  await addColumn(sql`ALTER TABLE users ADD COLUMN passwordExpiresAt timestamp`);
+  await addColumn(sql`ALTER TABLE users ADD COLUMN mustChangePassword boolean NOT NULL DEFAULT false`);
   _emailAuthSchemaReady = true;
 }
 
