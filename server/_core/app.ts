@@ -5,7 +5,6 @@ import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { registerStorageProxy } from "./storageProxy";
-import { loginWithTemporaryPassword, requestTemporaryPassword } from "./emailAuth";
 
 /** Build the API app without binding a port, for local and serverless runtimes. */
 export function createApp() {
@@ -23,6 +22,7 @@ export function createApp() {
   registerOAuthRoutes(app);
   app.post("/api/auth/request-temporary-password", async (req, res) => {
     try {
+      const { requestTemporaryPassword } = await import("./emailAuth");
       const result = await requestTemporaryPassword(req.body?.email, req.body?.role);
       res.json(result);
     } catch (error) {
@@ -32,6 +32,7 @@ export function createApp() {
   });
   app.post("/api/auth/login", async (req, res) => {
     try {
+      const { loginWithTemporaryPassword } = await import("./emailAuth");
       await loginWithTemporaryPassword(req, res, req.body?.email, req.body?.password, req.body?.role);
     } catch {
       res.status(401).json({ error: "Unable to sign in with the temporary password." });
