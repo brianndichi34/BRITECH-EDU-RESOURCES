@@ -5,9 +5,9 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { startLogin } from "@/const";
 import {
   ArrowRight, BookOpen, Check, ChevronDown, CircleHelp, ClipboardCheck,
-  Download, FileText, FlaskConical, GraduationCap, LayoutDashboard, LockKeyhole,
-  Menu, Pencil, RefreshCw, Search, Send, ShieldCheck, Sparkles, Table2,
-  UserRound, X
+  Clock3, Download, FileText, FlaskConical, GraduationCap, LayoutDashboard, LockKeyhole,
+  Menu, Pencil, Plus, RefreshCw, Search, Send, ShieldCheck, Sparkles, Table2,
+  UserRound, WalletCards, X
 } from "lucide-react";
 import { useMemo, useState } from "react";
 
@@ -99,6 +99,7 @@ function SectionIcon({ level }: { level: Level }) {
 
 export default function Home() {
   const { user, loading: authLoading } = useAuth();
+  const [dashboardView, setDashboardView] = useState<"home" | "schemes" | "plans" | "profile">("home");
   const [level, setLevel] = useState<Level>("Primary School");
   const [grade, setGrade] = useState("Grade 4");
   const [pathway, setPathway] = useState<Pathway>("STEM");
@@ -120,10 +121,17 @@ export default function Home() {
   const changeLevel = (next: Level) => { setLevel(next); const nextGrade = gradeOptions[next][0]; setGrade(nextGrade); setSubject(next === "Senior School" ? pathwaySubjects[pathway][0] : subjects[next][nextGrade][0]); setActiveStep(2); };
   const changeGrade = (next: string) => { setGrade(next); setSubject(level === "Senior School" ? pathwaySubjects[pathway][0] : subjects[level][next][0]); };
   const changePathway = (next: Pathway) => { setPathway(next); setSubject(pathwaySubjects[next][0]); };
+  const openGenerator = (nextDocType?: string) => {
+    if (nextDocType) setDocType(nextDocType);
+    setDashboardView("home");
+    setActiveStep(nextDocType ? 3 : 1);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
 
   return <div className="app-shell">
     <header className="topbar">
       <div className="brand"><span className="brand-mark"><img src="/manus-storage/public/async-images/ria4tUiC1Uem1NnLp3ckbf/image-1.webp" alt="" /></span><span>BRITECH <b>EDU</b></span></div>
+      <nav className="dashboard-nav" aria-label="Dashboard navigation"><button className={cn(dashboardView === "home" && "active")} onClick={() => setDashboardView("home")}>Home</button><button className={cn(dashboardView === "schemes" && "active")} onClick={() => setDashboardView("schemes")}>Schemes</button><button className={cn(dashboardView === "plans" && "active")} onClick={() => setDashboardView("plans")}>Plans</button><button className={cn(dashboardView === "profile" && "active")} onClick={() => setDashboardView("profile")}>Profile</button></nav>
       <div className="topbar-actions"><div className="status-pill"><span className="status-dot" /> CBE resource library live</div><button className="icon-btn mobile-menu" onClick={() => setMobileNav(!mobileNav)}>{mobileNav ? <X /> : <Menu />}</button><Button variant="outline" size="sm" className="account-btn" onClick={() => !user && startLogin()}>{user ? <UserRound size={15} /> : <UserRound size={15} />} {authLoading ? "Checking..." : user ? user.name?.split(" ")[0] : "Teacher login"}</Button></div>
     </header>
     <div className={cn("workspace", mobileNav && "nav-open")}>
@@ -139,6 +147,14 @@ export default function Home() {
         <div className="sidebar-bottom"><div className="help-card"><CircleHelp size={18} /><div><strong>Need a hand?</strong><p>Our document team can help you get started.</p><a href="mailto:hello@britechedu.co.ke">Talk to us <ArrowRight size={13} /></a></div></div><div className="rail-footer"><ShieldCheck size={14} /> Built for Kenya's CBE curriculum</div></div>
       </aside>
       <main className="main-content">
+        <section className="dashboard-overview">
+          <div className="dashboard-heading"><div><span className="eyebrow"><span className="eyebrow-line" /> TEACHER DASHBOARD</span><h2>{dashboardView === "home" ? "Plan your next great lesson." : dashboardView === "schemes" ? "Your teaching schemes." : dashboardView === "plans" ? "Choose a plan that fits your school." : "Your BRITECH profile."}</h2><p>Pick up where you left off or start a new classroom-ready resource.</p></div><Button size="sm" onClick={() => openGenerator("Schemes of Work")}><Plus size={15} /> Create scheme</Button></div>
+          <div className="quick-actions"><button onClick={() => openGenerator("Schemes of Work")}><span className="quick-icon"><Table2 size={18} /></span><span><strong>Create a scheme</strong><small>Plan weeks, lessons and assessment</small></span><ArrowRight size={15} /></button><button onClick={() => openGenerator("Lesson Plans")}><span className="quick-icon"><FileText size={18} /></span><span><strong>Create a lesson plan</strong><small>Build a timed classroom flow</small></span><ArrowRight size={15} /></button><button onClick={() => { setDashboardView("home"); setActiveStep(2); window.scrollTo({ top: 0, behavior: "smooth" }); }}><span className="quick-icon"><BookOpen size={18} /></span><span><strong>Browse resources</strong><small>Choose from 30 CBE document types</small></span><ArrowRight size={15} /></button></div>
+          {dashboardView === "home" && <div className="dashboard-lower"><div className="recent-card"><div className="section-title"><span><strong>Recent work</strong><small>Your latest drafts and purchased resources</small></span><button onClick={() => setDashboardView("schemes")}>View all</button></div><div className="recent-empty"><Clock3 size={18} /><span><strong>No documents yet</strong><small>Your generated schemes and lesson plans will appear here.</small></span><button onClick={() => openGenerator()}>Start creating <ArrowRight size={13} /></button></div></div><div className="balance-card"><WalletCards size={20} /><span><small>RESOURCE CREDITS</small><strong>Free previews</strong><em>Preview before you pay</em></span></div></div>}
+          {dashboardView === "schemes" && <div className="dashboard-panel"><div className="section-title"><span><strong>Schemes of Work</strong><small>Keep your term planning together in one place.</small></span><Button size="sm" onClick={() => openGenerator("Schemes of Work")}><Plus size={14} /> New scheme</Button></div><div className="recent-empty"><Table2 size={18} /><span><strong>No saved schemes yet</strong><small>Create your first scheme with the CBE-aware generator below.</small></span><button onClick={() => openGenerator("Schemes of Work")}>Create scheme <ArrowRight size={13} /></button></div></div>}
+          {dashboardView === "plans" && <div className="dashboard-panel plan-options"><div><strong>Preview first, purchase when ready.</strong><p>BRITECH keeps generation open to everyone. Create and review a draft before choosing a paid download.</p></div><div className="plan-badge">PAY AS YOU GO<br /><b>From KSh 150</b></div></div>}
+          {dashboardView === "profile" && <div className="dashboard-panel profile-panel"><UserRound size={20} /><span><strong>{user ? user.name : "Guest teacher"}</strong><small>{user ? "Account connected — saved documents will appear here." : "You can generate as a guest. Log in to save preferences and purchases."}</small></span><Button variant="outline" size="sm" onClick={() => !user && startLogin()}>{user ? "Account active" : "Log in / Register"}</Button></div>}
+        </section>
         <section className="welcome-row"><div><div className="eyebrow"><span className="eyebrow-line" /> TEACHING DOCUMENT STUDIO</div><h1>From curriculum<br /><em>to classroom-ready.</em></h1><p className="lede">Build thoughtful, structured teaching documents for your class in minutes — shaped around Kenya's Competency-Based Education curriculum.</p></div><div className="welcome-note"><Sparkles size={18} /><span><strong>Preview first.</strong><br />Pay only when it is ready.</span></div></section>
         <section className="studio-grid">
           <div className="builder-panel">
