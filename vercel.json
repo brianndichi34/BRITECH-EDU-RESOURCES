@@ -3,8 +3,9 @@
   "buildCommand": "pnpm build",
   "outputDirectory": "public",
   "routes": [
-    { "src": "/api/(.*)", "dest": "/api/index.ts" },
     { "handle": "filesystem" },
+    { "src": "/api/health", "dest": "/api/health.ts" },
+    { "src": "/api/(.*)", "dest": "/api/index.ts" },
     { "src": "/(.*)", "dest": "/index.html" }
   ]
 }
