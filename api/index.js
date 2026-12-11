@@ -127,7 +127,7 @@ var init_env = __esm({
 });
 
 // server/db.ts
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
 function isConnectionLost(error) {
@@ -135,8 +135,8 @@ function isConnectionLost(error) {
   return typeof code === "string" && CONNECTION_LOST_CODES.has(code);
 }
 function isReadStatement(query) {
-  const sql = typeof query === "string" ? query : query?.sql;
-  return typeof sql === "string" && /^\s*(select|show)\b/i.test(sql);
+  const sql2 = typeof query === "string" ? query : query?.sql;
+  return typeof sql2 === "string" && /^\s*(select|show)\b/i.test(sql2);
 }
 function createDb(uri) {
   const pool = mysql.createPool({
@@ -224,14 +224,23 @@ async function getUserByOpenId(openId) {
     console.warn("[Database] Cannot get user: database not available");
     return void 0;
   }
+  await ensureEmailAuthSchema(db);
   const result = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
   return result.length > 0 ? result[0] : void 0;
 }
 async function getUserByEmail(email) {
   const db = await getDb();
   if (!db) return void 0;
+  await ensureEmailAuthSchema(db);
   const result = await db.select().from(users).where(eq(users.email, email)).limit(1);
   return result[0];
+}
+async function ensureEmailAuthSchema(db) {
+  if (_emailAuthSchemaReady) return;
+  await db.execute(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS passwordHash varchar(255)`);
+  await db.execute(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS passwordExpiresAt timestamp`);
+  await db.execute(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS mustChangePassword boolean NOT NULL DEFAULT false`);
+  _emailAuthSchemaReady = true;
 }
 async function setTemporaryPassword(userId, passwordHash, expiresAt) {
   const db = await getDb();
@@ -245,7 +254,7 @@ async function createEmailUser(email, name, role) {
   await db.insert(users).values({ openId, email, name, role, loginMethod: "temporary-password" });
   return getUserByOpenId(openId);
 }
-var IDLE_TIMEOUT_MS, CONNECTION_LOST_CODES, _db;
+var IDLE_TIMEOUT_MS, CONNECTION_LOST_CODES, _db, _emailAuthSchemaReady;
 var init_db = __esm({
   "server/db.ts"() {
     "use strict";
@@ -254,6 +263,7 @@ var init_db = __esm({
     IDLE_TIMEOUT_MS = 24e4;
     CONNECTION_LOST_CODES = /* @__PURE__ */ new Set(["PROTOCOL_CONNECTION_LOST", "ECONNRESET", "EPIPE"]);
     _db = null;
+    _emailAuthSchemaReady = false;
   }
 });
 

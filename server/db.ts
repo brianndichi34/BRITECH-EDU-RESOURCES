@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
 import { InsertUser, users } from "../drizzle/schema";
@@ -49,6 +49,7 @@ function createDb(uri: string) {
 }
 
 let _db: ReturnType<typeof createDb> | null = null;
+let _emailAuthSchemaReady = false;
 
 // Lazily create the drizzle instance so local tooling can run without a DB.
 export async function getDb() {
@@ -128,6 +129,7 @@ export async function getUserByOpenId(openId: string) {
     return undefined;
   }
 
+  await ensureEmailAuthSchema(db);
   const result = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
 
   return result.length > 0 ? result[0] : undefined;
@@ -136,8 +138,17 @@ export async function getUserByOpenId(openId: string) {
 export async function getUserByEmail(email: string) {
   const db = await getDb();
   if (!db) return undefined;
+  await ensureEmailAuthSchema(db);
   const result = await db.select().from(users).where(eq(users.email, email)).limit(1);
   return result[0];
+}
+
+async function ensureEmailAuthSchema(db: ReturnType<typeof createDb>) {
+  if (_emailAuthSchemaReady) return;
+  await db.execute(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS passwordHash varchar(255)`);
+  await db.execute(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS passwordExpiresAt timestamp`);
+  await db.execute(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS mustChangePassword boolean NOT NULL DEFAULT false`);
+  _emailAuthSchemaReady = true;
 }
 
 export async function setTemporaryPassword(userId: number, passwordHash: string, expiresAt: Date) {
