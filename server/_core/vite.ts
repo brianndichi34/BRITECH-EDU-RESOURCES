@@ -21,6 +21,15 @@ export async function setupVite(app: Express, server: Server) {
     appType: "custom",
   });
 
+  const routesManifest = path.resolve(
+    import.meta.dirname,
+    "../..",
+    "public",
+    "manus-routes.json"
+  );
+  app.get("/manus-routes.json", (_req, res) =>
+    res.type("application/json").sendFile(routesManifest)
+  );
   app.use(vite.middlewares);
   app.use("*", async (req, res, next) => {
     const url = req.originalUrl;
@@ -56,6 +65,11 @@ export function serveStatic(app: Express) {
     );
   }
 
+  app.get("/manus-routes.json", (_req, res) =>
+    res
+      .type("application/json")
+      .sendFile(path.join(distPath, "manus-routes.json"))
+  );
   app.use(express.static(distPath));
 
   // the app's not-found page keeps a real 404 status for crawlers
