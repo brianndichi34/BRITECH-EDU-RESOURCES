@@ -133,4 +133,25 @@ export async function getUserByOpenId(openId: string) {
   return result.length > 0 ? result[0] : undefined;
 }
 
+export async function getUserByEmail(email: string) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db.select().from(users).where(eq(users.email, email)).limit(1);
+  return result[0];
+}
+
+export async function setTemporaryPassword(userId: number, passwordHash: string, expiresAt: Date) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.update(users).set({ passwordHash, passwordExpiresAt: expiresAt, mustChangePassword: true, loginMethod: "temporary-password" }).where(eq(users.id, userId));
+}
+
+export async function createEmailUser(email: string, name: string, role: "user" | "admin") {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const openId = `email:${email}`;
+  await db.insert(users).values({ openId, email, name, role, loginMethod: "temporary-password" });
+  return getUserByOpenId(openId);
+}
+
 // TODO: add feature queries here as your schema grows.

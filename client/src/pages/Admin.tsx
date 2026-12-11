@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { startLogin } from "@/const";
+import { EmailLoginDialog } from "@/components/EmailLoginDialog";
 import { useAuth } from "@/_core/hooks/useAuth";
 import {
   BarChart3,
@@ -39,6 +39,7 @@ export default function Admin() {
   });
   const [activeProvider, setActiveProvider] = useState("OpenAI");
   const [saved, setSaved] = useState(false);
+  const [loginOpen, setLoginOpen] = useState(true);
   const isAdmin = user?.role === "admin";
   const activeCount = useMemo(
     () => Object.keys(prices).length || resources.length,
@@ -58,6 +59,7 @@ export default function Admin() {
   if (!user)
     return (
       <div className="admin-shell">
+        <EmailLoginDialog open={loginOpen} onClose={() => setLoginOpen(false)} defaultRole="admin" />
         <div className="admin-gate">
           <LockKeyhole size={28} />
           <h1>Administrator sign-in required</h1>
@@ -65,7 +67,7 @@ export default function Admin() {
             Use the connected teacher account with administrator access to
             manage BRITECH resources.
           </p>
-          <Button onClick={startLogin}>Sign in</Button>
+          <Button onClick={() => setLoginOpen(true)}>Sign in</Button>
         </div>
       </div>
     );

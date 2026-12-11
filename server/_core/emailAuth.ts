@@ -1,0 +1,103 @@
+import { randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
+import type { Request, Response } from "express";
+import { COOKIE_NAME } from "@shared/const";
+import { getUserByEmail, createEmailUser, setTemporaryPassword } from "../db";
+import { sdk } from "./sdk";
+import { getSessionCookieOptions } from "./cookies";
+
+const scrypt = promisify(scryptCallback);
+const TEMP_PASSWORD_TTL_MS = 15 * 60 * 1000;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+type Role = "user" | "admin";
+
+function normalizeEmail(value: unknown): string {
+  return typeof value === "string" ? value.trim().toLowerCase() : "";
+}
+
+function configuredAdminEmail(): string {
+  return (process.env.BRITECH_ADMIN_EMAIL ?? "").trim().toLowerCase();
+}
+
+async function hashPassword(password: string): Promise<string> {
+  const salt = randomBytes(16);
+  const derived = (await scrypt(password, salt, 64)) as Buffer;
+  return `${salt.toString("base64url")}.${derived.toString("base64url")}`;
+}
+
+async function verifyPassword(password: string, encoded: string): Promise<boolean> {
+  const [saltText, hashText] = encoded.split(".");
+  if (!saltText || !hashText) return false;
+  try {
+    const salt = Buffer.from(saltText, "base64url");
+    const expected = Buffer.from(hashText, "base64url");
+    const actual = (await scrypt(password, salt, expected.length)) as Buffer;
+    return actual.length === expected.length && timingSafeEqual(actual, expected);
+  } catch {
+    return false;
+  }
+}
+
+function generateTemporaryPassword(): string {
+  return randomBytes(10).toString("base64url").slice(0, 12);
+}
+
+async function sendTemporaryPasswordEmail(email: string, password: string, role: Role) {
+  const apiKey = process.env.RESEND_API_KEY;
+  const from = process.env.EMAIL_FROM;
+  if (!apiKey || !from) {
+    throw new Error("Email delivery is not configured. Set RESEND_API_KEY and EMAIL_FROM.");
+  }
+  const appUrl = process.env.APP_URL ?? "https://britech-edu-resources.vercel.app";
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      from,
+      to: [email],
+      subject: "Your BRITECH EDU RESOURCES temporary password",
+      text: `Use this temporary ${role === "admin" ? "administrator" : "teacher"} password to sign in to BRITECH EDU RESOURCES: ${password}\n\nIt expires in 15 minutes. Sign in at ${appUrl}. Never share this password.`,
+    }),
+  });
+  if (!response.ok) throw new Error(`Email provider rejected the message (${response.status}).`);
+}
+
+export async function requestTemporaryPassword(emailInput: unknown, roleInput: unknown) {
+  const email = normalizeEmail(emailInput);
+  const role: Role = roleInput === "admin" ? "admin" : "user";
+  if (!EMAIL_RE.test(email)) throw new Error("Enter a valid email address.");
+
+  const existing = await getUserByEmail(email);
+  const adminEmail = configuredAdminEmail();
+  if (role === "admin" && existing?.role !== "admin" && email !== adminEmail) {
+    throw new Error("This email is not authorized for administrator access.");
+  }
+
+  let user = existing;
+  if (!user) {
+    if (role === "admin") throw new Error("Administrator account does not exist yet.");
+    user = await createEmailUser(email, email.split("@")[0], "user");
+  }
+  if (!user) throw new Error("Unable to create the account.");
+  if (role === "admin" && user.role !== "admin") throw new Error("This account is not an administrator.");
+
+  const password = generateTemporaryPassword();
+  await setTemporaryPassword(user.id, await hashPassword(password), new Date(Date.now() + TEMP_PASSWORD_TTL_MS));
+  await sendTemporaryPasswordEmail(email, password, role);
+  return { ok: true, expiresInMinutes: 15 };
+}
+
+export async function loginWithTemporaryPassword(req: Request, res: Response, emailInput: unknown, passwordInput: unknown, roleInput: unknown) {
+  const email = normalizeEmail(emailInput);
+  const password = typeof passwordInput === "string" ? passwordInput : "";
+  const role: Role = roleInput === "admin" ? "admin" : "user";
+  const user = await getUserByEmail(email);
+  const valid = Boolean(user?.passwordHash && user.passwordExpiresAt && user.passwordExpiresAt.getTime() > Date.now() && await verifyPassword(password, user.passwordHash));
+  if (!valid || (role === "admin" ? user?.role !== "admin" : user?.role === "admin")) {
+    return res.status(401).json({ error: "Invalid or expired temporary password." });
+  }
+  const token = await sdk.createSessionToken(user!.openId, { name: user!.name ?? email });
+  res.cookie(COOKIE_NAME, token, getSessionCookieOptions(req));
+  return res.json({ ok: true, mustChangePassword: Boolean(user!.mustChangePassword) });
+}

@@ -5,6 +5,7 @@ import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { registerStorageProxy } from "./storageProxy";
+import { loginWithTemporaryPassword, requestTemporaryPassword } from "./emailAuth";
 
 /** Build the API app without binding a port, for local and serverless runtimes. */
 export function createApp() {
@@ -20,6 +21,22 @@ export function createApp() {
   });
   registerStorageProxy(app);
   registerOAuthRoutes(app);
+  app.post("/api/auth/request-temporary-password", async (req, res) => {
+    try {
+      const result = await requestTemporaryPassword(req.body?.email, req.body?.role);
+      res.json(result);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unable to send a temporary password.";
+      res.status(400).json({ error: message });
+    }
+  });
+  app.post("/api/auth/login", async (req, res) => {
+    try {
+      await loginWithTemporaryPassword(req, res, req.body?.email, req.body?.password, req.body?.role);
+    } catch {
+      res.status(401).json({ error: "Unable to sign in with the temporary password." });
+    }
+  });
   app.use(
     "/api/trpc",
     createExpressMiddleware({ router: appRouter, createContext }),
