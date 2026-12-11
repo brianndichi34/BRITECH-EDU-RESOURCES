@@ -123,7 +123,7 @@ export default function Home() {
 
   return <div className="app-shell">
     <header className="topbar">
-      <div className="brand"><span className="brand-mark"><BookOpen size={18} strokeWidth={2.5} /></span><span>BRITECH <b>EDU</b></span></div>
+      <div className="brand"><span className="brand-mark"><img src="/manus-storage/public/async-images/ria4tUiC1Uem1NnLp3ckbf/image-1.webp" alt="" /></span><span>BRITECH <b>EDU</b></span></div>
       <div className="topbar-actions"><div className="status-pill"><span className="status-dot" /> CBE resource library live</div><button className="icon-btn mobile-menu" onClick={() => setMobileNav(!mobileNav)}>{mobileNav ? <X /> : <Menu />}</button><Button variant="outline" size="sm" className="account-btn" onClick={() => !user && startLogin()}>{user ? <UserRound size={15} /> : <UserRound size={15} />} {authLoading ? "Checking..." : user ? user.name?.split(" ")[0] : "Teacher login"}</Button></div>
     </header>
     <div className={cn("workspace", mobileNav && "nav-open")}>
