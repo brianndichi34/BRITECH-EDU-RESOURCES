@@ -180,8 +180,7 @@ button:disabled{cursor:not-allowed;opacity:.55}
 @media(max-width:700px){
   .document-list{grid-template-columns:1fr}
   .document-option-wrap{width:100%}
-  .dashboard-nav{display:flex;flex-direction:column;align-items:stretch;margin:0;padding:12px;background:#fff;border-bottom:1px solid #dce7df}
-  .dashboard-nav button{text-align:left;padding:10px 12px}
+  .dashboard-nav{display:none}
   .workspace.nav-open .sidebar{display:flex;position:relative;height:auto;max-height:60vh;overflow:auto}
   .workspace.nav-open .main-content{display:none}
   .topbar{gap:8px}
