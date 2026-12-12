@@ -2,7 +2,7 @@ import { randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:cry
 import { promisify } from "node:util";
 import type { Request, Response } from "express";
 import { COOKIE_NAME } from "@shared/const";
-import { getUserByEmail, createEmailUser, setTemporaryPassword, promoteUserToAdmin } from "../db";
+import { getUserByEmail, getUserByOpenId, createEmailUser, setTemporaryPassword, setAccountPassword, promoteUserToAdmin } from "../db";
 import { sdk } from "./sdk";
 import { getSessionCookieOptions } from "./cookies";
 
@@ -116,6 +116,23 @@ export async function registerTeacher(emailInput: unknown, nameInput: unknown, r
   await setTemporaryPassword(user.id, await hashPassword(password), new Date(Date.now() + TEMP_PASSWORD_TTL_MS));
   await sendTemporaryPasswordEmail(email, password, "user");
   return { ok: true, expiresInMinutes: 15 };
+}
+
+export async function changeAccountPassword(openId: string, currentPasswordInput: unknown, newPasswordInput: unknown) {
+  const currentPassword = typeof currentPasswordInput === "string" ? currentPasswordInput : "";
+  const newPassword = typeof newPasswordInput === "string" ? newPasswordInput : "";
+  if (newPassword.length < 8) throw new Error("Your new password must be at least 8 characters long.");
+  if (newPassword.length > 128) throw new Error("Your new password is too long.");
+  if (currentPassword === newPassword) throw new Error("Choose a new password different from your current password.");
+
+  const user = await getUserByOpenId(openId);
+  if (!user?.passwordHash) throw new Error("Password changes are not available for this sign-in method. Use your identity provider to manage your password.");
+  if (!currentPassword || !(await verifyPassword(currentPassword, user.passwordHash))) {
+    throw new Error("Your current password is incorrect.");
+  }
+
+  await setAccountPassword(user.id, await hashPassword(newPassword));
+  return { success: true };
 }
 
 export async function loginWithTemporaryPassword(req: Request, res: Response, emailInput: unknown, passwordInput: unknown, roleInput: unknown) {
