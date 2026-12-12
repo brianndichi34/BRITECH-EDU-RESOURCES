@@ -181,8 +181,8 @@ button:disabled{cursor:not-allowed;opacity:.55}
   .document-list{grid-template-columns:1fr}
   .document-option-wrap{width:100%}
   .dashboard-nav{display:none}
-  .workspace.nav-open .sidebar{display:flex;position:relative;height:auto;max-height:60vh;overflow:auto}
-  .workspace.nav-open .main-content{display:none}
+  .topbar.mobile-nav-open .dashboard-nav{display:flex;flex-direction:column;align-items:stretch;position:absolute;top:62px;left:0;right:0;z-index:20;margin:0;padding:12px 16px;background:#fff;border-bottom:1px solid #dce7df;box-shadow:0 10px 24px rgba(20,50,40,.08)}
+  .topbar.mobile-nav-open .dashboard-nav button{text-align:left;padding:10px 12px}
   .topbar{gap:8px}
   .topbar-brand{min-width:0}
   .topbar-actions{margin-left:auto}
