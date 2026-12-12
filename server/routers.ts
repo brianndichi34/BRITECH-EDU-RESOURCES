@@ -5,6 +5,7 @@ import { adminProcedure, publicProcedure, router } from "./_core/trpc";
 import { clearDiagnostics, listDiagnostics } from "./_core/diagnostics";
 import { generateTeachingDocument, getAIProviderStatus } from "./_core/aiProviders";
 import { z } from "zod";
+import { getSiteAppearance, saveSiteAppearance } from "./db";
 
 export const appRouter = router({
     // if you need to use socket.io, read and register route in server/_core/index.ts, all api should start with '/api/' so that the gateway can route correctly
@@ -18,6 +19,22 @@ export const appRouter = router({
         success: true,
       } as const;
     }),
+  }),
+
+  appearance: router({
+    get: publicProcedure.query(async () => await getSiteAppearance()),
+    update: adminProcedure.input(z.object({
+      tabMode: z.enum(["specific", "rainbow", "gradual", "random"]),
+      teacherColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+      adminColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+      registerColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+      signInColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+      resetColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+      backgroundMode: z.enum(["gradient", "solid", "rainbow"]),
+      backgroundColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+      backgroundAccent: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+      cardColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+    })).mutation(({ input }) => saveSiteAppearance(input)),
   }),
 
   diagnostics: router({
