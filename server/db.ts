@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
 import { InsertUser, users } from "../drizzle/schema";
@@ -49,7 +49,6 @@ function createDb(uri: string) {
 }
 
 let _db: ReturnType<typeof createDb> | null = null;
-let _emailAuthSchemaReady = false;
 
 // Lazily create the drizzle instance so local tooling can run without a DB.
 export async function getDb() {
@@ -129,7 +128,6 @@ export async function getUserByOpenId(openId: string) {
     return undefined;
   }
 
-  await ensureEmailAuthSchema(db);
   const result = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
 
   return result.length > 0 ? result[0] : undefined;
@@ -138,45 +136,23 @@ export async function getUserByOpenId(openId: string) {
 export async function getUserByEmail(email: string) {
   const db = await getDb();
   if (!db) return undefined;
-  await ensureEmailAuthSchema(db);
   const result = await db.select().from(users).where(eq(users.email, email)).limit(1);
   return result[0];
-}
-
-async function ensureEmailAuthSchema(db: ReturnType<typeof createDb>) {
-  if (_emailAuthSchemaReady) return;
-  const [columnRows] = await db.execute(sql`SELECT COLUMN_NAME AS Field FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users'`);
-  const existingColumns = new Set(
-    (columnRows as unknown as Array<{ Field?: string }>).map(column => column.Field).filter(Boolean)
-  );
-  const addColumn = async (statement: ReturnType<typeof sql>) => {
-    await db.execute(statement);
-  };
-  if (!existingColumns.has("passwordHash")) await addColumn(sql`ALTER TABLE users ADD COLUMN passwordHash varchar(255)`);
-  if (!existingColumns.has("passwordExpiresAt")) await addColumn(sql`ALTER TABLE users ADD COLUMN passwordExpiresAt timestamp`);
-  if (!existingColumns.has("mustChangePassword")) await addColumn(sql`ALTER TABLE users ADD COLUMN mustChangePassword boolean NOT NULL DEFAULT false`);
-  if (!existingColumns.has("referralCode")) await addColumn(sql`ALTER TABLE users ADD COLUMN referralCode varchar(32)`);
-  if (!existingColumns.has("referredByCode")) await addColumn(sql`ALTER TABLE users ADD COLUMN referredByCode varchar(32)`);
-  _emailAuthSchemaReady = true;
 }
 
 export async function setTemporaryPassword(userId: number, passwordHash: string, expiresAt: Date) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
-  await db.update(users).set({ passwordHash, passwordExpiresAt: expiresAt, mustChangePassword: true, loginMethod: "temporary-password" }).where(eq(users.id, userId));
+  await db.update(users).set({ passwordHash, passwordExpiresAt: expiresAt, mustChangePassword: true }).where(eq(users.id, userId));
 }
 
 export async function createEmailUser(email: string, name: string, role: "user" | "admin", referredByCode?: string) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   const openId = `email:${email}`;
-  const referralCode = `BR-${randomReferralPart()}`;
-  await db.insert(users).values({ openId, email, name, role, referralCode, referredByCode: referredByCode || null, loginMethod: "temporary-password" });
+  const loginMethod = referredByCode ? `temporary-password|ref:${referredByCode.slice(0, 24)}` : "temporary-password";
+  await db.insert(users).values({ openId, email, name, role, loginMethod });
   return getUserByOpenId(openId);
-}
-
-function randomReferralPart() {
-  return Math.random().toString(36).slice(2, 10).toUpperCase();
 }
 
 // TODO: add feature queries here as your schema grows.
