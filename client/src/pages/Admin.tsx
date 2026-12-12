@@ -4,7 +4,6 @@ import { BrandLogo } from "@/components/BrandLogo";
 import { useAuth } from "@/_core/hooks/useAuth";
 import {
   BarChart3,
-  CheckCircle2,
   CreditCard,
   FileText,
   LockKeyhole,
