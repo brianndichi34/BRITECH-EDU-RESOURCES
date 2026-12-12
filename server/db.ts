@@ -139,3 +139,32 @@ export async function promoteUserToAdmin(userId: number): Promise<void> {
   if (!db) throw new Error("Database is not available");
   await db.update(users).set({ role: "admin", updatedAt: new Date() }).where(eq(users.id, userId));
 }
+
+
+let siteSettingsSchemaReady: Promise<void> | null = null;
+async function ensureSiteSettingsSchema() {
+  if (siteSettingsSchemaReady) return siteSettingsSchemaReady;
+  siteSettingsSchemaReady = (async () => {
+    const activePool = getPool();
+    if (!activePool) throw new Error("DATABASE_URL is not configured.");
+    await activePool.query(`CREATE TABLE IF NOT EXISTS "site_settings" ("key" TEXT PRIMARY KEY, "value" JSONB NOT NULL, "updated_at" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)`);
+  })().catch(error => { siteSettingsSchemaReady = null; throw error; });
+  return siteSettingsSchemaReady;
+}
+export async function getSiteAppearance() {
+  await ensureSiteSettingsSchema();
+  const activePool = getPool();
+  if (!activePool) return null;
+  const result = await activePool.query(`SELECT "value" FROM "site_settings" WHERE "key" = $1 LIMIT 1`, ["auth_appearance"]);
+  return result.rows[0]?.value ?? null;
+}
+export async function saveSiteAppearance(value: Record<string, string>) {
+  await ensureSiteSettingsSchema();
+  const activePool = getPool();
+  if (!activePool) throw new Error("Database is not available.");
+  await activePool.query(
+    `INSERT INTO "site_settings" ("key", "value", "updated_at") VALUES ($1, $2::jsonb, CURRENT_TIMESTAMP) ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value", "updated_at" = CURRENT_TIMESTAMP`,
+    ["auth_appearance", JSON.stringify(value)]
+  );
+  return { success: true };
+}
