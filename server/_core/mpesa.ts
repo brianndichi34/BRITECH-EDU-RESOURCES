@@ -1,0 +1,105 @@
+import { getPurchaseByCheckout, getPurchaseDownload, getPurchaseStatus, updatePurchaseFromCallback } from "../db";
+
+function config() {
+  const environment = (process.env.MPESA_ENVIRONMENT ?? "production").toLowerCase();
+  return {
+    baseUrl: environment === "sandbox" ? "https://sandbox.safaricom.co.ke" : "https://api.safaricom.co.ke",
+    consumerKey: process.env.MPESA_CONSUMER_KEY ?? "",
+    consumerSecret: process.env.MPESA_CONSUMER_SECRET ?? "",
+    passkey: process.env.MPESA_PASSKEY ?? "",
+    shortcode: process.env.MPESA_SHORTCODE ?? process.env.MPESA_TILL_NUMBER ?? "",
+    callbackUrl: process.env.MPESA_CALLBACK_URL ?? "",
+  };
+}
+
+export function normalizeKenyanPhone(value: string) {
+  const compact = value.replace(/[\s-]/g, "");
+  if (/^07\d{8}$/.test(compact) || /^01\d{8}$/.test(compact)) return `254${compact.slice(1)}`;
+  if (/^254[17]\d{8}$/.test(compact)) return compact;
+  if (/^\+254[17]\d{8}$/.test(compact)) return compact.slice(1);
+  throw new Error("Enter a valid Kenyan M-Pesa number.");
+}
+
+function timestamp() {
+  const date = new Date();
+  return `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, "0")}${String(date.getDate()).padStart(2, "0")}${String(date.getHours()).padStart(2, "0")}${String(date.getMinutes()).padStart(2, "0")}${String(date.getSeconds()).padStart(2, "0")}`;
+}
+
+export function isMpesaConfigured() {
+  const value = config();
+  return Boolean(value.consumerKey && value.consumerSecret && value.passkey && value.shortcode && value.callbackUrl);
+}
+
+async function accessToken() {
+  const value = config();
+  if (!value.consumerKey || !value.consumerSecret) throw new Error("M-Pesa Daraja credentials are not configured.");
+  const response = await fetch(`${value.baseUrl}/oauth/v1/generate?grant_type=client_credentials`, { headers: { Authorization: `Basic ${Buffer.from(`${value.consumerKey}:${value.consumerSecret}`).toString("base64")}` } });
+  if (!response.ok) throw new Error("Safaricom authentication failed.");
+  const body = await response.json() as { access_token?: string };
+  if (!body.access_token) throw new Error("Safaricom returned no access token.");
+  return body.access_token;
+}
+
+export async function initiateTillStkPush(input: { purchaseId: number; amountKes: string; phoneNumber: string }) {
+  const value = config();
+  if (!isMpesaConfigured()) throw new Error("M-Pesa Till payment is not configured on the server.");
+  const phoneNumber = normalizeKenyanPhone(input.phoneNumber);
+  const amount = Math.max(1, Math.round(Number(input.amountKes)));
+  const transactionTimestamp = timestamp();
+  const token = await accessToken();
+  const response = await fetch(`${value.baseUrl}/mpesa/stkpush/v1/processrequest`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      BusinessShortCode: value.shortcode,
+      Password: Buffer.from(`${value.shortcode}${value.passkey}${transactionTimestamp}`).toString("base64"),
+      Timestamp: transactionTimestamp,
+      TransactionType: "CustomerBuyGoodsOnline",
+      Amount: amount,
+      PartyA: phoneNumber,
+      PartyB: value.shortcode,
+      PhoneNumber: phoneNumber,
+      CallBackURL: value.callbackUrl,
+      AccountReference: `BRITECH-${input.purchaseId}`,
+      TransactionDesc: "BRITECH teaching document",
+    }),
+  });
+  const body = await response.json().catch(() => ({})) as { ResponseCode?: string; ResponseDescription?: string; CheckoutRequestID?: string; MerchantRequestID?: string };
+  if (!response.ok || body.ResponseCode !== "0" || !body.CheckoutRequestID) throw new Error(body.ResponseDescription || "Safaricom could not start the payment prompt.");
+  return body;
+}
+
+export async function handleMpesaCallback(payload: unknown) {
+  const callback = (payload as { Body?: { stkCallback?: { CheckoutRequestID?: string; ResultCode?: number; CallbackMetadata?: { Item?: Array<{ Name?: string; Value?: string | number }> } } } })?.Body?.stkCallback;
+  if (!callback?.CheckoutRequestID) return { accepted: false };
+  const purchase = await getPurchaseByCheckout(callback.CheckoutRequestID);
+  if (!purchase) return { accepted: false };
+  if (purchase.status === "success") return { accepted: true, duplicate: true };
+  if (callback.ResultCode !== 0) {
+    await updatePurchaseFromCallback({ checkoutRequestId: callback.CheckoutRequestID, status: "failed" });
+    return { accepted: true, status: "failed" };
+  }
+  const items = callback.CallbackMetadata?.Item ?? [];
+  const amount = Number(items.find(item => item.Name === "Amount")?.Value ?? 0);
+  const receipt = String(items.find(item => item.Name === "MpesaReceiptNumber")?.Value ?? "");
+  const phone = String(items.find(item => item.Name === "PhoneNumber")?.Value ?? "");
+  const phoneMatches = !phone || String(purchase.phoneNumber).endsWith(phone.slice(-9));
+  if (amount !== Math.round(Number(purchase.amountKes)) || !receipt || !phoneMatches) {
+    await updatePurchaseFromCallback({ checkoutRequestId: callback.CheckoutRequestID, status: "failed" });
+    return { accepted: true, status: "failed" };
+  }
+  await updatePurchaseFromCallback({ checkoutRequestId: callback.CheckoutRequestID, status: "success", receipt });
+  return { accepted: true, status: "success" };
+}
+
+export async function getDownloadContent(purchaseId: number) {
+  const result = await getPurchaseDownload(purchaseId);
+  if (!result) return undefined;
+  return { content: (result.draft.content as { markdown?: string })?.markdown ?? "", title: result.draft.title };
+}
+
+export function makeDownloadFile(content: string, title: string) {
+  const safeTitle = title.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase() || "britech-document";
+  const escape = (value: string) => value.replace(/[&<>]/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[character] ?? character);
+  return { fileName: `${safeTitle}.doc`, body: `<html><head><meta charset="utf-8"><title>${escape(title)}</title></head><body><pre style="white-space:pre-wrap;font:14px Arial">${escape(content)}</pre></body></html>` };
+}

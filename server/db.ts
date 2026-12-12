@@ -1,7 +1,7 @@
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
-import { InsertUser, users } from "../drizzle/schema";
+import { InsertUser, users, documentDrafts, purchases, pricing } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
 const IDLE_TIMEOUT_MS = 240_000;
@@ -121,14 +121,86 @@ export async function setTemporaryPassword(userId: number, passwordHash: string,
   await db.update(users).set({ passwordHash, passwordExpiresAt: expiresAt, mustChangePassword: true }).where(eq(users.id, userId));
 }
 
-export async function createEmailUser(email: string, name: string, role: "user" | "admin", referredByCode?: string) {
+export async function createEmailUser(email: string, name: string, role: "user" | "admin", referredByCode?: string): Promise<NonNullable<Awaited<ReturnType<typeof getUserByOpenId>>>> {
   await ensureEmailAuthSchema();
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   const openId = `email:${email}`;
   const loginMethod = referredByCode ? `temporary-password|ref:${referredByCode.slice(0, 24)}` : "temporary-password";
   await db.insert(users).values({ openId, email, name, role, loginMethod });
-  return getUserByOpenId(openId);
+  const created = await getUserByOpenId(openId);
+  if (!created) throw new Error("Unable to create the account.");
+  return created;
+}
+
+export async function createDocumentPurchase(input: { userId?: number; documentType: string; level: string; grade: string; pathway?: string; subject: string; title: string; content: string; phoneNumber: string; amountKes: string }) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const [draft] = await db.insert(documentDrafts).values({ userId: input.userId, documentType: input.documentType, level: input.level, grade: input.grade, pathway: input.pathway, subject: input.subject, title: input.title, content: { markdown: input.content }, status: "generated" }).returning({ id: documentDrafts.id });
+  if (!draft) throw new Error("Unable to create the document draft.");
+  const [purchase] = await db.insert(purchases).values({ userId: input.userId, draftId: draft.id, phoneNumber: input.phoneNumber, amountKes: input.amountKes, status: "pending" }).returning({ id: purchases.id });
+  if (!purchase) throw new Error("Unable to create the payment record.");
+  return { draftId: draft.id, purchaseId: purchase.id };
+}
+
+export async function attachPurchaseCheckout(purchaseId: number, checkoutRequestId: string, merchantReference?: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.update(purchases).set({ checkoutRequestId, merchantReference }).where(eq(purchases.id, purchaseId));
+}
+
+export async function updatePurchaseFromCallback(input: { checkoutRequestId: string; status: "success" | "failed"; receipt?: string; merchantReference?: string }) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const [purchase] = await db.select().from(purchases).where(eq(purchases.checkoutRequestId, input.checkoutRequestId)).limit(1);
+  if (!purchase) return undefined;
+  if (purchase.status === "success") return purchase;
+  await db.update(purchases).set({ status: input.status, mpesaReceipt: input.receipt, merchantReference: input.merchantReference, verifiedAt: input.status === "success" ? new Date() : null }).where(eq(purchases.id, purchase.id));
+  if (input.status === "success") await db.update(documentDrafts).set({ status: "purchased" }).where(eq(documentDrafts.id, purchase.draftId));
+  return { ...purchase, status: input.status, mpesaReceipt: input.receipt };
+}
+
+export async function getPurchaseStatus(purchaseId: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const [purchase] = await db.select({ id: purchases.id, status: purchases.status, amountKes: purchases.amountKes, phoneNumber: purchases.phoneNumber, checkoutRequestId: purchases.checkoutRequestId, mpesaReceipt: purchases.mpesaReceipt, draftId: purchases.draftId, createdAt: purchases.createdAt, verifiedAt: purchases.verifiedAt }).from(purchases).where(eq(purchases.id, purchaseId)).limit(1);
+  return purchase;
+}
+
+export async function getPurchaseByCheckout(checkoutRequestId: string) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const [purchase] = await db.select().from(purchases).where(eq(purchases.checkoutRequestId, checkoutRequestId)).limit(1);
+  return purchase;
+}
+
+export async function getPurchaseDownload(purchaseId: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const [row] = await db.select({ purchase: purchases, draft: documentDrafts }).from(purchases).innerJoin(documentDrafts, eq(purchases.draftId, documentDrafts.id)).where(eq(purchases.id, purchaseId)).limit(1);
+  return row?.purchase.status === "success" ? row : undefined;
+}
+
+export async function getPricingForDocument(documentType: string) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const [row] = await db.select().from(pricing).where(eq(pricing.documentType, documentType)).limit(1);
+  return row;
+}
+
+export async function upsertDocumentPrice(documentType: string, amountKes: string, isActive = true) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.insert(pricing).values({ documentType, amountKes, isActive }).onConflictDoUpdate({ target: pricing.documentType, set: { amountKes, isActive, updatedAt: new Date() } });
+  return getPricingForDocument(documentType);
+}
+
+export async function listPaymentSummary() {
+  const db = await getDb();
+  if (!db) return { counts: { pending: 0, success: 0, failed: 0 }, payments: [] };
+  const rows = await db.select().from(purchases).orderBy(desc(purchases.createdAt)).limit(100);
+  const counts = rows.reduce((result, row) => { result[row.status] += 1; return result; }, { pending: 0, success: 0, failed: 0 });
+  return { counts, payments: rows };
 }
 
 

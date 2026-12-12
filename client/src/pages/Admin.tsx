@@ -52,12 +52,16 @@ export default function Admin() {
   useEffect(() => { if (appearanceQuery.data) setAppearance({ ...defaultAppearance, ...(appearanceQuery.data as Partial<AuthAppearance>) }); }, [appearanceQuery.data]);
   const diagnostics = trpc.diagnostics.list.useQuery({ limit: 100, category: logCategory }, { enabled: isAdmin, refetchInterval: 15000 });
   const clearDiagnostics = trpc.diagnostics.clear.useMutation({ onSuccess: () => diagnostics.refetch() });
+  const paymentSummary = trpc.payments.adminSummary.useQuery(undefined, { enabled: isAdmin, refetchInterval: 10000 });
+  const paymentConfiguration = trpc.payments.configuration.useQuery(undefined, { enabled: isAdmin });
+  const updatePrice = trpc.payments.updatePrice.useMutation({ onSuccess: () => setSaved(true) });
   const activeCount = useMemo(
     () => Object.keys(prices).length || resources.length,
     [prices]
   );
   const saveSettings = () => {
     localStorage.setItem("britech-admin-prices", JSON.stringify(prices));
+    resources.forEach(resource => updatePrice.mutate({ documentType: resource, amountKes: prices[resource] || (resource === "Schemes of Work" ? "250" : "150"), isActive: true }));
     setSaved(true);
   };
   const updateAppearance = (key: keyof AuthAppearance, value: string) => { setSaved(false); setAppearance(current => ({ ...current, [key]: value })); };
@@ -309,7 +313,7 @@ export default function Admin() {
             </div>
             <div className="admin-status-row">
               <span>Daraja credentials</span>
-              <b className="status-warning">Needs configuration</b>
+              <b className={paymentConfiguration.data?.configured ? "status-ready" : "status-warning"}>{paymentConfiguration.data?.configured ? "Configured" : "Needs configuration"}</b>
             </div>
             <div className="admin-status-row">
               <span>STK callback endpoint</span>
@@ -323,6 +327,12 @@ export default function Admin() {
               Never unlock a Word or PDF download from the browser alone.
               Confirm amount, checkout request and receipt on the server.
             </div>
+            <div className="admin-log-summary">
+              <span><b>{paymentSummary.data?.counts.success ?? 0}</b> successful</span>
+              <span><b>{paymentSummary.data?.counts.pending ?? 0}</b> pending</span>
+              <span><b>{paymentSummary.data?.counts.failed ?? 0}</b> failed</span>
+            </div>
+            {paymentSummary.data?.payments.length ? <div className="admin-log-table-wrap"><table className="admin-log-table"><thead><tr><th>Created</th><th>Phone</th><th>Amount</th><th>Status</th><th>Receipt</th></tr></thead><tbody>{paymentSummary.data.payments.slice(0, 12).map(payment => <tr key={payment.id}><td>{new Date(payment.createdAt).toLocaleString()}</td><td>{payment.phoneNumber}</td><td>KSh {payment.amountKes}</td><td><b className={`log-level log-${payment.status === "success" ? "info" : payment.status === "failed" ? "error" : "warning"}`}>{payment.status.toUpperCase()}</b></td><td>{payment.mpesaReceipt || "—"}</td></tr>)}</tbody></table></div> : <p className="admin-log-empty">No payment records yet.</p>}
           </article>
         </section>
       </main>

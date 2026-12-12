@@ -121,6 +121,8 @@ export default function Home() {
   const [additionalInstructions, setAdditionalInstructions] = useState("");
   const [paymentPhone, setPaymentPhone] = useState("");
   const [paymentStatus, setPaymentStatus] = useState("");
+  const [purchaseId, setPurchaseId] = useState<number | null>(null);
+  const [paymentVerified, setPaymentVerified] = useState(false);
   const [draftSaved, setDraftSaved] = useState(false);
   const [recentDocuments, setRecentDocuments] = useState<Array<{ id: string; title: string; content: string; savedAt: string; meta: string }>>(() => {
     try { const saved = JSON.parse(localStorage.getItem("britech-document-library") || "[]"); return Array.isArray(saved) ? saved : []; } catch { return []; }
@@ -139,6 +141,16 @@ export default function Home() {
       setGenerationError(error.message || "Unable to generate this document. Please try again.");
     },
   });
+  const initiatePayment = trpc.payments.initiate.useMutation({
+    onSuccess: result => { setPurchaseId(result.purchaseId); setPaymentStatus("STK Push sent. Enter your M-Pesa PIN on your phone; this page will unlock automatically after verification."); },
+    onError: error => setPaymentStatus(error.message || "Unable to start the M-Pesa payment."),
+  });
+  const paymentQuery = trpc.payments.status.useQuery({ purchaseId: purchaseId ?? 0 }, { enabled: Boolean(purchaseId) && !paymentVerified, refetchInterval: 3000 });
+  useEffect(() => {
+    if (!paymentQuery.data) return;
+    if (paymentQuery.data.status === "success") { setPaymentVerified(true); setPaymentStatus("Payment verified. Your secure download is now unlocked."); }
+    else if (paymentQuery.data.status === "failed") setPaymentStatus("The payment was not completed. You can request a new STK Push.");
+  }, [paymentQuery.data]);
 
   useEffect(() => {
     try {
@@ -205,6 +217,7 @@ export default function Home() {
   };
   const downloadText = () => {
     if (!generatedContent.trim()) return;
+    if (!paymentVerified || !purchaseId) { setPaymentStatus("Complete the M-Pesa payment first. Downloads unlock automatically after backend verification."); return; }
     const blob = new Blob([`${docType}\n${level} · ${grade} · ${subject}\n${school} · ${teacher} · ${term}\n\n${generatedContent}`], { type: "text/plain;charset=utf-8" });
     const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = `${docType.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}.txt`; link.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
@@ -217,6 +230,7 @@ export default function Home() {
   };
   const downloadWord = () => {
     if (!generatedContent.trim()) { setGenerationError("Generate a document before downloading it."); return; }
+    if (!paymentVerified || !purchaseId) { setPaymentStatus("Complete the M-Pesa payment first. Downloads unlock automatically after backend verification."); return; }
     const escapeHtml = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     const content = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(docType)}</title><style>body{font-family:Arial,sans-serif;line-height:1.55;color:#172033;margin:32px}h1{color:#173f35}pre{white-space:pre-wrap;font:inherit}</style></head><body><h1>${escapeHtml(docType)}</h1><p>${escapeHtml(level)} · ${escapeHtml(grade)} · ${escapeHtml(subject)}</p><p>${escapeHtml(school)} · ${escapeHtml(teacher)} · ${escapeHtml(term)}</p><hr><pre>${escapeHtml(generatedContent)}</pre><footer>BRITECH EDU RESOURCES · Verify official curriculum details before classroom use.</footer></body></html>`;
     const url = URL.createObjectURL(new Blob([content], { type: "application/msword;charset=utf-8" }));
@@ -224,7 +238,8 @@ export default function Home() {
   };
   const requestMpesa = () => {
     if (!/^((\+?254)|(0))7\d{8}$/.test(paymentPhone.replace(/[\s-]/g, ""))) { setPaymentStatus("Enter a valid Kenyan M-Pesa number, for example 0712345678."); return; }
-    setPaymentStatus("M-Pesa STK Push is not connected. No payment has been initiated and no money will be requested. Downloads remain locked until a verified payment flow is enabled.");
+    setPaymentVerified(false);
+    initiatePayment.mutate({ documentType: docType, level, grade, pathway, subject, title: `${docType} - ${grade} - ${subject}`, content: generatedContent, phoneNumber: paymentPhone });
   };
 
   return <div className="app-shell">
@@ -271,8 +286,8 @@ export default function Home() {
                   {generatedContent ? (editing ? <textarea aria-label="Edit generated document" className="document-editor" value={generatedContent} onChange={e => setGeneratedContent(e.target.value)} /> : <div className="ai-document-preview">{generatedContent}</div>) : isScheme ? <div className="table-scroll"><table><thead><tr>{["Week", "Lesson", "Strand / sub-strand", "Specific learning outcomes", "Suggested experiences", "Assessment"].map(label => <th key={label}>{label}</th>)}</tr></thead><tbody>{demoRows.map(row => <tr key={row[0] + row[1]}>{row.slice(0, 2).map(cell => <td key={cell}>{cell}</td>)}<td><strong>{row[2]}</strong><br />{row[3]}</td><td>{editing ? <textarea defaultValue={row[4]} /> : row[4]}</td><td>{row[11]}</td></tr>)}</tbody></table></div> : <div className="generic-preview"><h4>Learning intention</h4><p>Learners will connect the topic to a real classroom context and explain their thinking using appropriate subject language.</p><h4>Teacher preparation</h4><p>Prepare learner-friendly examples, locally available materials and a short check for understanding.</p><div className="note-box"><strong>Curriculum check</strong><span>{additionalInstructions || "Generate a preview to create editable content for this resource."}</span></div></div>}
                   <div className="paper-footer"><span>Draft preview · Not yet purchased</span><span>Page 1 of 3</span></div>
                 </article>
-                <div className="document-stats"><span>{wordCount.toLocaleString()} words</span><span>~{Math.max(1, Math.ceil(wordCount / 200))} min read</span><span>{generatedContent.length.toLocaleString()} characters</span></div><div className="preview-bottom"><div><span className="price-label">READY WHEN YOU ARE</span><strong>KSh {isScheme ? "250" : "150"}</strong><small>One-time document purchase</small></div><div className="preview-actions"><button onClick={copyDocument} title="Copy generated document"><Pencil size={14} /> Copy</button><button onClick={downloadText} title="Download plain text"><Download size={14} /> TXT</button><button onClick={downloadWord} title="Download editable Word-compatible document" disabled={!generatedContent.trim()}><FileText size={14} /> Word</button><button onClick={() => window.print()} title="Print or save as PDF"><Download size={14} /> PDF / Print</button><Button onClick={() => setPaymentStatus(paymentStatus ? "" : "Enter your M-Pesa number below to request payment.")}><Send size={15} /> Pay with M-Pesa</Button></div></div>
-                {paymentStatus && <div className="payment-box"><label>Kenyan M-Pesa number<input value={paymentPhone} onChange={e => setPaymentPhone(e.target.value)} placeholder="0712 345 678" /></label><Button size="sm" onClick={requestMpesa}>Request STK Push</Button><small>{paymentStatus}</small></div>}
+                <div className="document-stats"><span>{wordCount.toLocaleString()} words</span><span>~{Math.max(1, Math.ceil(wordCount / 200))} min read</span><span>{generatedContent.length.toLocaleString()} characters</span></div><div className="preview-bottom"><div><span className="price-label">{paymentVerified ? "DOWNLOAD UNLOCKED" : "PREVIEW FIRST"}</span><strong>KSh {isScheme ? "250" : "150"}</strong><small>One-time verified document purchase</small></div><div className="preview-actions"><button onClick={copyDocument} title="Copy generated document"><Pencil size={14} /> Copy</button><button onClick={downloadText} title="Download text after payment"><Download size={14} /> TXT</button><button onClick={downloadWord} title={paymentVerified ? "Download editable Word-compatible document" : "Pay to unlock Word download"} disabled={!generatedContent.trim()}><FileText size={14} /> {paymentVerified ? "Word" : "Pay to download"}</button><button onClick={() => { if (paymentVerified && purchaseId) window.print(); else setPaymentStatus("Complete the M-Pesa payment first. Downloads unlock automatically after backend verification."); }} title="Print or save as PDF"><Download size={14} /> PDF / Print</button><Button onClick={() => setPaymentStatus(paymentStatus ? "" : "Enter your M-Pesa number below to request payment.")} disabled={paymentVerified}><Send size={15} /> {paymentVerified ? "Paid" : "Pay with M-Pesa"}</Button></div></div>
+                {paymentStatus && <div className="payment-box"><label>Kenyan M-Pesa number<input value={paymentPhone} onChange={e => setPaymentPhone(e.target.value)} placeholder="0712 345 678" /></label><Button size="sm" onClick={requestMpesa} disabled={initiatePayment.isPending || paymentVerified}>{initiatePayment.isPending ? "Sending…" : "Request STK Push"}</Button><small>{paymentStatus}{paymentQuery.isFetching ? " Checking payment status…" : ""}</small></div>}
               </div>
             )}
           </div>

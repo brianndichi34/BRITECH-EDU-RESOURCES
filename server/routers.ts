@@ -5,7 +5,8 @@ import { adminProcedure, publicProcedure, router } from "./_core/trpc";
 import { clearDiagnostics, listDiagnostics } from "./_core/diagnostics";
 import { generateTeachingDocument, getAIProviderStatus } from "./_core/aiProviders";
 import { z } from "zod";
-import { getSiteAppearance, saveSiteAppearance } from "./db";
+import { createDocumentPurchase, getPricingForDocument, getPurchaseStatus, listPaymentSummary, getSiteAppearance, saveSiteAppearance, upsertDocumentPrice, attachPurchaseCheckout } from "./db";
+import { initiateTillStkPush, isMpesaConfigured } from "./_core/mpesa";
 
 export const appRouter = router({
     // if you need to use socket.io, read and register route in server/_core/index.ts, all api should start with '/api/' so that the gateway can route correctly
@@ -65,6 +66,26 @@ export const appRouter = router({
         additionalInstructions: z.string().max(4000).optional(),
       }))
       .mutation(({ input }) => generateTeachingDocument(input)),
+  }),
+
+  payments: router({
+    price: publicProcedure.input(z.object({ documentType: z.string().min(1).max(100) })).query(({ input }) => getPricingForDocument(input.documentType)),
+    configuration: publicProcedure.query(() => ({ configured: isMpesaConfigured() })),
+    initiate: publicProcedure.input(z.object({ documentType: z.string().min(1).max(100), level: z.string().min(1).max(40), grade: z.string().min(1).max(20), pathway: z.string().max(50).optional(), subject: z.string().min(1).max(100), title: z.string().min(1).max(255), content: z.string().min(1), phoneNumber: z.string().min(9).max(20) })).mutation(async ({ input, ctx }) => {
+      const configuredPrice = await getPricingForDocument(input.documentType);
+      if (!configuredPrice?.isActive) throw new Error("This document type is not currently available for purchase.");
+      const purchase = await createDocumentPurchase({ ...input, userId: ctx.user?.id, amountKes: configuredPrice.amountKes });
+      try {
+        const stk = await initiateTillStkPush({ purchaseId: purchase.purchaseId, amountKes: configuredPrice.amountKes, phoneNumber: input.phoneNumber });
+        await attachPurchaseCheckout(purchase.purchaseId, stk.CheckoutRequestID!, stk.MerchantRequestID);
+        return { ...purchase, checkoutRequestId: stk.CheckoutRequestID, message: stk.ResponseDescription ?? "Payment prompt sent." };
+      } catch (error) {
+        throw new Error(error instanceof Error ? error.message : "Unable to start the M-Pesa payment.");
+      }
+    }),
+    status: publicProcedure.input(z.object({ purchaseId: z.number().int().positive() })).query(({ input }) => getPurchaseStatus(input.purchaseId)),
+    adminSummary: adminProcedure.query(() => listPaymentSummary()),
+    updatePrice: adminProcedure.input(z.object({ documentType: z.string().min(1).max(100), amountKes: z.string().regex(/^\d+(\.\d{1,2})?$/), isActive: z.boolean() })).mutation(({ input }) => upsertDocumentPrice(input.documentType, input.amountKes, input.isActive)),
   }),
 
   // TODO: add feature routers here, e.g.

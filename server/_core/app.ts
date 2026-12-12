@@ -36,6 +36,31 @@ export function createApp() {
       .type("application/javascript")
       .send(publicPlatformScript());
   });
+  app.post("/api/mpesa/callback", async (req, res) => {
+    try {
+      const { handleMpesaCallback } = await import("./mpesa");
+      const result = await handleMpesaCallback(req.body);
+      res.json({ ResultCode: 0, ResultDesc: result.accepted ? "Accepted" : "Ignored" });
+    } catch (error) {
+      recordDiagnostic({ level: "error", category: "payment", event: "M-Pesa callback processing failed", message: error instanceof Error ? error.message : "Unknown callback error", path: "/api/mpesa/callback" });
+      res.json({ ResultCode: 0, ResultDesc: "Accepted" });
+    }
+  });
+  app.get("/api/payments/download/:purchaseId", async (req, res) => {
+    try {
+      const purchaseId = Number(req.params.purchaseId);
+      if (!Number.isInteger(purchaseId) || purchaseId < 1) return res.status(400).json({ error: "Invalid purchase ID." });
+      const { getDownloadContent, makeDownloadFile } = await import("./mpesa");
+      const document = await getDownloadContent(purchaseId);
+      if (!document) return res.status(403).json({ error: "Payment has not been verified yet." });
+      const file = makeDownloadFile(document.content, document.title);
+      res.setHeader("Content-Disposition", `attachment; filename=\"${file.fileName}\"`);
+      res.type("application/msword").send(file.body);
+    } catch (error) {
+      recordDiagnostic({ level: "error", category: "payment", event: "Protected download failed", message: error instanceof Error ? error.message : "Unknown download error", path: "/api/payments/download" });
+      res.status(500).json({ error: "Unable to prepare the document download." });
+    }
+  });
   registerStorageProxy(app);
   registerOAuthRoutes(app);
   app.post("/api/auth/register", async (req, res) => {

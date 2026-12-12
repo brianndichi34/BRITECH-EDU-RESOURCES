@@ -38,3 +38,18 @@ Document previews use a server-side automatic fallback chain. Add one or more pr
 The generator tries configured providers in order and automatically moves to the next when a provider errors, times out, or returns an empty response. Provider free tiers and quotas are controlled by each provider and may change; at least one valid key is required. Optional model overrides: `GROQ_MODEL`, `GEMINI_MODEL`, `CEREBRAS_MODEL`, `SAMBANOVA_MODEL`, `OPENROUTER_MODEL`, and `HUGGINGFACE_MODEL`.
 
 Prompts instruct the model not to present uncertain curriculum details as official requirements. Teachers should verify generated strands, outcomes and curriculum references before purchase.
+
+## M-Pesa Till payments and verified downloads
+
+Paid downloads use a server-side Safaricom Daraja STK Push. The browser can generate and preview a document as a guest, but the Word/PDF/print download actions remain locked until the backend receives and validates a successful callback.
+
+Configure these server-only Vercel environment variables:
+
+- `MPESA_CONSUMER_KEY`
+- `MPESA_CONSUMER_SECRET`
+- `MPESA_PASSKEY`
+- `MPESA_SHORTCODE` or `MPESA_TILL_NUMBER`
+- `MPESA_CALLBACK_URL`, for example `https://britech-edu-resources.vercel.app/api/mpesa/callback`
+- `MPESA_ENVIRONMENT`, set to `sandbox` for testing or `production` for a live Till/Buy Goods account
+
+The callback endpoint is `POST /api/mpesa/callback`. A purchase is unlocked only after the checkout request, amount, receipt and phone number are checked. Duplicate successful callbacks are ignored safely. The protected route `GET /api/payments/download/:purchaseId` serves a document only for a verified purchase. Pricing is stored per document type in the PostgreSQL `pricing` table and is editable from the administrator dashboard; payment records expose pending, successful and failed states for operational review.

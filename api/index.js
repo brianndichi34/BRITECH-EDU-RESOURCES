@@ -37,27 +37,27 @@ var init_const = __esm({
 });
 
 // drizzle/schema.ts
-import { int, mysqlEnum, mysqlTable, text, timestamp, varchar, decimal, boolean, json } from "drizzle-orm/mysql-core";
+import { pgTable, serial, integer, text, varchar, timestamp, boolean, numeric, jsonb } from "drizzle-orm/pg-core";
 var users, curriculumResources, documentDrafts, pricing, purchases, aiProviders;
 var init_schema = __esm({
   "drizzle/schema.ts"() {
     "use strict";
-    users = mysqlTable("users", {
-      id: int("id").autoincrement().primaryKey(),
+    users = pgTable("users", {
+      id: serial("id").primaryKey(),
       openId: varchar("openId", { length: 64 }).notNull().unique(),
       name: text("name"),
       email: varchar("email", { length: 320 }),
       loginMethod: varchar("loginMethod", { length: 128 }),
       passwordHash: varchar("passwordHash", { length: 255 }),
-      passwordExpiresAt: timestamp("passwordExpiresAt"),
+      passwordExpiresAt: timestamp("passwordExpiresAt", { mode: "date" }),
       mustChangePassword: boolean("mustChangePassword").default(false).notNull(),
-      role: mysqlEnum("role", ["user", "admin"]).default("user").notNull(),
-      createdAt: timestamp("createdAt").defaultNow().notNull(),
-      updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
-      lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull()
+      role: varchar("role", { length: 20 }).$type().default("user").notNull(),
+      createdAt: timestamp("createdAt", { mode: "date" }).defaultNow().notNull(),
+      updatedAt: timestamp("updatedAt", { mode: "date" }).defaultNow().notNull(),
+      lastSignedIn: timestamp("lastSignedIn", { mode: "date" }).defaultNow().notNull()
     });
-    curriculumResources = mysqlTable("curriculum_resources", {
-      id: int("id").autoincrement().primaryKey(),
+    curriculumResources = pgTable("curriculum_resources", {
+      id: serial("id").primaryKey(),
       level: varchar("level", { length: 40 }).notNull(),
       grade: varchar("grade", { length: 20 }).notNull(),
       pathway: varchar("pathway", { length: 50 }),
@@ -68,26 +68,53 @@ var init_schema = __esm({
       sourceVersion: varchar("sourceVersion", { length: 80 }),
       isLegacy: boolean("isLegacy").default(false).notNull(),
       isPublished: boolean("isPublished").default(false).notNull(),
-      createdAt: timestamp("createdAt").defaultNow().notNull(),
-      updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull()
+      createdAt: timestamp("createdAt", { mode: "date" }).defaultNow().notNull(),
+      updatedAt: timestamp("updatedAt", { mode: "date" }).defaultNow().notNull()
     });
-    documentDrafts = mysqlTable("document_drafts", {
-      id: int("id").autoincrement().primaryKey(),
-      userId: int("userId"),
+    documentDrafts = pgTable("document_drafts", {
+      id: serial("id").primaryKey(),
+      userId: integer("userId"),
       documentType: varchar("documentType", { length: 100 }).notNull(),
       level: varchar("level", { length: 40 }).notNull(),
       grade: varchar("grade", { length: 20 }).notNull(),
       pathway: varchar("pathway", { length: 50 }),
       subject: varchar("subject", { length: 100 }).notNull(),
       title: varchar("title", { length: 255 }).notNull(),
-      content: json("content").notNull(),
-      status: mysqlEnum("status", ["draft", "generated", "purchased"]).default("draft").notNull(),
-      createdAt: timestamp("createdAt").defaultNow().notNull(),
-      updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull()
+      content: jsonb("content").notNull(),
+      status: varchar("status", { length: 20 }).$type().default("draft").notNull(),
+      createdAt: timestamp("createdAt", { mode: "date" }).defaultNow().notNull(),
+      updatedAt: timestamp("updatedAt", { mode: "date" }).defaultNow().notNull()
     });
-    pricing = mysqlTable("pricing", { id: int("id").autoincrement().primaryKey(), documentType: varchar("documentType", { length: 100 }).notNull().unique(), amountKes: decimal("amountKes", { precision: 10, scale: 2 }).notNull(), isActive: boolean("isActive").default(true).notNull(), updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull() });
-    purchases = mysqlTable("purchases", { id: int("id").autoincrement().primaryKey(), userId: int("userId"), draftId: int("draftId").notNull(), phoneNumber: varchar("phoneNumber", { length: 20 }).notNull(), amountKes: decimal("amountKes", { precision: 10, scale: 2 }).notNull(), status: mysqlEnum("status", ["pending", "success", "failed"]).default("pending").notNull(), merchantReference: varchar("merchantReference", { length: 100 }), checkoutRequestId: varchar("checkoutRequestId", { length: 120 }), mpesaReceipt: varchar("mpesaReceipt", { length: 80 }), createdAt: timestamp("createdAt").defaultNow().notNull(), verifiedAt: timestamp("verifiedAt") });
-    aiProviders = mysqlTable("ai_providers", { id: int("id").autoincrement().primaryKey(), name: varchar("name", { length: 40 }).notNull().unique(), model: varchar("model", { length: 100 }), isActive: boolean("isActive").default(false).notNull(), isDefault: boolean("isDefault").default(false).notNull(), usageLimit: int("usageLimit"), createdAt: timestamp("createdAt").defaultNow().notNull(), updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull() });
+    pricing = pgTable("pricing", {
+      id: serial("id").primaryKey(),
+      documentType: varchar("documentType", { length: 100 }).notNull().unique(),
+      amountKes: numeric("amountKes", { precision: 10, scale: 2 }).notNull(),
+      isActive: boolean("isActive").default(true).notNull(),
+      updatedAt: timestamp("updatedAt", { mode: "date" }).defaultNow().notNull()
+    });
+    purchases = pgTable("purchases", {
+      id: serial("id").primaryKey(),
+      userId: integer("userId"),
+      draftId: integer("draftId").notNull(),
+      phoneNumber: varchar("phoneNumber", { length: 20 }).notNull(),
+      amountKes: numeric("amountKes", { precision: 10, scale: 2 }).notNull(),
+      status: varchar("status", { length: 20 }).$type().default("pending").notNull(),
+      merchantReference: varchar("merchantReference", { length: 100 }),
+      checkoutRequestId: varchar("checkoutRequestId", { length: 120 }),
+      mpesaReceipt: varchar("mpesaReceipt", { length: 80 }),
+      createdAt: timestamp("createdAt", { mode: "date" }).defaultNow().notNull(),
+      verifiedAt: timestamp("verifiedAt", { mode: "date" })
+    });
+    aiProviders = pgTable("ai_providers", {
+      id: serial("id").primaryKey(),
+      name: varchar("name", { length: 40 }).notNull().unique(),
+      model: varchar("model", { length: 100 }),
+      isActive: boolean("isActive").default(false).notNull(),
+      isDefault: boolean("isDefault").default(false).notNull(),
+      usageLimit: integer("usageLimit"),
+      createdAt: timestamp("createdAt", { mode: "date" }).defaultNow().notNull(),
+      updatedAt: timestamp("updatedAt", { mode: "date" }).defaultNow().notNull()
+    });
   }
 });
 
@@ -127,192 +154,243 @@ var init_env = __esm({
 });
 
 // server/db.ts
-import { eq, sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/mysql2";
-import mysql from "mysql2/promise";
-function isConnectionLost(error) {
-  const code = error?.code;
-  return typeof code === "string" && CONNECTION_LOST_CODES.has(code);
-}
-function isReadStatement(query) {
-  const sql2 = typeof query === "string" ? query : query?.sql;
-  return typeof sql2 === "string" && /^\s*(select|show)\b/i.test(sql2);
-}
-function createDb(uri) {
-  const pool = mysql.createPool({
-    uri,
-    connectionLimit: 10,
-    // mysql2 closes idle connections only when maxIdle is below connectionLimit.
-    maxIdle: 5,
-    idleTimeout: IDLE_TIMEOUT_MS
-  });
-  for (const method of ["query", "execute"]) {
-    const run = pool[method].bind(pool);
-    const runWithRetry = async (...args) => {
-      try {
-        return await run(...args);
-      } catch (error) {
-        if (!isReadStatement(args[0]) || !isConnectionLost(error)) throw error;
-        return run(...args);
-      }
-    };
-    Object.assign(pool, { [method]: runWithRetry });
+import { desc, eq } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { Pool } from "pg";
+function getPool() {
+  if (!pool && process.env.DATABASE_URL) {
+    pool = new Pool({
+      connectionString: process.env.DATABASE_URL,
+      max: 10,
+      idleTimeoutMillis: IDLE_TIMEOUT_MS,
+      connectionTimeoutMillis: 1e4,
+      keepAlive: true
+    });
+    pool.on("error", (error) => console.error("[Database] Idle PostgreSQL connection error:", error.message));
   }
-  return drizzle(pool);
+  return pool;
 }
 async function getDb() {
-  if (!_db && process.env.DATABASE_URL) {
-    try {
-      _db = createDb(process.env.DATABASE_URL);
-    } catch (error) {
-      console.warn("[Database] Failed to connect:", error);
-      _db = null;
-    }
+  if (!database) {
+    const activePool = getPool();
+    if (!activePool) return null;
+    database = drizzle(activePool);
   }
-  return _db;
+  return database;
+}
+async function ensureEmailAuthSchema() {
+  if (schemaReady) return schemaReady;
+  schemaReady = (async () => {
+    const activePool = getPool();
+    if (!activePool) throw new Error("DATABASE_URL is not configured.");
+    await activePool.query(`
+      CREATE TABLE IF NOT EXISTS "users" (
+        "id" SERIAL PRIMARY KEY,
+        "openId" VARCHAR(64) NOT NULL UNIQUE,
+        "name" TEXT,
+        "email" VARCHAR(320),
+        "loginMethod" VARCHAR(128),
+        "passwordHash" VARCHAR(255),
+        "passwordExpiresAt" TIMESTAMP,
+        "mustChangePassword" BOOLEAN NOT NULL DEFAULT FALSE,
+        "role" VARCHAR(20) NOT NULL DEFAULT 'user',
+        "createdAt" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "lastSignedIn" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    await activePool.query(`
+      ALTER TABLE "users"
+        ADD COLUMN IF NOT EXISTS "openId" VARCHAR(64),
+        ADD COLUMN IF NOT EXISTS "name" TEXT,
+        ADD COLUMN IF NOT EXISTS "email" VARCHAR(320),
+        ADD COLUMN IF NOT EXISTS "loginMethod" VARCHAR(128),
+        ADD COLUMN IF NOT EXISTS "passwordHash" VARCHAR(255),
+        ADD COLUMN IF NOT EXISTS "passwordExpiresAt" TIMESTAMP,
+        ADD COLUMN IF NOT EXISTS "mustChangePassword" BOOLEAN NOT NULL DEFAULT FALSE,
+        ADD COLUMN IF NOT EXISTS "role" VARCHAR(20) NOT NULL DEFAULT 'user',
+        ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        ADD COLUMN IF NOT EXISTS "lastSignedIn" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    `);
+    await activePool.query(`CREATE UNIQUE INDEX IF NOT EXISTS "users_openId_unique" ON "users" ("openId")`);
+    await activePool.query(`CREATE INDEX IF NOT EXISTS "users_email_idx" ON "users" ("email")`);
+  })().catch((error) => {
+    schemaReady = null;
+    console.error("[Database] PostgreSQL schema initialization failed:", error);
+    throw new Error("PostgreSQL database initialization failed. Check DATABASE_URL and Neon database permissions.");
+  });
+  return schemaReady;
 }
 async function upsertUser(user) {
-  if (!user.openId) {
-    throw new Error("User openId is required for upsert");
-  }
-  const db = await getDb();
-  if (!db) {
-    throw new Error("Database is not available");
-  }
-  try {
-    const values = {
-      openId: user.openId
-    };
-    const updateSet = {};
-    const textFields = ["name", "email", "loginMethod"];
-    const assignNullable = (field) => {
-      const value = user[field];
-      if (value === void 0) return;
-      const normalized = value ?? null;
-      values[field] = normalized;
-      updateSet[field] = normalized;
-    };
-    textFields.forEach(assignNullable);
-    if (user.lastSignedIn !== void 0) {
-      values.lastSignedIn = user.lastSignedIn;
-      updateSet.lastSignedIn = user.lastSignedIn;
-    }
-    if (user.role !== void 0) {
-      values.role = user.role;
-      updateSet.role = user.role;
-    } else if (user.openId === ENV.ownerOpenId) {
-      values.role = "admin";
-      updateSet.role = "admin";
-    }
-    if (!values.lastSignedIn) {
-      values.lastSignedIn = /* @__PURE__ */ new Date();
-    }
-    if (Object.keys(updateSet).length === 0) {
-      updateSet.lastSignedIn = /* @__PURE__ */ new Date();
-    }
-    await db.insert(users).values(values).onDuplicateKeyUpdate({
-      set: updateSet
-    });
-  } catch (error) {
-    console.error("[Database] Failed to upsert user:", error);
-    throw error;
-  }
-}
-async function getUserByOpenId(openId) {
-  const db = await getDb();
-  if (!db) {
-    console.warn("[Database] Cannot get user: database not available");
-    return void 0;
-  }
-  await ensureEmailAuthSchema(db);
-  const result = await selectUser(db, eq(users.openId, openId));
-  return result.length > 0 ? result[0] : void 0;
-}
-async function getUserByEmail(email) {
-  const db = await getDb();
-  if (!db) return void 0;
-  await ensureEmailAuthSchema(db);
-  const result = await selectUser(db, eq(users.email, email));
-  return result[0];
-}
-async function ensureEmailAuthSchema(db) {
-  if (_emailAuthSchemaReady || !_emailAuthSchemaSupported) return;
-  const addColumn = async (statement) => {
-    try {
-      await db.execute(statement);
-    } catch (error) {
-      const root = error?.cause ?? error;
-      if (root?.code === "ER_DUP_FIELDNAME") return;
-      throw error;
-    }
-  };
-  try {
-    await addColumn(sql`ALTER TABLE users ADD COLUMN passwordHash varchar(255)`);
-    await addColumn(sql`ALTER TABLE users ADD COLUMN passwordExpiresAt timestamp`);
-    await addColumn(sql`ALTER TABLE users ADD COLUMN mustChangePassword boolean NOT NULL DEFAULT false`);
-    _emailAuthSchemaReady = true;
-  } catch (error) {
-    _emailAuthSchemaSupported = false;
-    console.warn("[Database] Password columns unavailable; using legacy auth metadata.");
-  }
-}
-async function setTemporaryPassword(userId, passwordHash, expiresAt) {
+  if (!user.openId) throw new Error("User openId is required for upsert");
+  await ensureEmailAuthSchema();
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
-  await ensureEmailAuthSchema(db);
-  if (_emailAuthSchemaSupported) {
-    await db.update(users).set({ passwordHash, passwordExpiresAt: expiresAt, mustChangePassword: true }).where(eq(users.id, userId));
-    return;
+  const values = { openId: user.openId };
+  const updateSet = {};
+  for (const field of ["name", "email", "loginMethod"]) {
+    if (user[field] !== void 0) {
+      values[field] = user[field] ?? null;
+      updateSet[field] = user[field] ?? null;
+    }
   }
-  const rows = await db.select({ loginMethod: users.loginMethod }).from(users).where(eq(users.id, userId)).limit(1);
-  const referral = rows[0]?.loginMethod?.match(/(?:^|\|)ref:([^|]*)/)?.[1];
-  const metadata = `tp:${passwordHash}:${expiresAt.getTime()}:1${referral ? `|ref:${referral}` : ""}`;
-  await db.update(users).set({ loginMethod: metadata.slice(0, 128) }).where(eq(users.id, userId));
+  if (user.lastSignedIn !== void 0) {
+    values.lastSignedIn = user.lastSignedIn;
+    updateSet.lastSignedIn = user.lastSignedIn;
+  }
+  if (user.role !== void 0) {
+    values.role = user.role;
+    updateSet.role = user.role;
+  } else if (user.openId === ENV.ownerOpenId) {
+    values.role = "admin";
+    updateSet.role = "admin";
+  }
+  if (!values.lastSignedIn) values.lastSignedIn = /* @__PURE__ */ new Date();
+  if (!Object.keys(updateSet).length) updateSet.lastSignedIn = /* @__PURE__ */ new Date();
+  await db.insert(users).values(values).onConflictDoUpdate({ target: users.openId, set: updateSet });
 }
-async function selectUser(db, condition) {
-  if (_emailAuthSchemaSupported) {
-    return db.select().from(users).where(condition).limit(1);
-  }
-  const rows = await db.select({
-    id: users.id,
-    openId: users.openId,
-    name: users.name,
-    email: users.email,
-    loginMethod: users.loginMethod,
-    role: users.role,
-    createdAt: users.createdAt,
-    updatedAt: users.updatedAt,
-    lastSignedIn: users.lastSignedIn
-  }).from(users).where(condition).limit(1);
-  return rows.map((user) => {
-    const match = user.loginMethod?.match(/(?:^|\|)tp:([^:|]+):([0-9]+):([01])/);
-    return {
-      ...user,
-      passwordHash: match?.[1] ?? null,
-      passwordExpiresAt: match ? new Date(Number(match[2])) : null,
-      mustChangePassword: match?.[3] === "1"
-    };
-  });
+async function getUserByOpenId(openId) {
+  await ensureEmailAuthSchema();
+  const db = await getDb();
+  if (!db) return void 0;
+  const rows = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
+  return rows[0];
+}
+async function getUserByEmail(email) {
+  await ensureEmailAuthSchema();
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const rows = await db.select().from(users).where(eq(users.email, email)).limit(1);
+  return rows[0];
+}
+async function setTemporaryPassword(userId, passwordHash, expiresAt) {
+  await ensureEmailAuthSchema();
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.update(users).set({ passwordHash, passwordExpiresAt: expiresAt, mustChangePassword: true }).where(eq(users.id, userId));
 }
 async function createEmailUser(email, name, role, referredByCode) {
+  await ensureEmailAuthSchema();
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   const openId = `email:${email}`;
   const loginMethod = referredByCode ? `temporary-password|ref:${referredByCode.slice(0, 24)}` : "temporary-password";
   await db.insert(users).values({ openId, email, name, role, loginMethod });
-  return getUserByOpenId(openId);
+  const created = await getUserByOpenId(openId);
+  if (!created) throw new Error("Unable to create the account.");
+  return created;
 }
-var IDLE_TIMEOUT_MS, CONNECTION_LOST_CODES, _db, _emailAuthSchemaReady, _emailAuthSchemaSupported;
+async function createDocumentPurchase(input) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const [draft] = await db.insert(documentDrafts).values({ userId: input.userId, documentType: input.documentType, level: input.level, grade: input.grade, pathway: input.pathway, subject: input.subject, title: input.title, content: { markdown: input.content }, status: "generated" }).returning({ id: documentDrafts.id });
+  if (!draft) throw new Error("Unable to create the document draft.");
+  const [purchase] = await db.insert(purchases).values({ userId: input.userId, draftId: draft.id, phoneNumber: input.phoneNumber, amountKes: input.amountKes, status: "pending" }).returning({ id: purchases.id });
+  if (!purchase) throw new Error("Unable to create the payment record.");
+  return { draftId: draft.id, purchaseId: purchase.id };
+}
+async function attachPurchaseCheckout(purchaseId, checkoutRequestId, merchantReference) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.update(purchases).set({ checkoutRequestId, merchantReference }).where(eq(purchases.id, purchaseId));
+}
+async function updatePurchaseFromCallback(input) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const [purchase] = await db.select().from(purchases).where(eq(purchases.checkoutRequestId, input.checkoutRequestId)).limit(1);
+  if (!purchase) return void 0;
+  if (purchase.status === "success") return purchase;
+  await db.update(purchases).set({ status: input.status, mpesaReceipt: input.receipt, merchantReference: input.merchantReference, verifiedAt: input.status === "success" ? /* @__PURE__ */ new Date() : null }).where(eq(purchases.id, purchase.id));
+  if (input.status === "success") await db.update(documentDrafts).set({ status: "purchased" }).where(eq(documentDrafts.id, purchase.draftId));
+  return { ...purchase, status: input.status, mpesaReceipt: input.receipt };
+}
+async function getPurchaseStatus(purchaseId) {
+  const db = await getDb();
+  if (!db) return void 0;
+  const [purchase] = await db.select({ id: purchases.id, status: purchases.status, amountKes: purchases.amountKes, phoneNumber: purchases.phoneNumber, checkoutRequestId: purchases.checkoutRequestId, mpesaReceipt: purchases.mpesaReceipt, draftId: purchases.draftId, createdAt: purchases.createdAt, verifiedAt: purchases.verifiedAt }).from(purchases).where(eq(purchases.id, purchaseId)).limit(1);
+  return purchase;
+}
+async function getPurchaseByCheckout(checkoutRequestId) {
+  const db = await getDb();
+  if (!db) return void 0;
+  const [purchase] = await db.select().from(purchases).where(eq(purchases.checkoutRequestId, checkoutRequestId)).limit(1);
+  return purchase;
+}
+async function getPurchaseDownload(purchaseId) {
+  const db = await getDb();
+  if (!db) return void 0;
+  const [row] = await db.select({ purchase: purchases, draft: documentDrafts }).from(purchases).innerJoin(documentDrafts, eq(purchases.draftId, documentDrafts.id)).where(eq(purchases.id, purchaseId)).limit(1);
+  return row?.purchase.status === "success" ? row : void 0;
+}
+async function getPricingForDocument(documentType) {
+  const db = await getDb();
+  if (!db) return void 0;
+  const [row] = await db.select().from(pricing).where(eq(pricing.documentType, documentType)).limit(1);
+  return row;
+}
+async function upsertDocumentPrice(documentType, amountKes, isActive = true) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.insert(pricing).values({ documentType, amountKes, isActive }).onConflictDoUpdate({ target: pricing.documentType, set: { amountKes, isActive, updatedAt: /* @__PURE__ */ new Date() } });
+  return getPricingForDocument(documentType);
+}
+async function listPaymentSummary() {
+  const db = await getDb();
+  if (!db) return { counts: { pending: 0, success: 0, failed: 0 }, payments: [] };
+  const rows = await db.select().from(purchases).orderBy(desc(purchases.createdAt)).limit(100);
+  const counts = rows.reduce((result, row) => {
+    result[row.status] += 1;
+    return result;
+  }, { pending: 0, success: 0, failed: 0 });
+  return { counts, payments: rows };
+}
+async function promoteUserToAdmin(userId) {
+  await ensureEmailAuthSchema();
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.update(users).set({ role: "admin", updatedAt: /* @__PURE__ */ new Date() }).where(eq(users.id, userId));
+}
+async function ensureSiteSettingsSchema() {
+  if (siteSettingsSchemaReady) return siteSettingsSchemaReady;
+  siteSettingsSchemaReady = (async () => {
+    const activePool = getPool();
+    if (!activePool) throw new Error("DATABASE_URL is not configured.");
+    await activePool.query(`CREATE TABLE IF NOT EXISTS "site_settings" ("key" TEXT PRIMARY KEY, "value" JSONB NOT NULL, "updated_at" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)`);
+  })().catch((error) => {
+    siteSettingsSchemaReady = null;
+    throw error;
+  });
+  return siteSettingsSchemaReady;
+}
+async function getSiteAppearance() {
+  const activePool = getPool();
+  if (!activePool) return null;
+  await ensureSiteSettingsSchema();
+  const result = await activePool.query(`SELECT "value" FROM "site_settings" WHERE "key" = $1 LIMIT 1`, ["auth_appearance"]);
+  return result.rows[0]?.value ?? null;
+}
+async function saveSiteAppearance(value) {
+  await ensureSiteSettingsSchema();
+  const activePool = getPool();
+  if (!activePool) throw new Error("Database is not available.");
+  await activePool.query(
+    `INSERT INTO "site_settings" ("key", "value", "updated_at") VALUES ($1, $2::jsonb, CURRENT_TIMESTAMP) ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value", "updated_at" = CURRENT_TIMESTAMP`,
+    ["auth_appearance", JSON.stringify(value)]
+  );
+  return { success: true };
+}
+var IDLE_TIMEOUT_MS, pool, database, schemaReady, siteSettingsSchemaReady;
 var init_db = __esm({
   "server/db.ts"() {
     "use strict";
     init_schema();
     init_env();
     IDLE_TIMEOUT_MS = 24e4;
-    CONNECTION_LOST_CODES = /* @__PURE__ */ new Set(["PROTOCOL_CONNECTION_LOST", "ECONNRESET", "EPIPE"]);
-    _db = null;
-    _emailAuthSchemaReady = false;
-    _emailAuthSchemaSupported = true;
+    pool = null;
+    database = null;
+    schemaReady = null;
+    siteSettingsSchemaReady = null;
   }
 });
 
@@ -449,9 +527,9 @@ var init_sdk = __esm({
        * @example
        * const userInfo = await sdk.getUserInfo(tokenResponse.accessToken);
        */
-      async getUserInfo(accessToken) {
+      async getUserInfo(accessToken2) {
         const data = await this.oauthService.getUserInfoByToken({
-          accessToken
+          accessToken: accessToken2
         });
         const loginMethod = this.deriveLoginMethod(
           data?.platforms,
@@ -673,8 +751,8 @@ function publicPlatformConfig(env = process.env) {
   };
 }
 function publicPlatformScript(env = process.env) {
-  const json2 = JSON.stringify(publicPlatformConfig(env)).replaceAll("<", "\\u003c");
-  return `window.__MANUS_CONFIG__=${json2};`;
+  const json = JSON.stringify(publicPlatformConfig(env)).replaceAll("<", "\\u003c");
+  return `window.__MANUS_CONFIG__=${json};`;
 }
 var init_publicConfig = __esm({
   "server/_core/publicConfig.ts"() {
@@ -845,84 +923,246 @@ var init_systemRouter = __esm({
   }
 });
 
-// server/_core/deepseek.ts
-import { z as z2 } from "zod";
-function getConfig() {
-  const apiKey = (process.env.DEEPSEEK_API_KEY ?? "").trim();
-  const baseUrl = (process.env.DEEPSEEK_BASE_URL ?? "https://api.deepseek.com").replace(/\/$/, "");
-  const model = (process.env.DEEPSEEK_MODEL ?? "deepseek-chat").trim();
-  return { apiKey, baseUrl, model };
+// server/_core/diagnostics.ts
+import { randomUUID } from "node:crypto";
+function safeText(value, max = 220) {
+  return String(value ?? "").replace(/[\r\n\t]+/g, " ").replace(/(bearer\s+)[^\s]+/ig, "$1[redacted]").replace(/(api[_-]?key|password|token|secret|authorization)=?\s*[:=]?\s*[^\s,;]+/ig, "$1=[redacted]").slice(0, max);
 }
-function buildPrompt(input) {
-  const guidance = documentGuidance[input.docType] ?? `Create a professional ${input.docType} suitable for a Kenyan teacher.`;
-  return `Generate a classroom-ready ${input.docType} for BRITECH EDU RESOURCES.
-
-Context:
-- Curriculum section: ${input.level}
-- Grade: ${input.grade}
-- Pathway: ${input.pathway || "Not applicable"}
-- Subject or learning area: ${input.subject}
-- Academic term: ${input.term}
-- Number of teaching weeks: ${input.weeks}
-- School: ${input.school || "Not provided"}
-- Teacher: ${input.teacher || "Not provided"}
-- Additional instructions: ${input.additionalInstructions || "None"}
-
-Requirements:
-${guidance}
-- Use clear professional English and Kenyan classroom context.
-- Use markdown headings and tables where useful.
-- Do not invent or claim an official strand, sub-strand, outcome, policy, or curriculum requirement that is not supplied in the prompt.
-- Where official curriculum detail is uncertain, label it as "Teacher verification required" and provide a sensible editable placeholder instead of presenting it as official.
-- Keep activities practical, learner-centred, inclusive, and competency-focused.
-- Make the output useful for direct editing and later Word/PDF export.
-- Return only the document content, without commentary about being an AI.`;
+function recordDiagnostic(input) {
+  const event = {
+    id: randomUUID(),
+    time: (/* @__PURE__ */ new Date()).toISOString(),
+    level: input.level,
+    category: input.category,
+    event: safeText(input.event, 80),
+    message: safeText(input.message),
+    ...input.code ? { code: safeText(input.code, 80) } : {},
+    ...input.status ? { status: input.status } : {},
+    ...input.path ? { path: safeText(input.path, 120) } : {}
+  };
+  events.unshift(event);
+  if (events.length > MAX_EVENTS) events.length = MAX_EVENTS;
+  if (event.level !== "info") console.warn("[BRITECH_DIAGNOSTIC]", event);
 }
-async function generateTeachingDocument(rawInput) {
-  const input = deepSeekInput.parse(rawInput);
-  const { apiKey, baseUrl, model } = getConfig();
-  if (!apiKey) {
-    throw new Error("DeepSeek generation is not configured. Add DEEPSEEK_API_KEY in the server environment.");
-  }
-  const response = await fetch(`${baseUrl}/chat/completions`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify({
-      model,
-      temperature: 0.35,
-      max_tokens: 6e3,
-      messages: [
-        {
-          role: "system",
-          content: "You are a careful Kenyan CBE teaching-document assistant. Curriculum accuracy is more important than filling gaps."
-        },
-        { role: "user", content: buildPrompt(input) }
-      ]
-    })
-  });
-  if (!response.ok) {
-    const providerMessage = await response.text().catch(() => "");
-    console.error("[DeepSeek] Provider request failed", response.status, providerMessage.slice(0, 500));
-    throw new Error("DeepSeek could not generate the document. Please try again.");
-  }
-  const payload = await response.json();
-  const content = payload.choices?.[0]?.message?.content;
-  if (typeof content !== "string" || !content.trim()) {
-    throw new Error("DeepSeek returned an empty document. Please try again.");
-  }
-  return { content: content.trim(), provider: "DeepSeek", model };
+function listDiagnostics(limit = 100, category) {
+  const safeLimit = Math.max(1, Math.min(200, Math.floor(limit)));
+  return events.filter((event) => !category || category === "all" || event.category === category).slice(0, safeLimit);
 }
-function isDeepSeekConfigured() {
-  return Boolean(getConfig().apiKey);
+function clearDiagnostics() {
+  const removed = events.length;
+  events.length = 0;
+  return removed;
 }
-var deepSeekInput, documentGuidance;
-var init_deepseek = __esm({
-  "server/_core/deepseek.ts"() {
+var MAX_EVENTS, events;
+var init_diagnostics = __esm({
+  "server/_core/diagnostics.ts"() {
     "use strict";
-    deepSeekInput = z2.object({
+    MAX_EVENTS = 300;
+    events = [];
+  }
+});
+
+// server/_core/aiProviders.ts
+import { z as z2 } from "zod";
+function buildPrompt(i) {
+  return `Generate a classroom-ready ${i.docType} for BRITECH EDU RESOURCES.
+Context: Curriculum section ${i.level}; Grade ${i.grade}; Pathway ${i.pathway || "Not applicable"}; Subject ${i.subject}; Term ${i.term}; Teaching weeks ${i.weeks}; School ${i.school || "Not provided"}; Teacher ${i.teacher || "Not provided"}; Additional instructions ${i.additionalInstructions || "None"}.
+Requirements: ${guidance[i.docType] ?? `Create a professional ${i.docType} suitable for a Kenyan teacher.`}
+Use professional English and Kenyan classroom context. Use markdown headings and tables where useful. Do not invent official curriculum strands, outcomes, policies or requirements not supplied. Where uncertain, label "Teacher verification required" and provide an editable placeholder. Keep activities practical, learner-centred, inclusive and competency-focused. Return only document content.`;
+}
+function getAIProviderStatus() {
+  const ready = configured();
+  return {
+    provider: ready[0]?.name ?? "Built-in free document generator",
+    configured: true,
+    availableProviders: [...ready.map((p) => p.name), "Built-in free document generator"],
+    configuredCount: ready.length,
+    totalProviders: providers.length,
+    fallbackEnabled: true,
+    localFallback: true
+  };
+}
+async function callProvider(p, prompt) {
+  const key = process.env[p.key].trim();
+  const signal = AbortSignal.timeout(5e4);
+  let response;
+  if (p.kind === "gemini") {
+    response = await fetch(`${p.url}/${p.model}:generateContent?key=${encodeURIComponent(key)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal,
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: "You are a careful Kenyan CBE teaching-document assistant. Curriculum accuracy is more important than filling gaps." }] }, contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: 0.35, maxOutputTokens: 6e3 } })
+    });
+  } else {
+    response = await fetch(p.url, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...p.name === "OpenRouter" ? { "HTTP-Referer": "https://britech-edu-resources.vercel.app", "X-Title": "BRITECH EDU RESOURCES" } : {} },
+      signal,
+      body: JSON.stringify({ model: p.model, temperature: 0.35, max_tokens: 6e3, messages: [{ role: "system", content: "You are a careful Kenyan CBE teaching-document assistant. Curriculum accuracy is more important than filling gaps." }, { role: "user", content: prompt }] })
+    });
+  }
+  if (!response.ok) {
+    const body = await response.text().catch(() => "");
+    let code = "provider_error";
+    try {
+      const parsed = JSON.parse(body);
+      code = parsed?.error?.code || parsed?.error?.type || parsed?.code || code;
+    } catch {
+    }
+    throw Object.assign(new Error(`${p.name} returned HTTP ${response.status}`), { status: response.status, code });
+  }
+  const data = await response.json();
+  const content = p.kind === "gemini" ? data?.candidates?.[0]?.content?.parts?.map((x) => x.text || "").join("\n") : data?.choices?.[0]?.message?.content;
+  if (typeof content !== "string" || !content.trim()) throw new Error(`${p.name} returned an empty response`);
+  return content.trim();
+}
+function localDocument(input) {
+  const { level, grade, pathway, subject, docType, term, weeks, teacher, school, additionalInstructions } = input;
+  const heading = `# ${docType}
+
+**Learning level:** ${level}  
+**Grade:** ${grade}  
+**Pathway:** ${pathway || "Not applicable"}  
+**Learning area/subject:** ${subject}  
+**Term:** ${term}  
+**Teaching weeks:** ${weeks}  
+**School:** ${school || "To be completed"}  
+**Teacher:** ${teacher || "To be completed"}
+`;
+  const note = "\n> **Curriculum accuracy note:** This document was produced by BRITECH's built-in offline template generator because no external AI service was available. Confirm the exact curriculum strand, sub-strand and official learning outcomes against the current KICD curriculum design before use. Replace editable prompts where necessary.\n";
+  const table = (headers, rows) => [`| ${headers.join(" | ")} |`, `| ${headers.map(() => "---").join(" | ")} |`, ...rows.map((row) => `| ${row.map((x) => x.replace(/\\|/g, "/").replace(/\\n/g, " ")).join(" | ")} |`)].join("\n");
+  const weeklyRows = Array.from({ length: weeks }, (_, index) => {
+    const w = index + 1;
+    return [String(w), "1", "Teacher to confirm", "Teacher to confirm", `By the end of the learning experience, learners should be able to explain, demonstrate or apply an aspect of ${subject} selected from the approved curriculum design.`, `Engage learners with a familiar local context; explore examples in pairs/groups; practise the skill; present findings; receive feedback.`, `How is this concept used in everyday life?`, "Communication; collaboration; critical thinking; creativity", "Inclusion; safety; environmental awareness where relevant", "Respect; responsibility; integrity", "Locally available materials; charts; textbooks; digital resources where available", "Observation; oral questions; learner tasks; exit ticket", ""];
+  });
+  let body = "";
+  if (docType === "Schemes of Work" || docType === "Annual Teaching Plans") {
+    body = `## Purpose and planning guidance
+Plan learning progressively using the approved ${subject} curriculum design for ${grade}. Allocate lesson time according to the school timetable and learners' demonstrated needs.
+
+## ${term} coverage plan
+
+${table(["Week", "Lesson", "Strand", "Sub-strand", "Specific learning outcomes (verify)", "Learning experiences", "Key inquiry question", "Core competencies", "PCIs", "Values", "Resources", "Assessment", "Teacher reflection"], weeklyRows)}
+
+## End-of-term reflection
+- Concepts and skills adequately covered:
+- Learners requiring additional support:
+- Evidence of competency development:
+- Adjustments for the next term:
+`;
+  } else if (docType === "Lesson Plans") {
+    body = `## Lesson preparation
+- **Strand/sub-strand:** To be selected from the approved curriculum design
+- **Specific learning outcome:** By the end of the lesson, learners should be able to demonstrate or explain a selected concept/skill in ${subject}. (Teacher to verify exact wording.)
+- ** Success criteria:** Learners can explain the idea, complete a relevant task and apply it to a familiar situation.
+- **Resources:** Textbook, locally available materials, board, charts and learner exercise books.
+
+## Lesson sequence
+
+| Stage | Suggested time | Teacher activities | Learner activities | Assessment |
+|---|---:|---|---|---|
+| Introduction | 5 min | Connect the topic to prior learning and a familiar experience. | Share ideas and ask questions. | Diagnostic oral questions. |
+| Exploration | 10 min | Demonstrate or present examples; guide safe investigation. | Observe, discuss and make predictions. | Targeted questions. |
+| Development | 15 min | Model the key process and facilitate guided practice. | Work individually or collaboratively on tasks. | Observation and feedback. |
+| Application | 7 min | Set a contextual problem or practical task. | Apply the learning and explain reasoning. | Task rubric/checklist. |
+| Closure | 3 min | Summarise and assign a short follow-up task. | State what they learned and identify questions. | Exit ticket. |
+
+## Differentiation and inclusion
+- Provide worked examples, visuals and guided steps for learners needing support.
+- Offer extension problems or independent investigation to learners ready for greater challenge.
+- Use accessible language, varied participation methods and locally available resources.
+
+## Teacher reflection
+What worked? What evidence showed learning? Who needs support? What will be adjusted next lesson?
+`;
+  } else if (docType === "Lesson Notes") {
+    body = `## Learning focus
+Prepare notes on the specific concept in ${subject} selected from the approved ${grade} curriculum design.
+
+## Key vocabulary
+- **Term 1:** Definition to be completed from the approved textbook/curriculum source.
+- **Term 2:** Definition to be completed from the approved textbook/curriculum source.
+- **Term 3:** Definition to be completed from the approved textbook/curriculum source.
+
+## Concept explanation
+1. Introduce the concept using a familiar Kenyan context.
+2. Explain the main principles in clear, sequenced steps.
+3. Include labelled diagrams, worked examples or demonstrations where appropriate.
+4. Connect the concept to practical applications and prior learning.
+
+## Learner activity
+Ask learners to discuss a real-life example, complete a short practical or written task, and explain their reasoning.
+
+## Check for understanding
+1. Define or describe the key concept in your own words.
+2. Give one relevant example from everyday life.
+3. Apply the concept to a new situation.
+
+## Common misconceptions and correction
+Record misconceptions observed during the lesson and address each using a counter-example, demonstration or guided practice.
+`;
+  } else if (docType === "Records of Work") {
+    body = `## Record of curriculum implementation
+
+${table(["Date", "Week", "Strand", "Sub-strand/topic", "Lesson/content covered", "Reference/resources", "Learner activities", "Assessment/evidence", "Teacher remarks"], weeklyRows.map((r, i) => ["To complete", r[0], r[2], r[3], "To be completed after teaching", "Approved curriculum design/textbook", "To be completed", "Learner work/observation", "To complete"]))}
+`;
+  } else {
+    body = `## Purpose
+This ${docType.toLowerCase()} supports teaching, learning and assessment in ${subject} for ${grade}. Adapt it to the specific strand, sub-strand, learner needs and school assessment policy.
+
+## Preparation and implementation
+1. Identify the relevant learning outcome from the approved curriculum design.
+2. Prepare inclusive tasks and locally available learning resources.
+3. Explain instructions and success criteria to learners.
+4. Allow individual and collaborative participation as appropriate.
+5. Collect evidence of learning and provide timely feedback.
+
+## Editable activity / evidence template
+
+${table(["Item", "Task / criterion", "Evidence to collect", "Teacher feedback / action"], Array.from({ length: Math.max(3, Math.min(weeks, 12)) }, (_, i) => [String(i + 1), "Insert curriculum-aligned task or criterion", "Learner response, observation or product", "Record feedback and next step"]))}
+
+## Inclusion and learner support
+Use clear instructions, varied examples, accessible materials and additional guided practice. Provide extension activities for learners who demonstrate readiness.
+
+## Review
+Record what learners achieved, areas requiring reinforcement and the next teaching action.
+`;
+  }
+  return heading + "\n" + body + note + (additionalInstructions ? `
+## Additional teacher instructions
+${additionalInstructions}
+` : "");
+}
+async function generateTeachingDocument(raw) {
+  const input = inputSchema.parse(raw), ready = configured();
+  if (!ready.length) {
+    const content2 = localDocument(input);
+    recordDiagnostic({ level: "info", category: "ai", event: "Built-in document generated", message: "No external AI key configured; generated with the free built-in template engine." });
+    return { content: content2, provider: "Built-in free document generator", model: "local-template-v1" };
+  }
+  const failures = [];
+  for (const provider of ready) {
+    try {
+      const content2 = await callProvider(provider, buildPrompt(input));
+      recordDiagnostic({ level: "info", category: "ai", event: "Document generated", message: `Generation succeeded using ${provider.name}` });
+      return { content: content2, provider: provider.name, model: provider.model };
+    } catch (error) {
+      const status = error?.status;
+      const message = error instanceof Error ? error.message : "Unknown provider error";
+      failures.push(message);
+      recordDiagnostic({ level: "warning", category: "ai", event: "AI provider failed; trying fallback", message, code: String(error?.code || "provider_error"), status });
+    }
+  }
+  const content = localDocument(input);
+  recordDiagnostic({ level: "warning", category: "ai", event: "Using built-in generator fallback", message: `External AI providers failed (${failures.join("; ")}). A local editable document template was generated instead.` });
+  return { content, provider: "Built-in free document generator (fallback)", model: "local-template-v1" };
+}
+var inputSchema, guidance, providers, configured;
+var init_aiProviders = __esm({
+  "server/_core/aiProviders.ts"() {
+    "use strict";
+    init_diagnostics();
+    inputSchema = z2.object({
       level: z2.string().min(1).max(50),
       grade: z2.string().min(1).max(30),
       pathway: z2.string().max(60).optional(),
@@ -934,11 +1174,132 @@ var init_deepseek = __esm({
       school: z2.string().max(160).optional(),
       additionalInstructions: z2.string().max(4e3).optional()
     });
-    documentGuidance = {
+    guidance = {
       "Schemes of Work": "Create a week-by-week scheme table with Week, Lesson, Strand, Sub-strand, Specific Learning Outcomes, Learning Experiences, Key Inquiry Questions, Core Competencies, PCIs, Values, Resources, Assessment, and Teacher Reflection columns.",
       "Lesson Plans": "Create a complete lesson plan with lesson details, specific learning outcomes, success criteria, resources, introduction, timed learning activities, differentiation, assessment for learning, closure, and teacher reflection.",
       "Lesson Notes": "Create structured teacher notes with key vocabulary, accurate explanations, worked examples, learner activities, misconceptions, checks for understanding, and a short assessment."
     };
+    providers = [
+      { name: "Groq", key: "GROQ_API_KEY", url: "https://api.groq.com/openai/v1/chat/completions", model: process.env.GROQ_MODEL || "llama-3.3-70b-versatile", kind: "openai" },
+      { name: "Google Gemini", key: "GEMINI_API_KEY", url: "https://generativelanguage.googleapis.com/v1beta/models", model: process.env.GEMINI_MODEL || "gemini-2.0-flash", kind: "gemini" },
+      { name: "Cerebras", key: "CEREBRAS_API_KEY", url: "https://api.cerebras.ai/v1/chat/completions", model: process.env.CEREBRAS_MODEL || "llama-3.3-70b", kind: "openai" },
+      { name: "SambaNova", key: "SAMBANOVA_API_KEY", url: "https://api.sambanova.ai/v1/chat/completions", model: process.env.SAMBANOVA_MODEL || "Meta-Llama-3.3-70B-Instruct", kind: "openai" },
+      { name: "OpenRouter", key: "OPENROUTER_API_KEY", url: "https://openrouter.ai/api/v1/chat/completions", model: process.env.OPENROUTER_MODEL || "meta-llama/llama-3.3-70b-instruct:free", kind: "openai" },
+      { name: "Hugging Face", key: "HUGGINGFACE_API_KEY", url: "https://router.huggingface.co/v1/chat/completions", model: process.env.HUGGINGFACE_MODEL || "meta-llama/Llama-3.3-70B-Instruct", kind: "openai" }
+    ];
+    configured = () => providers.filter((p) => Boolean(process.env[p.key]?.trim()));
+  }
+});
+
+// server/_core/mpesa.ts
+var mpesa_exports = {};
+__export(mpesa_exports, {
+  getDownloadContent: () => getDownloadContent,
+  handleMpesaCallback: () => handleMpesaCallback,
+  initiateTillStkPush: () => initiateTillStkPush,
+  isMpesaConfigured: () => isMpesaConfigured,
+  makeDownloadFile: () => makeDownloadFile,
+  normalizeKenyanPhone: () => normalizeKenyanPhone
+});
+function config() {
+  const environment = (process.env.MPESA_ENVIRONMENT ?? "production").toLowerCase();
+  return {
+    baseUrl: environment === "sandbox" ? "https://sandbox.safaricom.co.ke" : "https://api.safaricom.co.ke",
+    consumerKey: process.env.MPESA_CONSUMER_KEY ?? "",
+    consumerSecret: process.env.MPESA_CONSUMER_SECRET ?? "",
+    passkey: process.env.MPESA_PASSKEY ?? "",
+    shortcode: process.env.MPESA_SHORTCODE ?? process.env.MPESA_TILL_NUMBER ?? "",
+    callbackUrl: process.env.MPESA_CALLBACK_URL ?? ""
+  };
+}
+function normalizeKenyanPhone(value) {
+  const compact = value.replace(/[\s-]/g, "");
+  if (/^07\d{8}$/.test(compact) || /^01\d{8}$/.test(compact)) return `254${compact.slice(1)}`;
+  if (/^254[17]\d{8}$/.test(compact)) return compact;
+  if (/^\+254[17]\d{8}$/.test(compact)) return compact.slice(1);
+  throw new Error("Enter a valid Kenyan M-Pesa number.");
+}
+function timestamp2() {
+  const date = /* @__PURE__ */ new Date();
+  return `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, "0")}${String(date.getDate()).padStart(2, "0")}${String(date.getHours()).padStart(2, "0")}${String(date.getMinutes()).padStart(2, "0")}${String(date.getSeconds()).padStart(2, "0")}`;
+}
+function isMpesaConfigured() {
+  const value = config();
+  return Boolean(value.consumerKey && value.consumerSecret && value.passkey && value.shortcode && value.callbackUrl);
+}
+async function accessToken() {
+  const value = config();
+  if (!value.consumerKey || !value.consumerSecret) throw new Error("M-Pesa Daraja credentials are not configured.");
+  const response = await fetch(`${value.baseUrl}/oauth/v1/generate?grant_type=client_credentials`, { headers: { Authorization: `Basic ${Buffer.from(`${value.consumerKey}:${value.consumerSecret}`).toString("base64")}` } });
+  if (!response.ok) throw new Error("Safaricom authentication failed.");
+  const body = await response.json();
+  if (!body.access_token) throw new Error("Safaricom returned no access token.");
+  return body.access_token;
+}
+async function initiateTillStkPush(input) {
+  const value = config();
+  if (!isMpesaConfigured()) throw new Error("M-Pesa Till payment is not configured on the server.");
+  const phoneNumber = normalizeKenyanPhone(input.phoneNumber);
+  const amount = Math.max(1, Math.round(Number(input.amountKes)));
+  const transactionTimestamp = timestamp2();
+  const token = await accessToken();
+  const response = await fetch(`${value.baseUrl}/mpesa/stkpush/v1/processrequest`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      BusinessShortCode: value.shortcode,
+      Password: Buffer.from(`${value.shortcode}${value.passkey}${transactionTimestamp}`).toString("base64"),
+      Timestamp: transactionTimestamp,
+      TransactionType: "CustomerBuyGoodsOnline",
+      Amount: amount,
+      PartyA: phoneNumber,
+      PartyB: value.shortcode,
+      PhoneNumber: phoneNumber,
+      CallBackURL: value.callbackUrl,
+      AccountReference: `BRITECH-${input.purchaseId}`,
+      TransactionDesc: "BRITECH teaching document"
+    })
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok || body.ResponseCode !== "0" || !body.CheckoutRequestID) throw new Error(body.ResponseDescription || "Safaricom could not start the payment prompt.");
+  return body;
+}
+async function handleMpesaCallback(payload) {
+  const callback = payload?.Body?.stkCallback;
+  if (!callback?.CheckoutRequestID) return { accepted: false };
+  const purchase = await getPurchaseByCheckout(callback.CheckoutRequestID);
+  if (!purchase) return { accepted: false };
+  if (purchase.status === "success") return { accepted: true, duplicate: true };
+  if (callback.ResultCode !== 0) {
+    await updatePurchaseFromCallback({ checkoutRequestId: callback.CheckoutRequestID, status: "failed" });
+    return { accepted: true, status: "failed" };
+  }
+  const items = callback.CallbackMetadata?.Item ?? [];
+  const amount = Number(items.find((item) => item.Name === "Amount")?.Value ?? 0);
+  const receipt = String(items.find((item) => item.Name === "MpesaReceiptNumber")?.Value ?? "");
+  const phone = String(items.find((item) => item.Name === "PhoneNumber")?.Value ?? "");
+  const phoneMatches = !phone || String(purchase.phoneNumber).endsWith(phone.slice(-9));
+  if (amount !== Math.round(Number(purchase.amountKes)) || !receipt || !phoneMatches) {
+    await updatePurchaseFromCallback({ checkoutRequestId: callback.CheckoutRequestID, status: "failed" });
+    return { accepted: true, status: "failed" };
+  }
+  await updatePurchaseFromCallback({ checkoutRequestId: callback.CheckoutRequestID, status: "success", receipt });
+  return { accepted: true, status: "success" };
+}
+async function getDownloadContent(purchaseId) {
+  const result = await getPurchaseDownload(purchaseId);
+  if (!result) return void 0;
+  return { content: result.draft.content?.markdown ?? "", title: result.draft.title };
+}
+function makeDownloadFile(content, title) {
+  const safeTitle = title.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase() || "britech-document";
+  const escape = (value) => value.replace(/[&<>]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[character] ?? character);
+  return { fileName: `${safeTitle}.doc`, body: `<html><head><meta charset="utf-8"><title>${escape(title)}</title></head><body><pre style="white-space:pre-wrap;font:14px Arial">${escape(content)}</pre></body></html>` };
+}
+var init_mpesa = __esm({
+  "server/_core/mpesa.ts"() {
+    "use strict";
+    init_db();
   }
 });
 
@@ -952,7 +1313,10 @@ var init_routers = __esm({
     init_cookies();
     init_systemRouter();
     init_trpc();
-    init_deepseek();
+    init_diagnostics();
+    init_aiProviders();
+    init_db();
+    init_mpesa();
     appRouter = router({
       // if you need to use socket.io, read and register route in server/_core/index.ts, all api should start with '/api/' so that the gateway can route correctly
       system: systemRouter,
@@ -966,11 +1330,31 @@ var init_routers = __esm({
           };
         })
       }),
+      appearance: router({
+        get: publicProcedure.query(async () => await getSiteAppearance()),
+        update: adminProcedure.input(z3.object({
+          tabMode: z3.enum(["specific", "rainbow", "gradual", "random"]),
+          teacherColor: z3.string().regex(/^#[0-9a-fA-F]{6}$/),
+          adminColor: z3.string().regex(/^#[0-9a-fA-F]{6}$/),
+          registerColor: z3.string().regex(/^#[0-9a-fA-F]{6}$/),
+          signInColor: z3.string().regex(/^#[0-9a-fA-F]{6}$/),
+          resetColor: z3.string().regex(/^#[0-9a-fA-F]{6}$/),
+          backgroundMode: z3.enum(["gradient", "solid", "rainbow"]),
+          backgroundColor: z3.string().regex(/^#[0-9a-fA-F]{6}$/),
+          backgroundAccent: z3.string().regex(/^#[0-9a-fA-F]{6}$/),
+          cardColor: z3.string().regex(/^#[0-9a-fA-F]{6}$/)
+        })).mutation(({ input }) => saveSiteAppearance(input))
+      }),
+      diagnostics: router({
+        list: adminProcedure.input(z3.object({ limit: z3.number().int().min(1).max(200).default(100), category: z3.string().optional() }).optional()).query(({ input }) => ({
+          events: listDiagnostics(input?.limit ?? 100, input?.category),
+          note: "Runtime memory log. Entries may reset when a serverless instance restarts."
+        })),
+        clear: adminProcedure.mutation(() => ({ removed: clearDiagnostics() }))
+      }),
       generation: router({
         providerStatus: publicProcedure.query(() => ({
-          provider: "DeepSeek",
-          model: process.env.DEEPSEEK_MODEL ?? "deepseek-chat",
-          configured: isDeepSeekConfigured()
+          ...getAIProviderStatus()
         })),
         generate: publicProcedure.input(z3.object({
           level: z3.string().min(1).max(50),
@@ -984,6 +1368,25 @@ var init_routers = __esm({
           school: z3.string().max(160).optional(),
           additionalInstructions: z3.string().max(4e3).optional()
         })).mutation(({ input }) => generateTeachingDocument(input))
+      }),
+      payments: router({
+        price: publicProcedure.input(z3.object({ documentType: z3.string().min(1).max(100) })).query(({ input }) => getPricingForDocument(input.documentType)),
+        configuration: publicProcedure.query(() => ({ configured: isMpesaConfigured() })),
+        initiate: publicProcedure.input(z3.object({ documentType: z3.string().min(1).max(100), level: z3.string().min(1).max(40), grade: z3.string().min(1).max(20), pathway: z3.string().max(50).optional(), subject: z3.string().min(1).max(100), title: z3.string().min(1).max(255), content: z3.string().min(1), phoneNumber: z3.string().min(9).max(20) })).mutation(async ({ input, ctx }) => {
+          const configuredPrice = await getPricingForDocument(input.documentType);
+          if (!configuredPrice?.isActive) throw new Error("This document type is not currently available for purchase.");
+          const purchase = await createDocumentPurchase({ ...input, userId: ctx.user?.id, amountKes: configuredPrice.amountKes });
+          try {
+            const stk = await initiateTillStkPush({ purchaseId: purchase.purchaseId, amountKes: configuredPrice.amountKes, phoneNumber: input.phoneNumber });
+            await attachPurchaseCheckout(purchase.purchaseId, stk.CheckoutRequestID, stk.MerchantRequestID);
+            return { ...purchase, checkoutRequestId: stk.CheckoutRequestID, message: stk.ResponseDescription ?? "Payment prompt sent." };
+          } catch (error) {
+            throw new Error(error instanceof Error ? error.message : "Unable to start the M-Pesa payment.");
+          }
+        }),
+        status: publicProcedure.input(z3.object({ purchaseId: z3.number().int().positive() })).query(({ input }) => getPurchaseStatus(input.purchaseId)),
+        adminSummary: adminProcedure.query(() => listPaymentSummary()),
+        updatePrice: adminProcedure.input(z3.object({ documentType: z3.string().min(1).max(100), amountKes: z3.string().regex(/^\d+(\.\d{1,2})?$/), isActive: z3.boolean() })).mutation(({ input }) => upsertDocumentPrice(input.documentType, input.amountKes, input.isActive))
       })
       // TODO: add feature routers here, e.g.
       // todo: router({
@@ -1141,9 +1544,15 @@ async function sendTemporaryPasswordEmail(email, password, role) {
       from,
       to: [email],
       subject: "Your BRITECH EDU RESOURCES temporary password",
-      text: `Use this temporary ${role === "admin" ? "administrator" : "teacher"} password to sign in to BRITECH EDU RESOURCES: ${password}
+      text: `Use this temporary ${role === "admin" ? "administrator" : "teacher"} password to sign in to BRITECH EDU RESOURCES.
 
-It expires in 15 minutes. Sign in at ${appUrl}. Never share this password.`
+TEMPORARY PASSWORD:
+${password}
+
+Copy the password above and paste it into the sign-in form. It expires in 15 minutes.
+Sign in at ${appUrl}.
+Never share this password.`,
+      html: `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#172033"><p>Use this temporary ${role === "admin" ? "administrator" : "teacher"} password to sign in to <strong>BRITECH EDU RESOURCES</strong>.</p><p style="margin-bottom:8px"><strong>TEMPORARY PASSWORD</strong></p><p style="margin:0 0 18px;padding:14px 16px;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:8px;font-family:monospace;font-size:20px;font-weight:700;letter-spacing:1px;word-break:break-all">${password}</p><p>Copy the password above and paste it into the sign-in form. It expires in 15 minutes.</p><p>Sign in at <a href="${appUrl}">${appUrl}</a>.</p><p>Never share this password.</p></div>`
     })
   });
   if (!response.ok) throw new Error(`Email provider rejected the message (${response.status}).`);
@@ -1152,16 +1561,22 @@ async function requestTemporaryPassword(emailInput, roleInput) {
   const email = normalizeEmail(emailInput);
   const role = roleInput === "admin" ? "admin" : "user";
   if (!EMAIL_RE.test(email)) throw new Error("Enter a valid email address.");
-  const existing = await getUserByEmail(email);
+  let existing = await getUserByEmail(email);
   const adminEmail = configuredAdminEmail();
-  if (role === "admin" && existing?.role !== "admin" && email !== adminEmail) {
-    throw new Error("This email is not authorized for administrator access.");
+  if (role === "admin") {
+    if (!adminEmail || email !== adminEmail) {
+      throw new Error("This email is not authorized for administrator access.");
+    }
+    if (!existing) {
+      existing = await createEmailUser(email, email.split("@")[0], "admin");
+    } else if (existing.role !== "admin") {
+      await promoteUserToAdmin(existing.id);
+      existing = await getUserByEmail(email);
+    }
+  } else if (!existing) {
+    existing = await createEmailUser(email, email.split("@")[0], "user");
   }
-  let user = existing;
-  if (!user) {
-    if (role === "admin") throw new Error("Administrator account does not exist yet.");
-    user = await createEmailUser(email, email.split("@")[0], "user");
-  }
+  const user = existing;
   if (!user) throw new Error("Unable to create the account.");
   if (role === "admin" && user.role !== "admin") throw new Error("This account is not an administrator.");
   const password = generateTemporaryPassword();
@@ -1220,10 +1635,52 @@ import { createExpressMiddleware } from "@trpc/server/adapters/express";
 function createApp() {
   const app = express();
   app.use(express.json({ limit: "50mb" }));
+  app.use((req, res, next) => {
+    const started = Date.now();
+    res.on("finish", () => {
+      if (!req.path.startsWith("/api/") || req.path === "/api/health" || res.statusCode < 400) return;
+      const path = req.path.replace(/\?.*$/, "");
+      const category = path.includes("auth") ? "auth" : /payment|mpesa|daraja/i.test(path) ? "payment" : path.includes("trpc") ? "api" : "system";
+      recordDiagnostic({
+        level: res.statusCode >= 500 ? "error" : "warning",
+        category,
+        event: "API request failed",
+        message: `${req.method} ${path} returned HTTP ${res.statusCode} after ${Date.now() - started}ms`,
+        status: res.statusCode,
+        path
+      });
+    });
+    next();
+  });
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
   app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
   app.get("/api/platform/config.js", (_req, res) => {
     res.set("Cache-Control", "no-store").type("application/javascript").send(publicPlatformScript());
+  });
+  app.post("/api/mpesa/callback", async (req, res) => {
+    try {
+      const { handleMpesaCallback: handleMpesaCallback2 } = await Promise.resolve().then(() => (init_mpesa(), mpesa_exports));
+      const result = await handleMpesaCallback2(req.body);
+      res.json({ ResultCode: 0, ResultDesc: result.accepted ? "Accepted" : "Ignored" });
+    } catch (error) {
+      recordDiagnostic({ level: "error", category: "payment", event: "M-Pesa callback processing failed", message: error instanceof Error ? error.message : "Unknown callback error", path: "/api/mpesa/callback" });
+      res.json({ ResultCode: 0, ResultDesc: "Accepted" });
+    }
+  });
+  app.get("/api/payments/download/:purchaseId", async (req, res) => {
+    try {
+      const purchaseId = Number(req.params.purchaseId);
+      if (!Number.isInteger(purchaseId) || purchaseId < 1) return res.status(400).json({ error: "Invalid purchase ID." });
+      const { getDownloadContent: getDownloadContent2, makeDownloadFile: makeDownloadFile2 } = await Promise.resolve().then(() => (init_mpesa(), mpesa_exports));
+      const document = await getDownloadContent2(purchaseId);
+      if (!document) return res.status(403).json({ error: "Payment has not been verified yet." });
+      const file = makeDownloadFile2(document.content, document.title);
+      res.setHeader("Content-Disposition", `attachment; filename="${file.fileName}"`);
+      res.type("application/msword").send(file.body);
+    } catch (error) {
+      recordDiagnostic({ level: "error", category: "payment", event: "Protected download failed", message: error instanceof Error ? error.message : "Unknown download error", path: "/api/payments/download" });
+      res.status(500).json({ error: "Unable to prepare the document download." });
+    }
   });
   registerStorageProxy(app);
   registerOAuthRoutes(app);
@@ -1234,6 +1691,7 @@ function createApp() {
       res.json(result);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unable to create the account.";
+      recordDiagnostic({ level: "error", category: "auth", event: "Teacher registration failed", message, path: "/api/auth/register" });
       res.status(400).json({ error: message });
     }
   });
@@ -1244,6 +1702,7 @@ function createApp() {
       res.json(result);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unable to send a temporary password.";
+      recordDiagnostic({ level: "error", category: "email", event: "Password email failed", message, path: "/api/auth/request-temporary-password" });
       res.status(400).json({ error: message });
     }
   });
@@ -1251,7 +1710,9 @@ function createApp() {
     try {
       const { loginWithTemporaryPassword: loginWithTemporaryPassword2 } = await Promise.resolve().then(() => (init_emailAuth(), emailAuth_exports));
       await loginWithTemporaryPassword2(req, res, req.body?.email, req.body?.password, req.body?.role);
-    } catch {
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unknown sign-in error";
+      recordDiagnostic({ level: "error", category: "auth", event: "Login failed", message, path: "/api/auth/login" });
       res.status(401).json({ error: "Unable to sign in with the temporary password." });
     }
   });
@@ -1269,6 +1730,7 @@ var init_app = __esm({
     init_routers();
     init_context();
     init_storageProxy();
+    init_diagnostics();
   }
 });
 
