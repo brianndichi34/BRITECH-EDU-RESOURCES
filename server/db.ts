@@ -152,9 +152,9 @@ async function ensureSiteSettingsSchema() {
   return siteSettingsSchemaReady;
 }
 export async function getSiteAppearance() {
-  await ensureSiteSettingsSchema();
   const activePool = getPool();
   if (!activePool) return null;
+  await ensureSiteSettingsSchema();
   const result = await activePool.query(`SELECT "value" FROM "site_settings" WHERE "key" = $1 LIMIT 1`, ["auth_appearance"]);
   return result.rows[0]?.value ?? null;
 }
