@@ -4,6 +4,7 @@ import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { startLogin } from "@/const";
 import { EmailLoginDialog } from "@/components/EmailLoginDialog";
+import { BrandLogo } from "@/components/BrandLogo";
 import {
   ArrowRight, BookOpen, Check, ChevronDown, CircleHelp, ClipboardCheck,
   Clock3, Download, FileText, FlaskConical, GraduationCap, LayoutDashboard, LockKeyhole,
@@ -223,7 +224,7 @@ export default function Home() {
   return <div className="app-shell">
     <EmailLoginDialog open={loginOpen} onClose={() => setLoginOpen(false)} />
     <header className="topbar">
-      <div className="brand"><span className="brand-mark"><img src="/manus-storage/public/async-images/ria4tUiC1Uem1NnLp3ckbf/image-1.webp" alt="" /></span><span>BRITECH <b>EDU</b></span></div>
+      <BrandLogo className="topbar-brand" />
       <nav className="dashboard-nav" aria-label="Dashboard navigation"><button className={cn(dashboardView === "home" && "active")} onClick={() => setDashboardView("home")}>Home</button><button className={cn(dashboardView === "schemes" && "active")} onClick={() => setDashboardView("schemes")}>Schemes</button><button className={cn(dashboardView === "plans" && "active")} onClick={() => setDashboardView("plans")}>Plans</button><button className={cn(dashboardView === "profile" && "active")} onClick={() => setDashboardView("profile")}>Profile</button></nav>
       <div className="topbar-actions"><div className="status-pill"><span className="status-dot" /> CBE resource library live</div><button className="icon-btn mobile-menu" onClick={() => setMobileNav(!mobileNav)}>{mobileNav ? <X /> : <Menu />}</button><Button variant="outline" size="sm" className="account-btn" onClick={() => !user && setLoginOpen(true)}>{user ? <UserRound size={15} /> : <UserRound size={15} />} {authLoading ? "Checking..." : user ? user.name?.split(" ")[0] : "Teacher login"}</Button></div>
     </header>
