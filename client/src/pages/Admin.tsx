@@ -52,13 +52,15 @@ export default function Admin() {
   const diagnostics = trpc.diagnostics.list.useQuery({ limit: 100, category: logCategory }, { enabled: isAdmin, refetchInterval: 15000 });
   const clearDiagnostics = trpc.diagnostics.clear.useMutation({ onSuccess: () => diagnostics.refetch() });
   const paymentSummary = trpc.payments.adminSummary.useQuery(undefined, { enabled: isAdmin, refetchInterval: 10000 });
+  const pricingList = trpc.payments.listPrices.useQuery(undefined, { enabled: isAdmin });
   const paymentConfiguration = trpc.payments.configuration.useQuery(undefined, { enabled: isAdmin });
   const providerStatus = trpc.generation.providerStatus.useQuery(undefined, { enabled: isAdmin, refetchInterval: 30000 });
   const updatePrice = trpc.payments.updatePrice.useMutation({ onSuccess: () => setSaved(true) });
-  const activeCount = useMemo(
-    () => Object.keys(prices).length || resources.length,
-    [prices]
-  );
+  const activeCount = resources.length;
+  useEffect(() => {
+    if (!pricingList.data) return;
+    setPrices(current => ({ ...current, ...Object.fromEntries(pricingList.data.map(item => [item.documentType, String(item.amountKes)])) }));
+  }, [pricingList.data]);
   const saveSettings = async () => {
     setSettingsError(""); setSaved(false);
     const entries = resources.map(resource => ({ documentType: resource, amountKes: prices[resource] || (resource === "Schemes of Work" ? "250" : "150"), isActive: true }));
@@ -67,6 +69,7 @@ export default function Admin() {
     try {
       await Promise.all(entries.map(item => updatePrice.mutateAsync(item)));
       localStorage.setItem("britech-admin-prices", JSON.stringify(prices));
+      try { localStorage.setItem("britech-admin-prices", JSON.stringify(prices)); } catch { /* Server-side prices remain saved if browser storage is unavailable. */ }
       setSaved(true);
     } catch (error) { setSettingsError(error instanceof Error ? error.message : "Unable to save all prices. Please retry."); }
   };
@@ -147,8 +150,8 @@ export default function Admin() {
           <div>
             <Users size={18} />
             <span>
-              <small>REGISTERED TEACHERS</small>
-              <strong>Role protected</strong>
+              <small>ACCOUNT ACCESS</small>
+              <strong>Teacher + admin roles</strong>
             </span>
           </div>
           <div>
@@ -161,8 +164,8 @@ export default function Admin() {
           <div>
             <BarChart3 size={18} />
             <span>
-              <small>AI USAGE</small>
-              <strong>Monitor providers</strong>
+              <small>AI PROVIDERS</small>
+              <strong>{providerStatus.data?.configuredCount ?? 0} / {providerStatus.data?.totalProviders ?? 6} configured</strong>
             </span>
           </div>
         </div>
