@@ -2,7 +2,6 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
-import { startLogin } from "@/const";
 import { EmailLoginDialog } from "@/components/EmailLoginDialog";
 import { BrandLogo } from "@/components/BrandLogo";
 import {
@@ -312,7 +311,7 @@ export default function Home() {
     <header className="topbar">
       <BrandLogo className="topbar-brand" />
       <nav className="dashboard-nav" aria-label="Dashboard navigation"><button className={cn(dashboardView === "home" && "active")} onClick={() => setDashboardView("home")}>Home</button><button className={cn(dashboardView === "schemes" && "active")} onClick={() => setDashboardView("schemes")}>Schemes</button><button className={cn(dashboardView === "plans" && "active")} onClick={() => setDashboardView("plans")}>Plans</button><button className={cn(dashboardView === "profile" && "active")} onClick={() => setDashboardView("profile")}>Account Settings</button></nav>
-      <div className="topbar-actions"><div className="status-pill"><span className="status-dot" /> CBE resource library live</div><button className="icon-btn mobile-menu" onClick={() => setMobileNav(!mobileNav)}>{mobileNav ? <X /> : <Menu />}</button><Button variant="outline" size="sm" className="account-btn" onClick={() => !user && setLoginOpen(true)}>{<UserRound size={15} />} {authLoading ? "Checking..." : user ? user.name?.split(" ")[0] : "Teacher login"}</Button>{user && <Button variant="outline" size="sm" className="logout-btn" onClick={handleLogout}><LogOut size={15} /> Log Out</Button>}</div>
+      <div className="topbar-actions"><div className="status-pill"><span className="status-dot" /> CBE resource library live</div><button className="icon-btn mobile-menu" onClick={() => setMobileNav(!mobileNav)}>{mobileNav ? <X /> : <Menu />}</button><Button variant="outline" size="sm" className="account-btn" onClick={() => user ? setDashboardView("profile") : setLoginOpen(true)}>{<UserRound size={15} />} {authLoading ? "Checking..." : user ? user.name?.split(" ")[0] : "Teacher login"}</Button>{user && <Button variant="outline" size="sm" className="logout-btn" onClick={handleLogout}><LogOut size={15} /> Log Out</Button>}</div>
     </header>
     <div className={cn("workspace", mobileNav && "nav-open")}>
       <aside className="sidebar">
