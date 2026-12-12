@@ -122,7 +122,7 @@ export default function Home() {
   const [paymentStatus, setPaymentStatus] = useState("");
   const [draftSaved, setDraftSaved] = useState(false);
   const [recentDocuments, setRecentDocuments] = useState<Array<{ id: string; title: string; content: string; savedAt: string; meta: string }>>(() => {
-    try { return JSON.parse(localStorage.getItem("britech-document-library") || "[]"); } catch { return []; }
+    try { const saved = JSON.parse(localStorage.getItem("britech-document-library") || "[]"); return Array.isArray(saved) ? saved : []; } catch { return []; }
   });
   const [loginOpen, setLoginOpen] = useState(false);
   const generateDocument = trpc.generation.generate.useMutation({
@@ -148,6 +148,15 @@ export default function Home() {
       if (typeof draft.content === "string" && draft.content && !generatedContent) {
         setGeneratedContent(draft.content); setGenerated(true);
       }
+      if (typeof draft.level === "string" && draft.level in gradeOptions) setLevel(draft.level as Level);
+      if (typeof draft.grade === "string") setGrade(draft.grade);
+      if (typeof draft.pathway === "string" && draft.pathway in pathwaySubjects) setPathway(draft.pathway as Pathway);
+      if (typeof draft.subject === "string") setSubject(draft.subject);
+      if (typeof draft.docType === "string") setDocType(draft.docType);
+      if (typeof draft.term === "string") setTerm(draft.term);
+      if (typeof draft.weeks === "string") setWeeks(draft.weeks);
+      if (typeof draft.teacher === "string") setTeacher(draft.teacher);
+      if (typeof draft.school === "string") setSchool(draft.school);
       if (typeof draft.additionalInstructions === "string") setAdditionalInstructions(draft.additionalInstructions);
     } catch { /* Ignore an invalid or older local draft. */ }
   // Restore the last saved preview once when the workspace opens.
