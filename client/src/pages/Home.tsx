@@ -373,7 +373,7 @@ export default function Home() {
   const requestMpesa = () => {
     if (!paymentConfiguration.data?.configured) { setPaymentStatus("M-Pesa payments are not configured at the moment. Please contact the site administrator."); return; }
     if (!priceQuery.data?.isActive) { setPaymentStatus("The administrator has not activated pricing for this document type yet."); return; }
-    if (!/^((\+?254)|(0))7\d{8}$/.test(paymentPhone.replace(/[\s-]/g, ""))) { setPaymentStatus("Enter a valid Kenyan M-Pesa number, for example 0712345678."); return; }
+    if (!/^((\+?254)|(0))[17]\d{8}$/.test(paymentPhone.replace(/[\s-]/g, ""))) { setPaymentStatus("Enter a valid Kenyan M-Pesa number, for example 0712345678."); return; }
     setPaymentVerified(false);
     initiatePayment.mutate({ documentType: docType, level, grade, pathway, subject, title: `${docType} - ${grade} - ${subject}`, content: generatedContent, phoneNumber: paymentPhone });
   };
