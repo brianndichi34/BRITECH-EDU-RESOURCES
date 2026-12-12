@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { BrandLogo } from "@/components/BrandLogo";
 import { startLogin } from "@/const";
+import { BookOpen, ShieldCheck, UserRound, X } from "lucide-react";
 
 export function EmailLoginDialog({ open, onClose, defaultRole = "user" }: { open: boolean; onClose: () => void; defaultRole?: "user" | "admin" }) {
   const [role, setRole] = useState<"user" | "admin">(defaultRole);
@@ -46,17 +48,24 @@ export function EmailLoginDialog({ open, onClose, defaultRole = "user" }: { open
     } catch (error) { setMessage(error instanceof Error ? error.message : "Unable to sign in."); setBusy(false); }
   };
 
-  return <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" role="dialog" aria-modal="true">
-    <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
-      <div className="mb-5 flex items-start justify-between"><div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-700">BRITECH EDU RESOURCES</p><h2 className="mt-1 text-2xl font-semibold text-slate-900">{registerMode ? "Create your teacher account" : "Sign in securely"}</h2></div><button className="text-2xl text-slate-400" onClick={onClose} aria-label="Close">×</button></div>
-      <div className="mb-4 grid grid-cols-2 gap-2 rounded-lg bg-slate-100 p-1"><button className={`rounded-md px-3 py-2 text-sm ${role === "user" ? "bg-white font-semibold shadow-sm" : "text-slate-500"}`} onClick={() => { setRole("user"); setRegisterMode(registerMode); }}>Teacher</button><button className={`rounded-md px-3 py-2 text-sm ${role === "admin" ? "bg-white font-semibold shadow-sm" : "text-slate-500"}`} onClick={() => { setRole("admin"); setRegisterMode(false); }}>Administrator</button></div>
-      {registerMode && role === "user" && <label className="mb-3 block text-sm font-medium text-slate-700">Your name<input className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" value={name} onChange={e => setName(e.target.value)} placeholder="Jane Teacher" /></label>}
-      <label className="mb-3 block text-sm font-medium text-slate-700">Email<input className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" /></label>
-      {registerMode && role === "user" && <label className="mb-3 block text-sm font-medium text-slate-700">Referral code <span className="font-normal text-slate-400">(optional)</span><input className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" value={referralCode} onChange={e => setReferralCode(e.target.value)} placeholder="RS7MXU" /></label>}
-      {!registerMode && <label className="mb-4 block text-sm font-medium text-slate-700">Temporary password<input className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" type="password" autoComplete="one-time-code" value={password} onChange={e => setPassword(e.target.value)} placeholder="Paste the password from your email" /></label>}
-      {message && <p className="mb-4 rounded-lg bg-slate-50 p-3 text-sm text-slate-600">{message}</p>}
-      <div className="flex flex-col gap-2">{registerMode ? <Button disabled={busy || !email || !name || role !== "user"} onClick={register}>{busy ? "Creating…" : "Create teacher account"}</Button> : <><Button disabled={busy || !email || !password} onClick={signIn}>{busy ? "Working…" : `Sign in as ${role === "admin" ? "administrator" : "teacher"}`}</Button><Button variant="outline" disabled={busy || !email} onClick={requestPassword}>Email me a temporary password</Button></>}<button className="pt-2 text-sm text-slate-500 underline" onClick={() => { setRegisterMode(!registerMode); setMessage(""); }}>{registerMode ? "Already have an account? Sign in" : "Create a teacher account"}</button><button className="text-sm text-slate-500 underline" onClick={() => startLogin()}>Continue with existing OAuth login</button></div>
-      <p className="mt-4 text-xs text-slate-500">Temporary passwords expire after 15 minutes and are stored only as a secure hash.</p>
+  return <div className="britech-auth-backdrop" role="dialog" aria-modal="true" aria-labelledby="britech-auth-title">
+    <div className="britech-auth-card">
+      <button className="britech-auth-close" onClick={onClose} aria-label="Close sign in"><X size={19} /></button>
+      <div className="britech-auth-brand"><BrandLogo /><span className="britech-auth-shield"><ShieldCheck size={17} /> Secure access</span></div>
+      <div className="britech-auth-intro"><span className="britech-auth-eyebrow">YOUR TEACHING WORKSPACE</span><h2 id="britech-auth-title">{registerMode ? "Create your account" : "Welcome back"}</h2><p>{registerMode ? "Join educators creating better CBE learning resources." : "Sign in to continue to your BRITECH dashboard."}</p></div>
+      <div className="britech-role-tabs" role="tablist" aria-label="Account type">
+        <button type="button" role="tab" aria-selected={role === "user"} className={role === "user" ? "active teacher-tab" : ""} onClick={() => { setRole("user"); setMessage(""); }}><UserRound size={17} /><span>Teacher</span></button>
+        <button type="button" role="tab" aria-selected={role === "admin"} className={role === "admin" ? "active admin-tab" : ""} onClick={() => { setRole("admin"); setRegisterMode(false); setMessage(""); }}><ShieldCheck size={17} /><span>Administrator</span></button>
+      </div>
+      {registerMode && role === "user" && <label className="britech-auth-field">Full name<input autoComplete="name" value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Jane Teacher" /></label>}
+      <label className="britech-auth-field">Email address<input type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@school.ac.ke" /></label>
+      {registerMode && role === "user" && <label className="britech-auth-field">Referral code <span className="optional">(optional)</span><input value={referralCode} onChange={e => setReferralCode(e.target.value)} placeholder="Enter code if you have one" /></label>}
+      {!registerMode && <label className="britech-auth-field">Temporary password<input type="password" autoComplete="one-time-code" value={password} onChange={e => setPassword(e.target.value)} placeholder="Enter the password sent to your email" /></label>}
+      {message && <p className="britech-auth-message" role="status">{message}</p>}
+      <div className="britech-auth-actions">{registerMode ? <Button className="britech-auth-primary teacher-submit" disabled={busy || !email || !name || role !== "user"} onClick={register}>{busy ? "Creating account…" : "Create teacher account"}</Button> : <><Button className={role === "admin" ? "britech-auth-primary admin-submit" : "britech-auth-primary teacher-submit"} disabled={busy || !email || !password} onClick={signIn}>{busy ? "Signing in…" : `Sign in as ${role === "admin" ? "administrator" : "teacher"}`}</Button><Button variant="outline" className="britech-auth-secondary" disabled={busy || !email} onClick={requestPassword}>Email me a temporary password</Button></>}</div>
+      <div className="britech-auth-bottom">{role === "user" && <button onClick={() => { setRegisterMode(!registerMode); setMessage(""); }}>{registerMode ? "Already registered? Sign in" : "New to BRITECH? Create a teacher account"}</button>}<button onClick={() => startLogin()}>Continue with existing sign-in</button></div>
+      <div className="britech-auth-foot"><BookOpen size={14} /> Made for Kenya's Competency-Based Education</div>
+      <p className="britech-auth-security">Temporary passwords expire after 15 minutes and are stored only as a secure hash.</p>
     </div>
   </div>;
 }
