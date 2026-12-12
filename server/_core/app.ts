@@ -20,6 +20,16 @@ export function createApp() {
   });
   registerStorageProxy(app);
   registerOAuthRoutes(app);
+  app.post("/api/auth/register", async (req, res) => {
+    try {
+      const { registerTeacher } = await import("./emailAuth");
+      const result = await registerTeacher(req.body?.email, req.body?.name, req.body?.referralCode);
+      res.json(result);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unable to create the account.";
+      res.status(400).json({ error: message });
+    }
+  });
   app.post("/api/auth/request-temporary-password", async (req, res) => {
     try {
       const { requestTemporaryPassword } = await import("./emailAuth");

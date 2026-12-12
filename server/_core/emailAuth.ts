@@ -88,6 +88,21 @@ export async function requestTemporaryPassword(emailInput: unknown, roleInput: u
   return { ok: true, expiresInMinutes: 15 };
 }
 
+export async function registerTeacher(emailInput: unknown, nameInput: unknown, referralInput: unknown) {
+  const email = normalizeEmail(emailInput);
+  const name = typeof nameInput === "string" ? nameInput.trim().slice(0, 120) : "";
+  const referredByCode = typeof referralInput === "string" ? referralInput.trim().slice(0, 32) : "";
+  if (!EMAIL_RE.test(email)) throw new Error("Enter a valid email address.");
+  if (name.length < 2) throw new Error("Enter your name.");
+  if (await getUserByEmail(email)) throw new Error("An account with this email already exists. Request a temporary password instead.");
+  const user = await createEmailUser(email, name, "user", referredByCode || undefined);
+  if (!user) throw new Error("Unable to create the account.");
+  const password = generateTemporaryPassword();
+  await setTemporaryPassword(user.id, await hashPassword(password), new Date(Date.now() + TEMP_PASSWORD_TTL_MS));
+  await sendTemporaryPasswordEmail(email, password, "user");
+  return { ok: true, expiresInMinutes: 15 };
+}
+
 export async function loginWithTemporaryPassword(req: Request, res: Response, emailInput: unknown, passwordInput: unknown, roleInput: unknown) {
   const email = normalizeEmail(emailInput);
   const password = typeof passwordInput === "string" ? passwordInput : "";

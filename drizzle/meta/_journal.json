@@ -15,6 +15,13 @@
       "when": 1796989739932,
       "tag": "0001_email_auth",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1797091680000,
+      "tag": "0002_referral_registration",
+      "breakpoints": true
     }
   ]
 }

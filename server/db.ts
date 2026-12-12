@@ -145,18 +145,18 @@ export async function getUserByEmail(email: string) {
 
 async function ensureEmailAuthSchema(db: ReturnType<typeof createDb>) {
   if (_emailAuthSchemaReady) return;
+  const [columnRows] = await db.execute(sql`SHOW COLUMNS FROM users`);
+  const existingColumns = new Set(
+    (columnRows as unknown as Array<{ Field?: string }>).map(column => column.Field).filter(Boolean)
+  );
   const addColumn = async (statement: ReturnType<typeof sql>) => {
-    try {
-      await db.execute(statement);
-    } catch (error) {
-      const code = (error as { code?: unknown } | null)?.code;
-      const message = String(error);
-      if (code !== "ER_DUP_FIELDNAME" && !/duplicate column|already exists/i.test(message)) throw error;
-    }
+    await db.execute(statement);
   };
-  await addColumn(sql`ALTER TABLE users ADD COLUMN passwordHash varchar(255)`);
-  await addColumn(sql`ALTER TABLE users ADD COLUMN passwordExpiresAt timestamp`);
-  await addColumn(sql`ALTER TABLE users ADD COLUMN mustChangePassword boolean NOT NULL DEFAULT false`);
+  if (!existingColumns.has("passwordHash")) await addColumn(sql`ALTER TABLE users ADD COLUMN passwordHash varchar(255)`);
+  if (!existingColumns.has("passwordExpiresAt")) await addColumn(sql`ALTER TABLE users ADD COLUMN passwordExpiresAt timestamp`);
+  if (!existingColumns.has("mustChangePassword")) await addColumn(sql`ALTER TABLE users ADD COLUMN mustChangePassword boolean NOT NULL DEFAULT false`);
+  if (!existingColumns.has("referralCode")) await addColumn(sql`ALTER TABLE users ADD COLUMN referralCode varchar(32)`);
+  if (!existingColumns.has("referredByCode")) await addColumn(sql`ALTER TABLE users ADD COLUMN referredByCode varchar(32)`);
   _emailAuthSchemaReady = true;
 }
 
@@ -166,12 +166,17 @@ export async function setTemporaryPassword(userId: number, passwordHash: string,
   await db.update(users).set({ passwordHash, passwordExpiresAt: expiresAt, mustChangePassword: true, loginMethod: "temporary-password" }).where(eq(users.id, userId));
 }
 
-export async function createEmailUser(email: string, name: string, role: "user" | "admin") {
+export async function createEmailUser(email: string, name: string, role: "user" | "admin", referredByCode?: string) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   const openId = `email:${email}`;
-  await db.insert(users).values({ openId, email, name, role, loginMethod: "temporary-password" });
+  const referralCode = `BR-${randomReferralPart()}`;
+  await db.insert(users).values({ openId, email, name, role, referralCode, referredByCode: referredByCode || null, loginMethod: "temporary-password" });
   return getUserByOpenId(openId);
+}
+
+function randomReferralPart() {
+  return Math.random().toString(36).slice(2, 10).toUpperCase();
 }
 
 // TODO: add feature queries here as your schema grows.

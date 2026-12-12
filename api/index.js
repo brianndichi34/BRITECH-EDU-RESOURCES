@@ -48,6 +48,8 @@ var init_schema = __esm({
       name: text("name"),
       email: varchar("email", { length: 320 }),
       loginMethod: varchar("loginMethod", { length: 64 }),
+      referralCode: varchar("referralCode", { length: 32 }),
+      referredByCode: varchar("referredByCode", { length: 32 }),
       passwordHash: varchar("passwordHash", { length: 255 }),
       passwordExpiresAt: timestamp("passwordExpiresAt"),
       mustChangePassword: boolean("mustChangePassword").default(false).notNull(),
@@ -237,18 +239,18 @@ async function getUserByEmail(email) {
 }
 async function ensureEmailAuthSchema(db) {
   if (_emailAuthSchemaReady) return;
+  const [columnRows] = await db.execute(sql`SHOW COLUMNS FROM users`);
+  const existingColumns = new Set(
+    columnRows.map((column) => column.Field).filter(Boolean)
+  );
   const addColumn = async (statement) => {
-    try {
-      await db.execute(statement);
-    } catch (error) {
-      const code = error?.code;
-      const message = String(error);
-      if (code !== "ER_DUP_FIELDNAME" && !/duplicate column|already exists/i.test(message)) throw error;
-    }
+    await db.execute(statement);
   };
-  await addColumn(sql`ALTER TABLE users ADD COLUMN passwordHash varchar(255)`);
-  await addColumn(sql`ALTER TABLE users ADD COLUMN passwordExpiresAt timestamp`);
-  await addColumn(sql`ALTER TABLE users ADD COLUMN mustChangePassword boolean NOT NULL DEFAULT false`);
+  if (!existingColumns.has("passwordHash")) await addColumn(sql`ALTER TABLE users ADD COLUMN passwordHash varchar(255)`);
+  if (!existingColumns.has("passwordExpiresAt")) await addColumn(sql`ALTER TABLE users ADD COLUMN passwordExpiresAt timestamp`);
+  if (!existingColumns.has("mustChangePassword")) await addColumn(sql`ALTER TABLE users ADD COLUMN mustChangePassword boolean NOT NULL DEFAULT false`);
+  if (!existingColumns.has("referralCode")) await addColumn(sql`ALTER TABLE users ADD COLUMN referralCode varchar(32)`);
+  if (!existingColumns.has("referredByCode")) await addColumn(sql`ALTER TABLE users ADD COLUMN referredByCode varchar(32)`);
   _emailAuthSchemaReady = true;
 }
 async function setTemporaryPassword(userId, passwordHash, expiresAt) {
@@ -256,12 +258,16 @@ async function setTemporaryPassword(userId, passwordHash, expiresAt) {
   if (!db) throw new Error("Database is not available");
   await db.update(users).set({ passwordHash, passwordExpiresAt: expiresAt, mustChangePassword: true, loginMethod: "temporary-password" }).where(eq(users.id, userId));
 }
-async function createEmailUser(email, name, role) {
+async function createEmailUser(email, name, role, referredByCode) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   const openId = `email:${email}`;
-  await db.insert(users).values({ openId, email, name, role, loginMethod: "temporary-password" });
+  const referralCode = `BR-${randomReferralPart()}`;
+  await db.insert(users).values({ openId, email, name, role, referralCode, referredByCode: referredByCode || null, loginMethod: "temporary-password" });
   return getUserByOpenId(openId);
+}
+function randomReferralPart() {
+  return Math.random().toString(36).slice(2, 10).toUpperCase();
 }
 var IDLE_TIMEOUT_MS, CONNECTION_LOST_CODES, _db, _emailAuthSchemaReady;
 var init_db = __esm({
@@ -938,6 +944,7 @@ var init_storageProxy = __esm({
 var emailAuth_exports = {};
 __export(emailAuth_exports, {
   loginWithTemporaryPassword: () => loginWithTemporaryPassword,
+  registerTeacher: () => registerTeacher,
   requestTemporaryPassword: () => requestTemporaryPassword
 });
 import { randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
@@ -1010,6 +1017,20 @@ async function requestTemporaryPassword(emailInput, roleInput) {
   await sendTemporaryPasswordEmail(email, password, role);
   return { ok: true, expiresInMinutes: 15 };
 }
+async function registerTeacher(emailInput, nameInput, referralInput) {
+  const email = normalizeEmail(emailInput);
+  const name = typeof nameInput === "string" ? nameInput.trim().slice(0, 120) : "";
+  const referredByCode = typeof referralInput === "string" ? referralInput.trim().slice(0, 32) : "";
+  if (!EMAIL_RE.test(email)) throw new Error("Enter a valid email address.");
+  if (name.length < 2) throw new Error("Enter your name.");
+  if (await getUserByEmail(email)) throw new Error("An account with this email already exists. Request a temporary password instead.");
+  const user = await createEmailUser(email, name, "user", referredByCode || void 0);
+  if (!user) throw new Error("Unable to create the account.");
+  const password = generateTemporaryPassword();
+  await setTemporaryPassword(user.id, await hashPassword(password), new Date(Date.now() + TEMP_PASSWORD_TTL_MS));
+  await sendTemporaryPasswordEmail(email, password, "user");
+  return { ok: true, expiresInMinutes: 15 };
+}
 async function loginWithTemporaryPassword(req, res, emailInput, passwordInput, roleInput) {
   const email = normalizeEmail(emailInput);
   const password = typeof passwordInput === "string" ? passwordInput : "";
@@ -1054,6 +1075,16 @@ function createApp() {
   });
   registerStorageProxy(app);
   registerOAuthRoutes(app);
+  app.post("/api/auth/register", async (req, res) => {
+    try {
+      const { registerTeacher: registerTeacher2 } = await Promise.resolve().then(() => (init_emailAuth(), emailAuth_exports));
+      const result = await registerTeacher2(req.body?.email, req.body?.name, req.body?.referralCode);
+      res.json(result);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unable to create the account.";
+      res.status(400).json({ error: message });
+    }
+  });
   app.post("/api/auth/request-temporary-password", async (req, res) => {
     try {
       const { requestTemporaryPassword: requestTemporaryPassword2 } = await Promise.resolve().then(() => (init_emailAuth(), emailAuth_exports));
