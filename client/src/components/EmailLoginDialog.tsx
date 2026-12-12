@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
+import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { BrandLogo } from "@/components/BrandLogo";
 import { startLogin } from "@/const";
@@ -13,6 +14,12 @@ export function EmailLoginDialog({ open, onClose, defaultRole = "user" }: { open
   const [referralCode, setReferralCode] = useState(() => new URLSearchParams(window.location.search).get("referral_code") || "");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [randomHue] = useState(() => Math.floor(Math.random() * 360));
+  const appearanceQuery = trpc.appearance.get.useQuery(undefined, { staleTime: 30000 });
+  const appearance = appearanceQuery.data ?? { tabMode: "specific", teacherColor: "#dc2626", adminColor: "#7c3aed", registerColor: "#059669", signInColor: "#2563eb", resetColor: "#d97706", backgroundMode: "gradient", backgroundColor: "#102d52", backgroundAccent: "#e11d48", cardColor: "#ffffff" };
+  const modeClass = `auth-mode-${appearance.tabMode}`;
+  const authStyle = { "--auth-bg-a": appearance.backgroundColor, "--auth-bg-b": appearance.backgroundAccent, "--auth-card-bg": appearance.cardColor, filter: appearance.tabMode === "random" ? `hue-rotate(${randomHue}deg)` : undefined } as CSSProperties;
+  const tabStyle = (color: string) => ({ "--auth-tab-color": color } as CSSProperties);
   if (!open) return null;
 
   const requestPassword = async () => {
@@ -48,22 +55,22 @@ export function EmailLoginDialog({ open, onClose, defaultRole = "user" }: { open
     } catch (error) { setMessage(error instanceof Error ? error.message : "Unable to sign in."); setBusy(false); }
   };
 
-  return <div className="britech-auth-backdrop" role="dialog" aria-modal="true" aria-labelledby="britech-auth-title">
-    <div className="britech-auth-card">
+  return <div className={`britech-auth-backdrop ${appearance.backgroundMode === "rainbow" ? "auth-background-rainbow" : appearance.backgroundMode === "solid" ? "auth-background-solid" : "auth-background-gradient"}`} style={authStyle} role="dialog" aria-modal="true" aria-labelledby="britech-auth-title">
+    <div className="britech-auth-card" style={{ backgroundColor: appearance.cardColor }}>
       <button className="britech-auth-close" onClick={onClose} aria-label="Close sign in"><X size={19} /></button>
       <div className="britech-auth-brand"><BrandLogo /><span className="britech-auth-shield"><ShieldCheck size={17} /> Secure access</span></div>
       <div className="britech-auth-intro"><span className="britech-auth-eyebrow">YOUR TEACHING WORKSPACE</span><h2 id="britech-auth-title">{registerMode ? "Create your account" : "Welcome back"}</h2><p>{registerMode ? "Join educators creating better CBE learning resources." : "Sign in to continue to your BRITECH dashboard."}</p></div>
       <div className="britech-role-tabs" role="tablist" aria-label="Account type">
-        <button type="button" role="tab" aria-selected={role === "user"} className={role === "user" ? "active teacher-tab" : ""} onClick={() => { setRole("user"); setMessage(""); }}><UserRound size={17} /><span>Teacher</span></button>
-        <button type="button" role="tab" aria-selected={role === "admin"} className={role === "admin" ? "active admin-tab" : ""} onClick={() => { setRole("admin"); setRegisterMode(false); setMessage(""); }}><ShieldCheck size={17} /><span>Administrator</span></button>
+        <button type="button" role="tab" aria-selected={role === "user"} className={`teacher-tab ${role === "user" ? "active" : ""} ${modeClass}`} style={tabStyle(appearance.teacherColor)} onClick={() => { setRole("user"); setMessage(""); }}><UserRound size={17} /><span>Teacher</span></button>
+        <button type="button" role="tab" aria-selected={role === "admin"} className={`admin-tab ${role === "admin" ? "active" : ""} ${modeClass}`} style={tabStyle(appearance.adminColor)} onClick={() => { setRole("admin"); setRegisterMode(false); setMessage(""); }}><ShieldCheck size={17} /><span>Administrator</span></button>
       </div>
       {registerMode && role === "user" && <label className="britech-auth-field">Full name<input autoComplete="name" value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Jane Teacher" /></label>}
       <label className="britech-auth-field">Email address<input type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@school.ac.ke" /></label>
       {registerMode && role === "user" && <label className="britech-auth-field">Referral code <span className="optional">(optional)</span><input value={referralCode} onChange={e => setReferralCode(e.target.value)} placeholder="Enter code if you have one" /></label>}
       {!registerMode && <label className="britech-auth-field">Temporary password<input type="password" autoComplete="one-time-code" value={password} onChange={e => setPassword(e.target.value)} placeholder="Enter the password sent to your email" /></label>}
       {message && <p className="britech-auth-message" role="status">{message}</p>}
-      <div className="britech-auth-actions">{registerMode ? <Button className="britech-auth-primary teacher-submit" disabled={busy || !email || !name || role !== "user"} onClick={register}>{busy ? "Creating account…" : "Create teacher account"}</Button> : <><Button className={role === "admin" ? "britech-auth-primary admin-submit" : "britech-auth-primary teacher-submit"} disabled={busy || !email || !password} onClick={signIn}>{busy ? "Signing in…" : `Sign in as ${role === "admin" ? "administrator" : "teacher"}`}</Button><Button variant="outline" className="britech-auth-secondary" disabled={busy || !email} onClick={requestPassword}>Email me a temporary password</Button></>}</div>
-      <div className="britech-auth-bottom">{role === "user" && <button onClick={() => { setRegisterMode(!registerMode); setMessage(""); }}>{registerMode ? "Already registered? Sign in" : "New to BRITECH? Create a teacher account"}</button>}<button onClick={() => startLogin()}>Continue with existing sign-in</button></div>
+      <div className="britech-auth-actions">{registerMode ? <Button className={`britech-auth-primary teacher-submit ${modeClass}`} style={tabStyle(appearance.registerColor)} disabled={busy || !email || !name || role !== "user"} onClick={register}>{busy ? "Creating account…" : "Create teacher account"}</Button> : <><Button className={`britech-auth-primary ${role === "admin" ? "admin-submit" : "teacher-submit"} ${modeClass}`} style={tabStyle(appearance.signInColor)} disabled={busy || !email || !password} onClick={signIn}>{busy ? "Signing in…" : `Sign in as ${role === "admin" ? "administrator" : "teacher"}`}</Button><Button variant="outline" className={`britech-auth-secondary ${modeClass}`} style={tabStyle(appearance.resetColor)} disabled={busy || !email} onClick={requestPassword}>Email me a temporary password</Button></>}</div>
+      <div className="britech-auth-bottom">{role === "user" && <button className={`auth-mode-tab ${modeClass}`} style={tabStyle(appearance.registerColor)} onClick={() => { setRegisterMode(!registerMode); setMessage(""); }}>{registerMode ? "Already registered? Sign in" : "New to BRITECH? Create a teacher account"}</button>}<button className={`auth-mode-tab ${modeClass}`} style={tabStyle(appearance.signInColor)} onClick={() => startLogin()}>Continue with existing sign-in</button></div>
       <div className="britech-auth-foot"><BookOpen size={14} /> Made for Kenya's Competency-Based Education</div>
       <p className="britech-auth-security">Temporary passwords expire after 15 minutes and are stored only as a secure hash.</p>
     </div>
