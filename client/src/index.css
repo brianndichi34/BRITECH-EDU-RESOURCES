@@ -31,3 +31,69 @@ button,input,select,textarea { font:inherit; } button { cursor:pointer; } a { co
 
 /* Administrator diagnostics monitor */
 .admin-log-card{margin-bottom:12px}.admin-log-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.admin-log-actions select{height:32px;border:1px solid #dce7df;border-radius:7px;background:#fff;padding:0 7px;font-size:10px;color:var(--ink)}.admin-log-summary{display:flex;gap:18px;flex-wrap:wrap;padding:12px 0;color:#81918b;font-size:9px}.admin-log-summary b{font-size:13px;color:var(--ink);margin-right:3px}.admin-log-table-wrap{overflow:auto;max-height:420px;border:1px solid #e7eee8;border-radius:8px}.admin-log-table{width:100%;min-width:680px;border-collapse:collapse;font-size:9px}.admin-log-table th{position:sticky;top:0;background:#edf5ef;color:#55776a;text-align:left;padding:9px;border:0}.admin-log-table td{padding:9px;border-bottom:1px solid #edf2ed;vertical-align:top;color:#71847d}.admin-log-table td strong,.admin-log-table td small{display:block}.admin-log-table td strong{color:var(--ink);font-size:9px}.admin-log-table td small{font-size:8px;line-height:1.45;color:#81918b;margin-top:4px;max-width:520px;overflow-wrap:anywhere}.log-level{font-size:8px}.log-error{color:#bd4242}.log-warning{color:#a37d35}.log-info{color:#238363}.admin-log-empty,.admin-log-footnote{font-size:9px;color:#81918b;line-height:1.5}.admin-log-empty{padding:14px;text-align:center}.admin-log-footnote{margin:10px 0 0}@media(max-width:700px){.admin-log-actions{width:100%}.admin-log-actions select{flex:1}.admin-log-summary{gap:10px}}
+
+
+/* BRITECH visual refresh: clear hierarchy, vivid role tabs and consistent brand */
+:root{--primary:#1264b2;--primary-foreground:#fff;--ink:#102d52;--background:#f3f7fc;--ring:#2586d5;--sage:#e9f3fc;--paper:#fff}
+.app-shell{background:radial-gradient(ellipse at 88% 0%,#e2f0ff 0,transparent 35%),linear-gradient(145deg,#f6f9fd,#f4f7fb 65%,#edf4fc)}
+.topbar{border-bottom-color:#d7e4f2;background:rgba(255,255,255,.9);box-shadow:0 4px 18px rgba(20,55,95,.045)}
+.brand{letter-spacing:.045em;color:#102d52}.brand b{color:#e4a51a}
+.brand-mark{width:40px;height:40px;border-radius:11px;box-shadow:0 4px 12px #0d2c5520;background:#fff;padding:2px}
+.brand-mark img{object-fit:contain}
+.sidebar{border-right-color:#d9e5f2}.step-item.active{background:linear-gradient(100deg,#e4f1ff,#f0f7ff);color:#123c6b}.step-item.active .step-number{background:#1264b2;border-color:#1264b2}
+.rail-label,.panel-kicker,.eyebrow,.price-label{color:#47759f}
+h1,h2,.dashboard-heading h2{color:#102d52}
+h1 em{color:#1264b2}
+.builder-panel,.preview-panel,.recent-card,.dashboard-panel,.trust-strip{border-color:#d8e5f2;box-shadow:0 12px 34px rgba(22,61,104,.055)}
+.level-card:hover,.level-card.selected,.document-option:hover,.document-option.selected{border-color:#70a9df;background:#f1f7ff}
+.level-icon,.doc-icon,.quick-icon,.empty-illustration{background:#e8f3ff;color:#1264b2}
+.field input:focus,.field select:focus,.advanced-options textarea:focus{border-color:#6ba8e2;box-shadow:0 0 0 3px #e4f1ff}
+.selected-check,.trust-strip>div,.profile-panel>svg{color:#1264b2}
+.step-item.complete{color:#17865c}
+.dashboard-nav button:hover,.dashboard-nav button.active{background:#e6f1ff;color:#14558f}
+.quick-actions button:hover{border-color:#79afe0}
+.balance-card{background:#fff8e8;border-color:#f1dfb7}
+.admin-shell{background:radial-gradient(ellipse at 90% 0%,#e5f1ff,transparent 35%),#f3f7fc}
+.admin-topbar{box-shadow:0 4px 18px rgba(20,55,95,.045);border-color:#d8e5f2}
+.admin-kicker{color:#1264b2}
+.admin-stats>div{border-color:#d8e5f2;box-shadow:0 8px 22px rgba(22,61,104,.04)}
+.admin-card{border-color:#d8e5f2;box-shadow:0 8px 24px rgba(22,61,104,.04)}
+.admin-card-heading>span>svg,.admin-stats>div>svg{color:#1264b2}
+.admin-provider-list button.selected{border-color:#75afe3;background:#eef6ff;color:#1264b2}
+.admin-gate,.admin-loading{box-shadow:0 18px 50px rgba(22,61,104,.08);border-color:#d8e5f2}
+.britech-brand{display:inline-flex;align-items:center;gap:9px;min-width:0;color:#102d52;text-decoration:none}
+.britech-brand img{width:46px;height:46px;object-fit:contain;flex:none}
+.britech-brand>span{display:flex;flex-direction:column;line-height:1.05}
+.britech-brand strong{font-size:15px;font-weight:900;letter-spacing:.06em;color:#102d52}
+.britech-brand small{font-size:8px;font-weight:800;letter-spacing:.13em;color:#d39a18;margin-top:4px}
+.britech-brand-compact img{width:34px;height:34px}
+.britech-brand-compact strong{font-size:12px}
+.britech-auth-backdrop{position:fixed;inset:0;z-index:100;display:grid;place-items:center;overflow:auto;padding:20px;background:rgba(5,24,49,.72);backdrop-filter:blur(8px)}
+.britech-auth-card{position:relative;width:min(100%,460px);padding:30px;background:#fff;border:1px solid #d9e6f3;border-radius:22px;box-shadow:0 28px 90px rgba(0,0,0,.26)}
+.britech-auth-close{position:absolute;right:17px;top:17px;width:34px;height:34px;display:grid;place-items:center;border:1px solid #e2eaf3;border-radius:10px;background:#f8fbff;color:#68809b}
+.britech-auth-brand{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-right:28px}
+.britech-auth-shield{display:flex;align-items:center;gap:5px;font-size:9px;font-weight:800;color:#21845d;background:#eaf8f0;padding:7px 9px;border-radius:20px;white-space:nowrap}
+.britech-auth-intro{margin:25px 0 19px}
+.britech-auth-eyebrow{font-size:9px;font-weight:900;letter-spacing:.16em;color:#397bb8}
+.britech-auth-intro h2{font-family:Georgia,serif;font-size:30px;line-height:1.1;font-weight:500;color:#102d52;margin:8px 0}
+.britech-auth-intro p{font-size:12px;color:#71849a;margin:0;line-height:1.55}
+.britech-role-tabs{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:0 0 20px}
+.britech-role-tabs button{display:flex;justify-content:center;align-items:center;gap:8px;padding:12px 10px;border:1px solid #dce6f1;border-radius:11px;background:#f7f9fc;color:#71849a;font-size:12px;font-weight:800;transition:all .18s ease}
+.britech-role-tabs button.teacher-tab.active{background:linear-gradient(135deg,#e8f4ff,#d9ebff);border-color:#76b1e8;color:#145d9d;box-shadow:inset 0 0 0 1px #b9d9f6}
+.britech-role-tabs button.admin-tab.active{background:linear-gradient(135deg,#fff4d9,#ffebba);border-color:#e6b84e;color:#865a08;box-shadow:inset 0 0 0 1px #f5d88f}
+.britech-auth-field{display:block;margin:0 0 14px;color:#35516f;font-size:11px;font-weight:800}
+.britech-auth-field input{display:block;width:100%;height:44px;margin-top:7px;padding:0 13px;border:1px solid #d8e4f0;border-radius:9px;background:#fbfdff;color:#173452;font-size:12px;outline:0;transition:border .15s,box-shadow .15s}
+.britech-auth-field input:focus{border-color:#68a9e4;box-shadow:0 0 0 3px #e8f3ff}
+.britech-auth-field .optional{font-weight:500;color:#91a1b2}
+.britech-auth-message{padding:11px 12px;border:1px solid #d9e8f5;border-radius:9px;background:#f2f8ff;color:#315b7e;font-size:11px;line-height:1.5}
+.britech-auth-actions{display:grid;gap:9px;margin-top:18px}
+.britech-auth-primary{height:45px;border:0!important;border-radius:9px!important;color:#fff!important;font-size:12px;font-weight:800;box-shadow:0 7px 16px rgba(18,100,178,.17)}
+.britech-auth-primary.teacher-submit{background:linear-gradient(100deg,#176fc0,#0e559a)!important}
+.britech-auth-primary.admin-submit{background:linear-gradient(100deg,#d49a18,#a86b08)!important;box-shadow:0 7px 16px rgba(179,126,16,.2)}
+.britech-auth-secondary{height:42px;border-color:#d8e4f0!important;color:#315b7e!important;font-size:11px}
+.britech-auth-bottom{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:17px}
+.britech-auth-bottom button{border:0;background:none;color:#1769ad;font-size:10px;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.britech-auth-foot{display:flex;justify-content:center;align-items:center;gap:6px;margin-top:22px;padding-top:15px;border-top:1px solid #edf1f6;color:#56728d;font-size:9px}
+.britech-auth-security{text-align:center;color:#9aa8b7;font-size:9px;line-height:1.45;margin:9px 0 0}
+@media(max-width:520px){.britech-auth-card{padding:23px 18px;border-radius:17px}.britech-auth-intro{margin:20px 0 16px}.britech-auth-intro h2{font-size:27px}.britech-auth-brand .britech-brand img{width:39px;height:39px}.britech-auth-shield{font-size:8px}}
+@media(prefers-reduced-motion:no-preference){.quick-actions button,.britech-role-tabs button,.britech-auth-primary{transition:transform .16s ease,box-shadow .16s ease}.quick-actions button:hover{transform:translateY(-2px)}.britech-auth-primary:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 10px 20px rgba(18,100,178,.2)}}
