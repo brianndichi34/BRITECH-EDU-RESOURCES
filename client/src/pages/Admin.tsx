@@ -25,13 +25,13 @@ const resources = [
   "CATs & Exams",
   "Marking Schemes",
   "Question Banks",
+  "Assessment Rubrics", "Learner Progress Reports", "Individual Support Plans", "Remedial Teaching Plans", "Enrichment Activities", "Practical Activity Guides", "Project-Based Learning Guides", "CBE Assessment Records", "Teacher PD Plans", "Departmental Work Plans", "Termly Teaching Reports", "Annual Teaching Plans", "Timetables", "Homework & Revision", "Resource Lists", "Intervention Reports", "Co-curricular Plans", "Attendance Registers", "Reflection Journals", "Observation Forms", "Classroom Observation Reports", "Teacher Professional Portfolio",
 ];
-const providers = ["DeepSeek", "OpenAI", "Google Gemini", "Anthropic Claude"];
 type AuthAppearance = { tabMode: "specific" | "rainbow" | "gradual" | "random"; teacherColor: string; adminColor: string; registerColor: string; signInColor: string; resetColor: string; backgroundMode: "gradient" | "solid" | "rainbow"; backgroundColor: string; backgroundAccent: string; cardColor: string; };
 const defaultAppearance: AuthAppearance = { tabMode: "specific", teacherColor: "#dc2626", adminColor: "#7c3aed", registerColor: "#059669", signInColor: "#2563eb", resetColor: "#d97706", backgroundMode: "gradient", backgroundColor: "#102d52", backgroundAccent: "#e11d48", cardColor: "#ffffff" };
 
 export default function Admin() {
-  const { user, loading } = useAuth();
+  const { user, loading, logout } = useAuth();
   const [prices, setPrices] = useState<Record<string, string>>(() => {
     try {
       return JSON.parse(
@@ -41,8 +41,8 @@ export default function Admin() {
       return {};
     }
   });
-  const [activeProvider, setActiveProvider] = useState("DeepSeek");
   const [saved, setSaved] = useState(false);
+  const [settingsError, setSettingsError] = useState("");
   const [loginOpen, setLoginOpen] = useState(true);
   const [logCategory, setLogCategory] = useState("all");
   const isAdmin = user?.role === "admin";
@@ -54,16 +54,24 @@ export default function Admin() {
   const clearDiagnostics = trpc.diagnostics.clear.useMutation({ onSuccess: () => diagnostics.refetch() });
   const paymentSummary = trpc.payments.adminSummary.useQuery(undefined, { enabled: isAdmin, refetchInterval: 10000 });
   const paymentConfiguration = trpc.payments.configuration.useQuery(undefined, { enabled: isAdmin });
+  const providerStatus = trpc.generation.providerStatus.useQuery(undefined, { enabled: isAdmin, refetchInterval: 30000 });
   const updatePrice = trpc.payments.updatePrice.useMutation({ onSuccess: () => setSaved(true) });
   const activeCount = useMemo(
     () => Object.keys(prices).length || resources.length,
     [prices]
   );
-  const saveSettings = () => {
-    localStorage.setItem("britech-admin-prices", JSON.stringify(prices));
-    resources.forEach(resource => updatePrice.mutate({ documentType: resource, amountKes: prices[resource] || (resource === "Schemes of Work" ? "250" : "150"), isActive: true }));
-    setSaved(true);
+  const saveSettings = async () => {
+    setSettingsError(""); setSaved(false);
+    const entries = resources.map(resource => ({ documentType: resource, amountKes: prices[resource] || (resource === "Schemes of Work" ? "250" : "150"), isActive: true }));
+    const invalid = entries.find(item => !/^\\d+(\\.\\d{1,2})?$/.test(item.amountKes) || Number(item.amountKes) <= 0 || Number(item.amountKes) > 100000);
+    if (invalid) { setSettingsError(`Enter a valid price between KSh 0.01 and KSh 100,000 for ${invalid.documentType}.`); return; }
+    try {
+      await Promise.all(entries.map(item => updatePrice.mutateAsync(item)));
+      localStorage.setItem("britech-admin-prices", JSON.stringify(prices));
+      setSaved(true);
+    } catch (error) { setSettingsError(error instanceof Error ? error.message : "Unable to save all prices. Please retry."); }
   };
+  const handleAdminLogout = async () => { await logout(); window.location.href = "/"; };
   const updateAppearance = (key: keyof AuthAppearance, value: string) => { setSaved(false); setAppearance(current => ({ ...current, [key]: value })); };
   const saveAppearance = () => appearanceUpdate.mutate(appearance);
 
@@ -125,6 +133,7 @@ export default function Admin() {
           >
             Teacher workspace
           </Button>
+          <Button variant="outline" size="sm" onClick={handleAdminLogout}>Log out</Button>
         </div>
       </header>
       <main className="admin-main">
@@ -140,7 +149,7 @@ export default function Admin() {
             <Users size={18} />
             <span>
               <small>REGISTERED TEACHERS</small>
-              <strong>Connected data</strong>
+              <strong>Role protected</strong>
             </span>
           </div>
           <div>
@@ -239,6 +248,7 @@ export default function Admin() {
                 <Save size={14} /> {saved ? "Saved" : "Save settings"}
               </Button>
             </div>
+            {settingsError && <p className="admin-appearance-error" role="alert">{settingsError}</p>}
             <div className="admin-resource-list">
               {resources.map(resource => (
                 <label key={resource}>
@@ -277,29 +287,13 @@ export default function Admin() {
                 </small>
               </span>
             </div>
-            <div className="admin-provider-list">
-              {providers.map(provider => (
-                <button
-                  key={provider}
-                  className={activeProvider === provider ? "selected" : ""}
-                  onClick={() => setActiveProvider(provider)}
-                >
-                  <span>
-                    <strong>{provider}</strong>
-                    <small>
-                      {provider === activeProvider
-                        ? "Default provider"
-                        : "Available integration"}
-                    </small>
-                  </span>
-                  <CheckCircle2 size={16} />
-                </button>
-              ))}
+            <div className="admin-provider-health">
+              <div className="admin-status-row"><span>External providers configured</span><b>{providerStatus.data?.configuredCount ?? 0} / {providerStatus.data?.totalProviders ?? 6}</b></div>
+              <div className="admin-status-row"><span>Primary provider</span><b>{providerStatus.data?.provider ?? "Checking…"}</b></div>
+              <div className="admin-status-row"><span>Automatic fallback</span><b className={providerStatus.data?.fallbackEnabled ? "status-ready" : "status-warning"}>{providerStatus.data?.fallbackEnabled ? "Enabled" : "Unavailable"}</b></div>
+              <div className="admin-status-row"><span>Built-in generator</span><b className="status-ready">Available</b></div>
             </div>
-            <div className="admin-note">
-              Curriculum checking and review stages should run after generation
-              before a document is marked ready.
-            </div>
+            <div className="admin-note">Provider availability is based on server-side configuration. API keys are never shown in this dashboard. Free-tier quotas and provider outages can still affect generation.</div>
           </article>
           <article className="admin-card">
             <div className="admin-card-heading">
@@ -317,7 +311,7 @@ export default function Admin() {
             </div>
             <div className="admin-status-row">
               <span>STK callback endpoint</span>
-              <b className="status-warning">Needs configuration</b>
+              <b className={paymentConfiguration.data?.callbackConfigured ? "status-ready" : "status-warning"}>{paymentConfiguration.data?.callbackConfigured ? "Configured" : "Needs configuration"}</b>
             </div>
             <div className="admin-status-row">
               <span>Download unlock</span>
