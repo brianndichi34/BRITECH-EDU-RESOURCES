@@ -10,7 +10,7 @@ import {
   Menu, Pencil, Plus, RefreshCw, Search, Send, ShieldCheck, Sparkles, Table2,
   UserRound, WalletCards, X
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 type Level = "Primary School" | "Junior School" | "Senior School";
 type Pathway = "STEM" | "Social Sciences" | "Arts and Sports Science";
@@ -121,6 +121,9 @@ export default function Home() {
   const [paymentPhone, setPaymentPhone] = useState("");
   const [paymentStatus, setPaymentStatus] = useState("");
   const [draftSaved, setDraftSaved] = useState(false);
+  const [recentDocuments, setRecentDocuments] = useState<Array<{ id: string; title: string; content: string; savedAt: string; meta: string }>>(() => {
+    try { return JSON.parse(localStorage.getItem("britech-document-library") || "[]"); } catch { return []; }
+  });
   const [loginOpen, setLoginOpen] = useState(false);
   const generateDocument = trpc.generation.generate.useMutation({
     onSuccess: result => {
@@ -136,6 +139,22 @@ export default function Home() {
     },
   });
 
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("britech-latest-draft");
+      if (!saved) return;
+      const draft = JSON.parse(saved);
+      if (!draft || typeof draft !== "object") return;
+      if (typeof draft.content === "string" && draft.content && !generatedContent) {
+        setGeneratedContent(draft.content); setGenerated(true);
+      }
+      if (typeof draft.additionalInstructions === "string") setAdditionalInstructions(draft.additionalInstructions);
+    } catch { /* Ignore an invalid or older local draft. */ }
+  // Restore the last saved preview once when the workspace opens.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const wordCount = useMemo(() => generatedContent.trim() ? generatedContent.trim().split(/\\s+/).length : 0, [generatedContent]);
   const gradeList = gradeOptions[level];
   const subjectList = useMemo(() => level === "Senior School" ? pathwaySubjects[pathway] : subjects[level][grade] ?? [], [level, grade, pathway]);
   const visibleDocumentTypes = useMemo(() => documentTypes.filter(([title, description]) => `${title} ${description}`.toLowerCase().includes(resourceQuery.toLowerCase())), [resourceQuery]);
@@ -151,21 +170,45 @@ export default function Home() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
   const saveDraft = () => {
-    localStorage.setItem("britech-latest-draft", JSON.stringify({ level, grade, pathway, subject, docType, term, weeks, teacher, school, additionalInstructions, content: generatedContent, savedAt: new Date().toISOString() }));
-    setDraftSaved(true);
+    const savedAt = new Date().toISOString();
+    const draft = { level, grade, pathway, subject, docType, term, weeks, teacher, school, additionalInstructions, content: generatedContent, savedAt };
+    localStorage.setItem("britech-latest-draft", JSON.stringify(draft));
+    const item = { id: `${Date.now()}`, title: docType, content: generatedContent, savedAt, meta: `${grade} · ${subject} · ${term}` };
+    const next = [item, ...recentDocuments.filter(doc => !(doc.title === item.title && doc.meta === item.meta))].slice(0, 50);
+    localStorage.setItem("britech-document-library", JSON.stringify(next));
+    setRecentDocuments(next); setDraftSaved(true);
+  };
+  const deleteSavedDocument = (id: string) => {
+    const next = recentDocuments.filter(item => item.id !== id);
+    localStorage.setItem("britech-document-library", JSON.stringify(next)); setRecentDocuments(next);
+  };
+  const copyDocument = async () => {
+    if (!generatedContent.trim()) return;
+    try { await navigator.clipboard.writeText(generatedContent); setPaymentStatus("Document text copied to clipboard."); }
+    catch { setPaymentStatus("Clipboard access is unavailable. Select and copy the preview text instead."); }
+  };
+  const downloadText = () => {
+    if (!generatedContent.trim()) return;
+    const blob = new Blob([`${docType}\\n${level} · ${grade} · ${subject}\\n${school} · ${teacher} · ${term}\\n\\n${generatedContent}`], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = `${docType.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}.txt`; link.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   const requestGeneration = () => {
+    const weekCount = Number(weeks);
+    if (!Number.isInteger(weekCount) || weekCount < 1 || weekCount > 52) { setGenerationError("Teaching weeks must be a whole number between 1 and 52."); return; }
+    if (!subject.trim()) { setGenerationError("Choose a learning area or subject before generating."); return; }
     setGenerationError("");
-    generateDocument.mutate({ level, grade, pathway, subject, docType, term, weeks: Number(weeks), teacher, school, additionalInstructions });
+    generateDocument.mutate({ level, grade, pathway, subject, docType, term, weeks: weekCount, teacher, school, additionalInstructions });
   };
   const downloadWord = () => {
-    const content = `<html><body><h1>${docType}</h1><p>${level} · ${grade} · ${subject}</p><p>${school} · ${teacher} · ${term}</p><h2>Teaching notes</h2><p>${additionalInstructions || "Generated classroom-ready resource preview."}</p></body></html>`;
-    const url = URL.createObjectURL(new Blob([content], { type: "application/msword" }));
-    const link = document.createElement("a"); link.href = url; link.download = `${docType.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}.doc`; link.click(); URL.revokeObjectURL(url);
+    if (!generatedContent.trim()) { setGenerationError("Generate a document before downloading it."); return; }
+    const escapeHtml = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const content = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(docType)}</title><style>body{font-family:Arial,sans-serif;line-height:1.55;color:#172033;margin:32px}h1{color:#173f35}pre{white-space:pre-wrap;font:inherit}</style></head><body><h1>${escapeHtml(docType)}</h1><p>${escapeHtml(level)} · ${escapeHtml(grade)} · ${escapeHtml(subject)}</p><p>${escapeHtml(school)} · ${escapeHtml(teacher)} · ${escapeHtml(term)}</p><hr><pre>${escapeHtml(generatedContent)}</pre><footer>BRITECH EDU RESOURCES · Verify official curriculum details before classroom use.</footer></body></html>`;
+    const url = URL.createObjectURL(new Blob([content], { type: "application/msword;charset=utf-8" }));
+    const link = document.createElement("a"); link.href = url; link.download = `${docType.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}.doc`; document.body.appendChild(link); link.click(); link.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   const requestMpesa = () => {
     if (!/^((\+?254)|(0))7\d{8}$/.test(paymentPhone.replace(/[\s-]/g, ""))) { setPaymentStatus("Enter a valid Kenyan M-Pesa number, for example 0712345678."); return; }
-    setPaymentStatus("Payment request is ready. Daraja credentials must be configured by an administrator before an STK Push can be sent.");
+    setPaymentStatus("M-Pesa STK Push is not connected. No payment has been initiated and no money will be requested. Downloads remain locked until a verified payment flow is enabled.");
   };
 
   return <div className="app-shell">
@@ -183,7 +226,7 @@ export default function Home() {
         </nav>
         <div className="rail-divider" />
         <div className="rail-label">YOUR WORKSPACE</div>
-        <button className="rail-link"><LayoutDashboard size={16} /> My documents <span>0</span></button>
+        <button className="rail-link" onClick={() => setDashboardView("schemes")}><LayoutDashboard size={16} /> My documents <span>{recentDocuments.length}</span></button>
         <button className="rail-link"><ClipboardCheck size={16} /> Saved preferences</button>
         <div className="sidebar-bottom"><div className="help-card"><CircleHelp size={18} /><div><strong>Need a hand?</strong><p>Our document team can help you get started.</p><a href="mailto:hello@britechedu.co.ke">Talk to us <ArrowRight size={13} /></a></div></div><div className="rail-footer"><ShieldCheck size={14} /> Built for Kenya's CBE curriculum</div></div>
       </aside>
@@ -191,8 +234,8 @@ export default function Home() {
         <section className="dashboard-overview">
           <div className="dashboard-heading"><div><span className="eyebrow"><span className="eyebrow-line" /> TEACHER DASHBOARD</span><h2>{dashboardView === "home" ? "Plan your next great lesson." : dashboardView === "schemes" ? "Your teaching schemes." : dashboardView === "plans" ? "Choose a plan that fits your school." : "Your BRITECH profile."}</h2><p>Pick up where you left off or start a new classroom-ready resource.</p></div><Button size="sm" onClick={() => openGenerator("Schemes of Work")}><Plus size={15} /> Create scheme</Button></div>
           <div className="quick-actions"><button onClick={() => openGenerator("Schemes of Work")}><span className="quick-icon"><Table2 size={18} /></span><span><strong>Create a scheme</strong><small>Plan weeks, lessons and assessment</small></span><ArrowRight size={15} /></button><button onClick={() => openGenerator("Lesson Plans")}><span className="quick-icon"><FileText size={18} /></span><span><strong>Create a lesson plan</strong><small>Build a timed classroom flow</small></span><ArrowRight size={15} /></button><button onClick={() => { setDashboardView("home"); setActiveStep(2); window.scrollTo({ top: 0, behavior: "smooth" }); }}><span className="quick-icon"><BookOpen size={18} /></span><span><strong>Browse resources</strong><small>Choose from 30 CBE document types</small></span><ArrowRight size={15} /></button></div>
-          {dashboardView === "home" && <div className="dashboard-lower"><div className="recent-card"><div className="section-title"><span><strong>Recent work</strong><small>Your latest drafts and purchased resources</small></span><button onClick={() => setDashboardView("schemes")}>View all</button></div><div className="recent-empty"><Clock3 size={18} /><span><strong>No documents yet</strong><small>Your generated schemes and lesson plans will appear here.</small></span><button onClick={() => openGenerator()}>Start creating <ArrowRight size={13} /></button></div></div><div className="balance-card"><WalletCards size={20} /><span><small>RESOURCE CREDITS</small><strong>Free previews</strong><em>Preview before you pay</em></span></div></div>}
-          {dashboardView === "schemes" && <div className="dashboard-panel"><div className="section-title"><span><strong>Schemes of Work</strong><small>Keep your term planning together in one place.</small></span><Button size="sm" onClick={() => openGenerator("Schemes of Work")}><Plus size={14} /> New scheme</Button></div><div className="recent-empty"><Table2 size={18} /><span><strong>No saved schemes yet</strong><small>Create your first scheme with the CBE-aware generator below.</small></span><button onClick={() => openGenerator("Schemes of Work")}>Create scheme <ArrowRight size={13} /></button></div></div>}
+          {dashboardView === "home" && <div className="dashboard-lower"><div className="recent-card"><div className="section-title"><span><strong>Recent work</strong><small>Your latest drafts and purchased resources</small></span><button onClick={() => setDashboardView("schemes")}>View all</button></div>{recentDocuments.length ? <div className="recent-list">{recentDocuments.slice(0, 6).map(item => <div className="recent-empty" key={item.id}><button onClick={() => { setDocType(item.title); setGeneratedContent(item.content); setGenerated(Boolean(item.content)); setDashboardView("home"); setActiveStep(3); }}><FileText size={18} /><span><strong>{item.title}</strong><small>{item.meta} · {new Date(item.savedAt).toLocaleDateString()}</small></span></button><button aria-label={`Delete ${item.title}`} onClick={() => deleteSavedDocument(item.id)}>×</button></div>)}</div> : <div className="recent-empty"><Clock3 size={18} /><span><strong>No documents yet</strong><small>Your generated schemes and lesson plans will appear here.</small></span><button onClick={() => openGenerator()}>Start creating <ArrowRight size={13} /></button></div>}</div><div className="balance-card"><WalletCards size={20} /><span><small>RESOURCE CREDITS</small><strong>Free previews</strong><em>Preview before you pay</em></span></div></div>}
+          {dashboardView === "schemes" && <div className="dashboard-panel"><div className="section-title"><span><strong>Schemes of Work</strong><small>Keep your term planning together in one place.</small></span><Button size="sm" onClick={() => openGenerator("Schemes of Work")}><Plus size={14} /> New scheme</Button></div>{recentDocuments.filter(item => item.title === "Schemes of Work").length ? recentDocuments.filter(item => item.title === "Schemes of Work").map(item => <div className="recent-empty" key={item.id}><button onClick={() => { setDocType(item.title); setGeneratedContent(item.content); setGenerated(Boolean(item.content)); setDashboardView("home"); setActiveStep(3); }}><Table2 size={18} /><span><strong>{item.title}</strong><small>{item.meta}</small></span></button><button aria-label="Delete saved scheme" onClick={() => deleteSavedDocument(item.id)}>×</button></div>) : <div className="recent-empty"><Table2 size={18} /><span><strong>No saved schemes yet</strong><small>Create your first scheme with the CBE-aware generator below.</small></span><button onClick={() => openGenerator("Schemes of Work")}>Create scheme <ArrowRight size={13} /></button></div>}</div>}
           {dashboardView === "plans" && <div className="dashboard-panel plan-options"><div><strong>Preview first, purchase when ready.</strong><p>BRITECH keeps generation open to everyone. Create and review a draft before choosing a paid download.</p></div><div className="plan-badge">PAY AS YOU GO<br /><b>From KSh 150</b></div></div>}
           {dashboardView === "profile" && <div className="dashboard-panel profile-panel"><UserRound size={20} /><span><strong>{user ? user.name : "Guest teacher"}</strong><small>{user ? "Account connected — saved documents will appear here." : "You can generate as a guest. Log in to save preferences and purchases."}</small></span><Button variant="outline" size="sm" onClick={() => !user && startLogin()}>{user ? "Account active" : "Log in / Register"}</Button></div>}
         </section>
@@ -205,14 +248,14 @@ export default function Home() {
             {activeStep === 3 && <div className="form-stack"><div className="selected-resource"><span className="doc-icon"><FileText size={17} /></span><div><span>Generating for</span><strong>{docType}</strong><small>{level} · {grade} · {subject}</small></div><button onClick={() => setActiveStep(2)}>Change</button></div><div className="form-grid"><SelectField label="Academic term" value={term} onChange={setTerm} options={["Term 1", "Term 2", "Term 3"]} /><label className="field"><span>Teaching weeks</span><input value={weeks} onChange={e => setWeeks(e.target.value)} /></label><label className="field"><span>Teacher name</span><input value={teacher} onChange={e => setTeacher(e.target.value)} /></label><label className="field"><span>School name</span><input value={school} onChange={e => setSchool(e.target.value)} /></label></div>{isScheme && <div className="advanced-options"><div className="advanced-title"><Table2 size={16} /><span><strong>Advanced scheme options</strong><small>These details help us shape a document that fits your school.</small></span></div><div className="chip-row"><button className="choice-chip selected">Learner-centred</button><button className="choice-chip">Project-based</button><button className="choice-chip">Practical & local resources</button></div><textarea value={additionalInstructions} onChange={e => setAdditionalInstructions(e.target.value)} placeholder="Anything else the teacher should consider? e.g. school calendar dates, available resources..." /></div>}<div className="form-actions"><button className="back-link" onClick={() => setActiveStep(2)}>Back</button><Button onClick={requestGeneration} disabled={generateDocument.isPending || !Number(weeks)}><Sparkles size={16} /> {generateDocument.isPending ? "Generating with DeepSeek…" : generated ? "Regenerate preview" : "Generate preview"}</Button></div>{generationError && <p className="generation-error">{generationError}</p>}<div className="draft-actions"><button onClick={saveDraft}><Pencil size={13} /> {draftSaved ? "Draft saved" : "Save draft"}</button><span>Powered by DeepSeek on the server. Guest drafts stay on this device.</span></div><p className="form-disclaimer"><LockKeyhole size={13} /> Your draft is private. No account needed to preview.</p></div>}
           </div>
           <div className="preview-panel">
-            <div className="preview-toolbar"><div><span className="panel-kicker">LIVE PREVIEW</span><strong>{generated ? `${docType} · ${term}` : "Your document will appear here"}</strong></div><div className="preview-tools"><button className="icon-btn" title="Edit" onClick={() => setEditing(!editing)} disabled={!generated}><Pencil size={15} /></button><button className="icon-btn" title="Regenerate" onClick={() => setGenerated(false)} disabled={!generated}><RefreshCw size={15} /></button><span className="zoom">100%</span></div></div>
+            <div className="preview-toolbar"><div><span className="panel-kicker">LIVE PREVIEW</span><strong>{generated ? `${docType} · ${term}` : "Your document will appear here"}</strong></div><div className="preview-tools"><button className="icon-btn" title="Edit" onClick={() => setEditing(!editing)} disabled={!generated}><Pencil size={15} /></button><button className="icon-btn" title="Regenerate document" onClick={requestGeneration} disabled={!generated || generateDocument.isPending}><RefreshCw size={15} /></button><span className="zoom">100%</span></div></div>
             {!generated ? <div className="preview-empty"><div className="empty-illustration"><FileText size={34} /></div><h3>A clearer plan starts here.</h3><p>Choose your context and a resource type. We will shape a structured preview before you spend a shilling.</p><div className="empty-points"><span><Check size={13} /> Editable draft</span><span><Check size={13} /> Page-ready layout</span><span><Check size={13} /> Pay after review</span></div></div> : (
               <div className="paper-wrap">
                 <article className="paper"><div className="paper-topline"><span>BRITECH EDU RESOURCES</span><span>{term} · {new Date().getFullYear()}</span></div><div className="paper-title"><span className="paper-label">{level.toUpperCase()} · {grade.toUpperCase()}</span><h3>{docType}</h3><p>{subject} · {school} · {teacher}</p></div><div className="paper-meta"><span><b>Academic year</b> 2026</span><span><b>Term</b> {term}</span><span><b>Weeks</b> {weeks}</span></div><div className="paper-rule" />
-                  {generatedContent ? <div className="ai-document-preview">{generatedContent}</div> : isScheme ? <div className="table-scroll"><table><thead><tr>{["Week", "Lesson", "Strand / sub-strand", "Specific learning outcomes", "Suggested experiences", "Assessment"].map(label => <th key={label}>{label}</th>)}</tr></thead><tbody>{demoRows.map(row => <tr key={row[0] + row[1]}>{row.slice(0, 2).map(cell => <td key={cell}>{cell}</td>)}<td><strong>{row[2]}</strong><br />{row[3]}</td><td>{editing ? <textarea defaultValue={row[4]} /> : row[4]}</td><td>{row[11]}</td></tr>)}</tbody></table></div> : <div className="generic-preview"><h4>Learning intention</h4><p>Learners will connect the topic to a real classroom context and explain their thinking using appropriate subject language.</p><h4>Teacher preparation</h4><p>Prepare learner-friendly examples, locally available materials and a short check for understanding.</p><div className="note-box"><strong>Curriculum check</strong><span>{additionalInstructions || "Generate a DeepSeek preview to create editable content for this resource."}</span></div></div>}
+                  {generatedContent ? (editing ? <textarea aria-label="Edit generated document" className="document-editor" value={generatedContent} onChange={e => setGeneratedContent(e.target.value)} /> : <div className="ai-document-preview">{generatedContent}</div>) : isScheme ? <div className="table-scroll"><table><thead><tr>{["Week", "Lesson", "Strand / sub-strand", "Specific learning outcomes", "Suggested experiences", "Assessment"].map(label => <th key={label}>{label}</th>)}</tr></thead><tbody>{demoRows.map(row => <tr key={row[0] + row[1]}>{row.slice(0, 2).map(cell => <td key={cell}>{cell}</td>)}<td><strong>{row[2]}</strong><br />{row[3]}</td><td>{editing ? <textarea defaultValue={row[4]} /> : row[4]}</td><td>{row[11]}</td></tr>)}</tbody></table></div> : <div className="generic-preview"><h4>Learning intention</h4><p>Learners will connect the topic to a real classroom context and explain their thinking using appropriate subject language.</p><h4>Teacher preparation</h4><p>Prepare learner-friendly examples, locally available materials and a short check for understanding.</p><div className="note-box"><strong>Curriculum check</strong><span>{additionalInstructions || "Generate a DeepSeek preview to create editable content for this resource."}</span></div></div>}
                   <div className="paper-footer"><span>Draft preview · Not yet purchased</span><span>Page 1 of 3</span></div>
                 </article>
-                <div className="preview-bottom"><div><span className="price-label">READY WHEN YOU ARE</span><strong>KSh {isScheme ? "250" : "150"}</strong><small>One-time document purchase</small></div><div className="preview-actions"><button onClick={downloadWord} title="Download editable Word-compatible document"><FileText size={14} /> Word</button><button onClick={() => window.print()} title="Print or save as PDF"><Download size={14} /> PDF / Print</button><Button onClick={() => setPaymentStatus(paymentStatus ? "" : "Enter your M-Pesa number below to request payment.")}><Send size={15} /> Pay with M-Pesa</Button></div></div>
+                <div className="document-stats"><span>{wordCount.toLocaleString()} words</span><span>~{Math.max(1, Math.ceil(wordCount / 200))} min read</span><span>{generatedContent.length.toLocaleString()} characters</span></div><div className="preview-bottom"><div><span className="price-label">READY WHEN YOU ARE</span><strong>KSh {isScheme ? "250" : "150"}</strong><small>One-time document purchase</small></div><div className="preview-actions"><button onClick={copyDocument} title="Copy generated document"><Pencil size={14} /> Copy</button><button onClick={downloadText} title="Download plain text"><Download size={14} /> TXT</button><button onClick={downloadWord} title="Download editable Word-compatible document" disabled={!generatedContent.trim()}><FileText size={14} /> Word</button><button onClick={() => window.print()} title="Print or save as PDF"><Download size={14} /> PDF / Print</button><Button onClick={() => setPaymentStatus(paymentStatus ? "" : "Enter your M-Pesa number below to request payment.")}><Send size={15} /> Pay with M-Pesa</Button></div></div>
                 {paymentStatus && <div className="payment-box"><label>Kenyan M-Pesa number<input value={paymentPhone} onChange={e => setPaymentPhone(e.target.value)} placeholder="0712 345 678" /></label><Button size="sm" onClick={requestMpesa}>Request STK Push</Button><small>{paymentStatus}</small></div>}
               </div>
             )}
