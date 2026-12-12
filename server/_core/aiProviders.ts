@@ -33,7 +33,15 @@ const providers: Provider[] = [
 const configured = () => providers.filter(p => Boolean(process.env[p.key]?.trim()));
 export function getAIProviderStatus() {
   const ready = configured();
-  return { provider: ready[0]?.name ?? "No free AI provider configured", configured: ready.length > 0, availableProviders: ready.map(p=>p.name), configuredCount: ready.length, totalProviders: providers.length, fallbackEnabled: true };
+  return {
+    provider: ready[0]?.name ?? "Built-in free document generator",
+    configured: true,
+    availableProviders: [...ready.map(p=>p.name), "Built-in free document generator"],
+    configuredCount: ready.length,
+    totalProviders: providers.length,
+    fallbackEnabled: true,
+    localFallback: true,
+  };
 }
 async function callProvider(p: Provider, prompt: string): Promise<string> {
   const key = process.env[p.key]!.trim();
@@ -59,12 +67,36 @@ async function callProvider(p: Provider, prompt: string): Promise<string> {
   if (typeof content!=="string" || !content.trim()) throw new Error(`${p.name} returned an empty response`);
   return content.trim();
 }
+function localDocument(input: TeachingDocumentInput): string {
+  const { level, grade, pathway, subject, docType, term, weeks, teacher, school, additionalInstructions } = input;
+  const heading = `# ${docType}\n\n**Learning level:** ${level}  \n**Grade:** ${grade}  \n**Pathway:** ${pathway || "Not applicable"}  \n**Learning area/subject:** ${subject}  \n**Term:** ${term}  \n**Teaching weeks:** ${weeks}  \n**School:** ${school || "To be completed"}  \n**Teacher:** ${teacher || "To be completed"}\n`;
+  const note = "\n> **Curriculum accuracy note:** This document was produced by BRITECH's built-in offline template generator because no external AI service was available. Confirm the exact curriculum strand, sub-strand and official learning outcomes against the current KICD curriculum design before use. Replace editable prompts where necessary.\n";
+  const table = (headers: string[], rows: string[][]) => [`| ${headers.join(" | ")} |`, `| ${headers.map(() => "---").join(" | ")} |`, ...rows.map(row => `| ${row.map(x => x.replace(/\\|/g, "/").replace(/\\n/g, " ")).join(" | ")} |`)].join("\n");
+  const weeklyRows = Array.from({ length: weeks }, (_, index) => {
+    const w = index + 1;
+    return [String(w), "1", "Teacher to confirm", "Teacher to confirm", `By the end of the learning experience, learners should be able to explain, demonstrate or apply an aspect of ${subject} selected from the approved curriculum design.`, `Engage learners with a familiar local context; explore examples in pairs/groups; practise the skill; present findings; receive feedback.`, `How is this concept used in everyday life?`, "Communication; collaboration; critical thinking; creativity", "Inclusion; safety; environmental awareness where relevant", "Respect; responsibility; integrity", "Locally available materials; charts; textbooks; digital resources where available", "Observation; oral questions; learner tasks; exit ticket", ""];
+  });
+  let body = "";
+  if (docType === "Schemes of Work" || docType === "Annual Teaching Plans") {
+    body = `## Purpose and planning guidance\nPlan learning progressively using the approved ${subject} curriculum design for ${grade}. Allocate lesson time according to the school timetable and learners' demonstrated needs.\n\n## ${term} coverage plan\n\n${table(["Week","Lesson","Strand","Sub-strand","Specific learning outcomes (verify)","Learning experiences","Key inquiry question","Core competencies","PCIs","Values","Resources","Assessment","Teacher reflection"], weeklyRows)}\n\n## End-of-term reflection\n- Concepts and skills adequately covered:\n- Learners requiring additional support:\n- Evidence of competency development:\n- Adjustments for the next term:\n`;
+  } else if (docType === "Lesson Plans") {
+    body = `## Lesson preparation\n- **Strand/sub-strand:** To be selected from the approved curriculum design\n- **Specific learning outcome:** By the end of the lesson, learners should be able to demonstrate or explain a selected concept/skill in ${subject}. (Teacher to verify exact wording.)\n- ** Success criteria:** Learners can explain the idea, complete a relevant task and apply it to a familiar situation.\n- **Resources:** Textbook, locally available materials, board, charts and learner exercise books.\n\n## Lesson sequence\n\n| Stage | Suggested time | Teacher activities | Learner activities | Assessment |\n|---|---:|---|---|---|\n| Introduction | 5 min | Connect the topic to prior learning and a familiar experience. | Share ideas and ask questions. | Diagnostic oral questions. |\n| Exploration | 10 min | Demonstrate or present examples; guide safe investigation. | Observe, discuss and make predictions. | Targeted questions. |\n| Development | 15 min | Model the key process and facilitate guided practice. | Work individually or collaboratively on tasks. | Observation and feedback. |\n| Application | 7 min | Set a contextual problem or practical task. | Apply the learning and explain reasoning. | Task rubric/checklist. |\n| Closure | 3 min | Summarise and assign a short follow-up task. | State what they learned and identify questions. | Exit ticket. |\n\n## Differentiation and inclusion\n- Provide worked examples, visuals and guided steps for learners needing support.\n- Offer extension problems or independent investigation to learners ready for greater challenge.\n- Use accessible language, varied participation methods and locally available resources.\n\n## Teacher reflection\nWhat worked? What evidence showed learning? Who needs support? What will be adjusted next lesson?\n`;
+  } else if (docType === "Lesson Notes") {
+    body = `## Learning focus\nPrepare notes on the specific concept in ${subject} selected from the approved ${grade} curriculum design.\n\n## Key vocabulary\n- **Term 1:** Definition to be completed from the approved textbook/curriculum source.\n- **Term 2:** Definition to be completed from the approved textbook/curriculum source.\n- **Term 3:** Definition to be completed from the approved textbook/curriculum source.\n\n## Concept explanation\n1. Introduce the concept using a familiar Kenyan context.\n2. Explain the main principles in clear, sequenced steps.\n3. Include labelled diagrams, worked examples or demonstrations where appropriate.\n4. Connect the concept to practical applications and prior learning.\n\n## Learner activity\nAsk learners to discuss a real-life example, complete a short practical or written task, and explain their reasoning.\n\n## Check for understanding\n1. Define or describe the key concept in your own words.\n2. Give one relevant example from everyday life.\n3. Apply the concept to a new situation.\n\n## Common misconceptions and correction\nRecord misconceptions observed during the lesson and address each using a counter-example, demonstration or guided practice.\n`;
+  } else if (docType === "Records of Work") {
+    body = `## Record of curriculum implementation\n\n${table(["Date","Week","Strand","Sub-strand/topic","Lesson/content covered","Reference/resources","Learner activities","Assessment/evidence","Teacher remarks"], weeklyRows.map((r,i)=>[ "To complete",r[0],r[2],r[3],"To be completed after teaching","Approved curriculum design/textbook","To be completed","Learner work/observation","To complete"]))}\n`;
+  } else {
+    body = `## Purpose\nThis ${docType.toLowerCase()} supports teaching, learning and assessment in ${subject} for ${grade}. Adapt it to the specific strand, sub-strand, learner needs and school assessment policy.\n\n## Preparation and implementation\n1. Identify the relevant learning outcome from the approved curriculum design.\n2. Prepare inclusive tasks and locally available learning resources.\n3. Explain instructions and success criteria to learners.\n4. Allow individual and collaborative participation as appropriate.\n5. Collect evidence of learning and provide timely feedback.\n\n## Editable activity / evidence template\n\n${table(["Item","Task / criterion","Evidence to collect","Teacher feedback / action"], Array.from({length:Math.max(3,Math.min(weeks,12))},(_,i)=>[String(i+1),"Insert curriculum-aligned task or criterion","Learner response, observation or product","Record feedback and next step"]))}\n\n## Inclusion and learner support\nUse clear instructions, varied examples, accessible materials and additional guided practice. Provide extension activities for learners who demonstrate readiness.\n\n## Review\nRecord what learners achieved, areas requiring reinforcement and the next teaching action.\n`;
+  }
+  return heading + "\n" + body + note + (additionalInstructions ? `\n## Additional teacher instructions\n${additionalInstructions}\n` : "");
+}
+
 export async function generateTeachingDocument(raw: TeachingDocumentInput) {
   const input=inputSchema.parse(raw), ready=configured();
   if (!ready.length) {
-    const message="AI generation is not configured. Add at least one free AI provider API key in Vercel Environment Variables (Groq, Gemini, Cerebras, SambaNova, OpenRouter or Hugging Face).";
-    recordDiagnostic({level:"error",category:"ai",event:"No AI providers configured",message});
-    throw new Error(message);
+    const content = localDocument(input);
+    recordDiagnostic({level:"info",category:"ai",event:"Built-in document generated",message:"No external AI key configured; generated with the free built-in template engine."});
+    return { content, provider:"Built-in free document generator", model:"local-template-v1" };
   }
   const failures:string[]=[];
   for (const provider of ready) {
@@ -79,6 +111,7 @@ export async function generateTeachingDocument(raw: TeachingDocumentInput) {
       recordDiagnostic({level:"warning",category:"ai",event:"AI provider failed; trying fallback",message,code:String((error as any)?.code||"provider_error"),status});
     }
   }
-  recordDiagnostic({level:"error",category:"ai",event:"All AI providers failed",message:`All ${ready.length} configured providers failed.`});
-  throw new Error(`All configured free AI providers are unavailable right now. Tried: ${ready.map(p=>p.name).join(", ")}. Please try again shortly.`);
+  const content = localDocument(input);
+  recordDiagnostic({level:"warning",category:"ai",event:"Using built-in generator fallback",message:`External AI providers failed (${failures.join("; ")}). A local editable document template was generated instead.`});
+  return { content, provider:"Built-in free document generator (fallback)", model:"local-template-v1" };
 }
