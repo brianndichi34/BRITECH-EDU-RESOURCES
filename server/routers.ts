@@ -1,7 +1,8 @@
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
-import { publicProcedure, router } from "./_core/trpc";
+import { adminProcedure, publicProcedure, router } from "./_core/trpc";
+import { clearDiagnostics, listDiagnostics } from "./_core/diagnostics";
 import { generateTeachingDocument, isDeepSeekConfigured } from "./_core/deepseek";
 import { z } from "zod";
 
@@ -17,6 +18,16 @@ export const appRouter = router({
         success: true,
       } as const;
     }),
+  }),
+
+  diagnostics: router({
+    list: adminProcedure
+      .input(z.object({ limit: z.number().int().min(1).max(200).default(100), category: z.string().optional() }).optional())
+      .query(({ input }) => ({
+        events: listDiagnostics(input?.limit ?? 100, input?.category),
+        note: "Runtime memory log. Entries may reset when a serverless instance restarts.",
+      })),
+    clear: adminProcedure.mutation(() => ({ removed: clearDiagnostics() })),
   }),
 
   generation: router({

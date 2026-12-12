@@ -13,6 +13,7 @@ import {
   Users,
 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { trpc } from "@/lib/trpc";
 
 const resources = [
   "Schemes of Work",
@@ -40,6 +41,9 @@ export default function Admin() {
   const [activeProvider, setActiveProvider] = useState("DeepSeek");
   const [saved, setSaved] = useState(false);
   const [loginOpen, setLoginOpen] = useState(true);
+  const [logCategory, setLogCategory] = useState("all");
+  const diagnostics = trpc.diagnostics.list.useQuery({ limit: 100, category: logCategory }, { enabled: isAdmin, refetchInterval: 15000 });
+  const clearDiagnostics = trpc.diagnostics.clear.useMutation({ onSuccess: () => diagnostics.refetch() });
   const isAdmin = user?.role === "admin";
   const activeCount = useMemo(
     () => Object.keys(prices).length || resources.length,
@@ -140,6 +144,49 @@ export default function Admin() {
             </span>
           </div>
         </div>
+        <section className="admin-card admin-log-card">
+          <div className="admin-card-heading">
+            <span>
+              <ShieldAlert size={17} />
+              <strong>Error &amp; activity monitor</strong>
+              <small>Recent authentication, email, AI, payment and API failures. Refreshes every 15 seconds.</small>
+            </span>
+            <div className="admin-log-actions">
+              <select aria-label="Filter logs" value={logCategory} onChange={event => setLogCategory(event.target.value)}>
+                <option value="all">All events</option>
+                <option value="auth">Login / registration</option>
+                <option value="email">Email / password reset</option>
+                <option value="ai">AI generation</option>
+                <option value="payment">Payments</option>
+                <option value="api">API</option>
+                <option value="system">System</option>
+              </select>
+              <Button size="sm" variant="outline" onClick={() => diagnostics.refetch()}>Refresh</Button>
+              <Button size="sm" variant="outline" disabled={clearDiagnostics.isPending || !diagnostics.data?.events.length} onClick={() => { if (window.confirm("Clear the visible runtime diagnostic events?")) clearDiagnostics.mutate(); }}>Clear</Button>
+            </div>
+          </div>
+          <div className="admin-log-summary">
+            <span><b>{diagnostics.data?.events.filter(event => event.level === "error").length ?? 0}</b> errors</span>
+            <span><b>{diagnostics.data?.events.filter(event => event.level === "warning").length ?? 0}</b> warnings</span>
+            <span><b>{diagnostics.data?.events.length ?? 0}</b> recent events</span>
+            <span>{diagnostics.isFetching ? "Updating…" : "Live monitor"}</span>
+          </div>
+          {diagnostics.isLoading ? <p className="admin-log-empty">Loading diagnostics…</p> : diagnostics.error ? <p className="admin-log-empty">Unable to load diagnostics. Check administrator session and server logs.</p> : diagnostics.data?.events.length ? (
+            <div className="admin-log-table-wrap">
+              <table className="admin-log-table">
+                <thead><tr><th>Time</th><th>Level</th><th>Area</th><th>Event / exact detail</th><th>HTTP</th></tr></thead>
+                <tbody>{diagnostics.data.events.map(event => <tr key={event.id}>
+                  <td>{new Date(event.time).toLocaleString()}</td>
+                  <td><b className={`log-level log-${event.level}`}>{event.level.toUpperCase()}</b></td>
+                  <td>{event.category}</td>
+                  <td><strong>{event.event}</strong><small>{event.message}{event.code ? ` · ${event.code}` : ""}{event.path ? ` · ${event.path}` : ""}</small></td>
+                  <td>{event.status ?? "—"}</td>
+                </tr>)}</tbody>
+              </table>
+            </div>
+          ) : <p className="admin-log-empty">No errors or events recorded on this running server instance.</p>}
+          <p className="admin-log-footnote">{diagnostics.data?.note ?? "Diagnostics are stored in runtime memory. Vercel serverless restarts can clear this list. Payment prompts and callbacks will appear here when those endpoints are implemented and instrumented."}</p>
+        </section>
         <section className="admin-grid">
           <article className="admin-card admin-wide">
             <div className="admin-card-heading">
