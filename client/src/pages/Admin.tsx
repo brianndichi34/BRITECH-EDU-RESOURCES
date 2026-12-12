@@ -245,8 +245,8 @@ export default function Admin() {
                   unlocked.
                 </small>
               </span>
-              <Button size="sm" onClick={saveSettings}>
-                <Save size={14} /> {saved ? "Saved" : "Save settings"}
+              <Button size="sm" onClick={saveSettings} disabled={updatePrice.isPending || pricingList.isLoading}>
+                <Save size={14} /> {updatePrice.isPending ? "Saving prices…" : saved ? "Saved" : "Save settings"}
               </Button>
             </div>
             {settingsError && <p className="admin-appearance-error" role="alert">{settingsError}</p>}
@@ -313,6 +313,10 @@ export default function Admin() {
             <div className="admin-status-row">
               <span>STK callback endpoint</span>
               <b className={paymentConfiguration.data?.callbackConfigured ? "status-ready" : "status-warning"}>{paymentConfiguration.data?.callbackConfigured ? "Configured" : "Needs configuration"}</b>
+            </div>
+            <div className="admin-status-row">
+              <span>Environment</span>
+              <b>{paymentConfiguration.data?.environment === "sandbox" ? "Sandbox testing" : "Production"}</b>
             </div>
             <div className="admin-status-row">
               <span>Download unlock</span>
