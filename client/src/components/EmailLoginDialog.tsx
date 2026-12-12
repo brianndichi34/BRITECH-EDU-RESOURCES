@@ -18,7 +18,7 @@ export function EmailLoginDialog({ open, onClose, defaultRole = "user" }: { open
   const appearanceQuery = trpc.appearance.get.useQuery(undefined, { staleTime: 30000 });
   const appearance = appearanceQuery.data ?? { tabMode: "specific", teacherColor: "#dc2626", adminColor: "#7c3aed", registerColor: "#059669", signInColor: "#2563eb", resetColor: "#d97706", backgroundMode: "gradient", backgroundColor: "#102d52", backgroundAccent: "#e11d48", cardColor: "#ffffff" };
   const modeClass = `auth-mode-${appearance.tabMode}`;
-  const authStyle = { "--auth-bg-a": appearance.backgroundColor, "--auth-bg-b": appearance.backgroundAccent, "--auth-card-bg": appearance.cardColor, filter: appearance.tabMode === "random" ? `hue-rotate(${randomHue}deg)` : undefined } as CSSProperties;
+  const authStyle = { "--auth-bg-a": appearance.backgroundColor, "--auth-bg-b": appearance.backgroundAccent, "--auth-card-bg": appearance.cardColor, "--auth-random-hue": `${randomHue}deg` } as CSSProperties;
   const tabStyle = (color: string) => ({ "--auth-tab-color": color } as CSSProperties);
   if (!open) return null;
 
