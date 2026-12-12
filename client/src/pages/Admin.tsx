@@ -1,5 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { EmailLoginDialog } from "@/components/EmailLoginDialog";
+import { BrandLogo } from "@/components/BrandLogo";
 import { useAuth } from "@/_core/hooks/useAuth";
 import {
   BarChart3,
@@ -98,9 +99,10 @@ export default function Admin() {
   return (
     <div className="admin-shell">
       <header className="admin-topbar">
-        <div>
-          <span className="admin-kicker">BRITECH CONTROL CENTRE</span>
-          <h1>Administrator dashboard</h1>
+        <div className="admin-brand-heading">
+          <BrandLogo />
+          <div><span className="admin-kicker">BRITECH CONTROL CENTRE</span>
+          <h1>Administrator dashboard</h1></div>
         </div>
         <div className="admin-user">
           <span>{user.name || "Administrator"}</span>
