@@ -394,7 +394,7 @@ export default function Home() {
         <div className="rail-divider" />
         <div className="rail-label">YOUR WORKSPACE</div>
         <button className="rail-link" onClick={() => setDashboardView("schemes")}><LayoutDashboard size={16} /> My documents <span>{recentDocuments.length}</span></button>
-        <button className="rail-link"><ClipboardCheck size={16} /> Saved preferences</button>
+        <button className="rail-link" onClick={savePreferences}><ClipboardCheck size={16} /> Save preferences</button><button className="rail-link" onClick={applyPreferences}><RefreshCw size={16} /> Apply saved preferences</button>{preferencesMessage && <p className="preferences-message" role="status">{preferencesMessage}</p>}
         <div className="sidebar-bottom"><div className="help-card"><CircleHelp size={18} /><div><strong>Need a hand?</strong><p>Our document team can help you get started.</p><a href="mailto:hello@britechedu.co.ke">Talk to us <ArrowRight size={13} /></a></div></div><div className="rail-footer"><ShieldCheck size={14} /> Built for Kenya's CBE curriculum</div></div>
       </aside>
       <main className="main-content">
