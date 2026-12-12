@@ -4,6 +4,7 @@ import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { EmailLoginDialog } from "@/components/EmailLoginDialog";
 import { BrandLogo } from "@/components/BrandLogo";
+import { TeacherToolkit } from "@/components/TeacherToolkit";
 import {
   ArrowRight, BookOpen, Check, ChevronDown, CircleHelp, ClipboardCheck,
   Clock3, Download, FileText, FlaskConical, GraduationCap, LayoutDashboard, LockKeyhole,
@@ -440,6 +441,7 @@ export default function Home() {
             )}
           </div>
         </section>
+        <TeacherToolkit onInsert={(content) => { setGeneratedContent(current => current ? current + content : content.trimStart()); setGenerated(true); setDraftSaved(false); setGenerationError(""); setDashboardView("home"); setActiveStep(3); document.getElementById("document-generator")?.scrollIntoView({ behavior: "smooth", block: "start" }); }} />
         <section className="trust-strip"><div><ShieldCheck size={17} /><span><strong>Built around Kenya's curriculum</strong><small>Structured for CBE teaching practice</small></span></div><div><ClipboardCheck size={17} /><span><strong>Preview before payment</strong><small>Make corrections while it is still a draft</small></span></div><div><Download size={17} /><span><strong>Download when verified</strong><small>Word, PDF and print-ready formats</small></span></div></section>
       </main>
     </div>
