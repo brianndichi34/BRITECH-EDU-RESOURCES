@@ -130,3 +130,12 @@ export async function createEmailUser(email: string, name: string, role: "user" 
   await db.insert(users).values({ openId, email, name, role, loginMethod });
   return getUserByOpenId(openId);
 }
+
+
+/** Promote an account only after the caller has verified the server-side admin email allowlist. */
+export async function promoteUserToAdmin(userId: number): Promise<void> {
+  await ensureEmailAuthSchema();
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.update(users).set({ role: "admin", updatedAt: new Date() }).where(eq(users.id, userId));
+}
