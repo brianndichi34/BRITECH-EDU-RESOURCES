@@ -24,7 +24,7 @@ const resources = [
   "Marking Schemes",
   "Question Banks",
 ];
-const providers = ["OpenAI", "Google Gemini", "Anthropic Claude"];
+const providers = ["DeepSeek", "OpenAI", "Google Gemini", "Anthropic Claude"];
 
 export default function Admin() {
   const { user, loading } = useAuth();
@@ -37,7 +37,7 @@ export default function Admin() {
       return {};
     }
   });
-  const [activeProvider, setActiveProvider] = useState("OpenAI");
+  const [activeProvider, setActiveProvider] = useState("DeepSeek");
   const [saved, setSaved] = useState(false);
   const [loginOpen, setLoginOpen] = useState(true);
   const isAdmin = user?.role === "admin";

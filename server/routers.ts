@@ -2,6 +2,8 @@ import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router } from "./_core/trpc";
+import { generateTeachingDocument, isDeepSeekConfigured } from "./_core/deepseek";
+import { z } from "zod";
 
 export const appRouter = router({
     // if you need to use socket.io, read and register route in server/_core/index.ts, all api should start with '/api/' so that the gateway can route correctly
@@ -15,6 +17,28 @@ export const appRouter = router({
         success: true,
       } as const;
     }),
+  }),
+
+  generation: router({
+    providerStatus: publicProcedure.query(() => ({
+      provider: "DeepSeek",
+      model: process.env.DEEPSEEK_MODEL ?? "deepseek-chat",
+      configured: isDeepSeekConfigured(),
+    })),
+    generate: publicProcedure
+      .input(z.object({
+        level: z.string().min(1).max(50),
+        grade: z.string().min(1).max(30),
+        pathway: z.string().max(60).optional(),
+        subject: z.string().min(1).max(120),
+        docType: z.string().min(1).max(100),
+        term: z.string().min(1).max(30),
+        weeks: z.number().int().min(1).max(52),
+        teacher: z.string().max(120).optional(),
+        school: z.string().max(160).optional(),
+        additionalInstructions: z.string().max(4000).optional(),
+      }))
+      .mutation(({ input }) => generateTeachingDocument(input)),
   }),
 
   // TODO: add feature routers here, e.g.

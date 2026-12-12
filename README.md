@@ -23,3 +23,13 @@ The teacher and administrator login dialog supports a 15-minute temporary passwo
 - `APP_URL`: public application URL used in the email, for example `https://britech-edu-resources.vercel.app`.
 
 The application never logs or stores the temporary password in plaintext. If the email variables are missing, the request is rejected rather than pretending that delivery succeeded. OAuth login remains available as an alternative.
+
+## DeepSeek document generation
+
+BRITECH uses DeepSeek through its OpenAI-compatible server API for generated preview documents, including schemes of work, lesson plans, lesson notes, and the other teacher-resource types in the dashboard. The key is read only by the server and is never exposed to the browser. Configure these server-only Vercel variables:
+
+- `DEEPSEEK_API_KEY`: DeepSeek API key.
+- `DEEPSEEK_BASE_URL`: normally `https://api.deepseek.com`.
+- `DEEPSEEK_MODEL`: the selected model, such as `deepseek-flash` when supported by the account.
+
+If the provider is unavailable or not configured, the dashboard shows a controlled generation error. Prompts instruct the model not to present uncertain curriculum details as official requirements; teachers should still verify generated strands, outcomes, and curriculum-design references before purchase.
