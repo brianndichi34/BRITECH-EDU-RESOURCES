@@ -146,3 +146,72 @@ h1 em{color:#1264b2}
 .logout-btn{background:#fff7f7!important;border-color:#f1caca!important;color:#b42318!important;white-space:nowrap}.logout-btn:hover{background:#feecec!important;border-color:#e9aaaa!important}
 .account-settings-panel{display:block!important;padding:20px!important}.account-settings-heading{display:flex;align-items:center;gap:11px;padding-bottom:16px;border-bottom:1px solid #e5ece6}.account-settings-heading>svg{color:#1264b2}.account-settings-heading strong,.account-settings-heading small{display:block}.account-settings-heading strong{font-size:14px;color:var(--ink)}.account-settings-heading small{font-size:10px;color:#81918b;margin-top:4px}.password-change-form{max-width:520px;padding-top:17px;display:grid;gap:12px}.password-change-form h3{font-size:13px;color:var(--ink);margin:0}.password-change-form>p{font-size:10px;color:#7d8e87;margin:-7px 0 2px}.password-change-form .field>span{margin-bottom:6px}.password-change-form .field input{height:42px}.account-settings-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:3px}.account-message{font-size:11px;color:#176b45;background:#edf8f1;border:1px solid #ccebd8;border-radius:8px;padding:9px 11px;margin:0}.account-security-note{font-size:9px;color:#87958e}
 @media(max-width:700px){.topbar-actions{gap:6px}.logout-btn{font-size:10px!important;padding-left:8px!important;padding-right:8px!important}.account-btn{max-width:92px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.account-settings-panel{padding:15px!important}.password-change-form{max-width:none}.account-settings-actions>*{flex:1}}
+
+
+/* BRITECH workspace quality, accessibility and responsive improvements */
+.document-option-wrap{display:flex;align-items:stretch;gap:4px;min-width:0}
+.document-option-wrap .document-option{flex:1;min-width:0}
+.favorite-toggle{width:30px;flex:none;border:1px solid #e0e9e2;background:#fff;border-radius:8px;color:#9aa9a1;font-size:17px;display:grid;place-items:center}
+.favorite-toggle:hover,.favorite-toggle.active{color:#b88725;border-color:#e8d39b;background:#fff9e8}
+.document-filter-row{display:flex;gap:7px;flex-wrap:wrap}
+.document-filter-row button{border:1px solid #dce7df;background:#fff;color:#70827b;border-radius:20px;padding:6px 10px;font-size:9px;font-weight:700}
+.document-filter-row button.active{background:#eaf6ef;border-color:#a8cfb6;color:#187254}
+.recent-search{display:flex;align-items:center;gap:7px;margin-top:12px;padding:6px 9px;border:1px solid #e1e9e3;border-radius:8px;color:#91a19a;background:#fff}
+.recent-search input{border:0;outline:0;min-width:0;flex:1;font-size:10px;color:var(--ink);background:transparent}
+.recent-search span{font-size:9px;white-space:nowrap}
+.preferences-message{font-size:9px;color:#187254;background:#edf8f1;border-radius:7px;padding:7px 9px;line-height:1.4}
+.preview-tools select{height:29px;max-width:72px;border:1px solid #dce7df;border-radius:6px;background:#fff;color:#647970;font-size:9px;padding:0 4px}
+.admin-provider-health{padding-top:5px}
+.admin-provider-health .admin-status-row{padding:8px 0}
+.admin-provider-health .admin-status-row b{font-size:9px}
+.admin-user button{white-space:nowrap}
+.admin-resource-list label:focus-within,.admin-log-actions select:focus-visible,.preview-tools select:focus-visible{outline:3px solid #cfe8db;outline-offset:2px}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #b8ddca;outline-offset:2px}
+button:disabled{cursor:not-allowed;opacity:.55}
+.document-option-wrap:hover .favorite-toggle{border-color:#a8cfb6}
+.recent-list{display:grid;gap:2px}
+.recent-list .recent-empty{margin-top:0;padding-top:9px}
+.account-settings-panel,.dashboard-panel,.recent-card,.builder-panel,.preview-panel,.admin-card{min-width:0}
+.preview-panel{overflow:hidden}
+.ai-document-preview,.document-editor{overflow-wrap:anywhere;word-break:normal}
+.paper{max-width:100%;overflow-wrap:anywhere}
+.site-footer a:hover,.rail-link:hover,.section-title button:hover{color:var(--primary);text-decoration:underline}
+.admin-log-table td{overflow-wrap:anywhere}
+@media(max-width:700px){
+  .document-list{grid-template-columns:1fr}
+  .document-option-wrap{width:100%}
+  .dashboard-nav{display:flex;flex-direction:column;align-items:stretch;margin:0;padding:12px;background:#fff;border-bottom:1px solid #dce7df}
+  .dashboard-nav button{text-align:left;padding:10px 12px}
+  .workspace.nav-open .sidebar{display:flex;position:relative;height:auto;max-height:60vh;overflow:auto}
+  .workspace.nav-open .main-content{display:none}
+  .topbar{gap:8px}
+  .topbar-brand{min-width:0}
+  .topbar-actions{margin-left:auto}
+  .preview-toolbar{gap:8px;align-items:flex-start}
+  .preview-tools{flex-wrap:wrap;justify-content:flex-end}
+  .admin-user{flex-direction:row;flex-wrap:wrap;justify-content:flex-end}
+  .admin-user button{font-size:9px}
+}
+@media(max-width:420px){
+  .topbar{padding:0 10px}
+  .topbar-actions{gap:4px}
+  .account-btn{max-width:76px}
+  .logout-btn{font-size:9px!important;padding:6px!important}
+  .dashboard-heading h2{font-size:22px}
+  .preview-actions{justify-content:flex-start}
+  .preview-actions>*{flex:1;justify-content:center}
+  .admin-topbar{flex-direction:column}
+  .admin-user{width:100%;justify-content:flex-start}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
+@media print{
+  @page{size:A4;margin:16mm}
+  body{background:#fff!important}
+  .topbar,.sidebar,.dashboard-overview,.welcome-row,.builder-panel,.preview-toolbar,.preview-bottom,.trust-strip,.site-footer,.admin-topbar{display:none!important}
+  .app-shell,.workspace,.main-content,.studio-grid,.preview-panel,.paper-wrap,.paper{display:block!important;width:100%!important;max-width:none!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;box-shadow:none!important;background:#fff!important}
+  .paper{page-break-after:always}
+  .paper-footer{position:static}
+  .ai-document-preview{font-size:11pt!important;line-height:1.5!important;color:#000!important}
+}
