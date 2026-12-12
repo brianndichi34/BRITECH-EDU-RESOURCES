@@ -145,7 +145,7 @@ export async function getUserByEmail(email: string) {
 
 async function ensureEmailAuthSchema(db: ReturnType<typeof createDb>) {
   if (_emailAuthSchemaReady) return;
-  const [columnRows] = await db.execute(sql`SHOW COLUMNS FROM users`);
+  const [columnRows] = await db.execute(sql`SELECT COLUMN_NAME AS Field FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users'`);
   const existingColumns = new Set(
     (columnRows as unknown as Array<{ Field?: string }>).map(column => column.Field).filter(Boolean)
   );
