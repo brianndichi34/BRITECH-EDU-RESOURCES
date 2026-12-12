@@ -45,11 +45,11 @@ export default function Admin() {
   const [saved, setSaved] = useState(false);
   const [loginOpen, setLoginOpen] = useState(true);
   const [logCategory, setLogCategory] = useState("all");
+  const isAdmin = user?.role === "admin";
   const [appearance, setAppearance] = useState<AuthAppearance>(defaultAppearance);
   const appearanceQuery = trpc.appearance.get.useQuery(undefined, { enabled: isAdmin });
   const appearanceUpdate = trpc.appearance.update.useMutation({ onSuccess: () => { setSaved(true); appearanceQuery.refetch(); } });
   useEffect(() => { if (appearanceQuery.data) setAppearance({ ...defaultAppearance, ...(appearanceQuery.data as Partial<AuthAppearance>) }); }, [appearanceQuery.data]);
-  const isAdmin = user?.role === "admin";
   const diagnostics = trpc.diagnostics.list.useQuery({ limit: 100, category: logCategory }, { enabled: isAdmin, refetchInterval: 15000 });
   const clearDiagnostics = trpc.diagnostics.clear.useMutation({ onSuccess: () => diagnostics.refetch() });
   const activeCount = useMemo(
