@@ -50,6 +50,7 @@ function createDb(uri: string) {
 
 let _db: ReturnType<typeof createDb> | null = null;
 let _emailAuthSchemaReady = false;
+let _emailAuthSchemaSupported = true;
 
 // Lazily create the drizzle instance so local tooling can run without a DB.
 export async function getDb() {
@@ -130,7 +131,7 @@ export async function getUserByOpenId(openId: string) {
   }
 
   await ensureEmailAuthSchema(db);
-  const result = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
+  const result = await selectUser(db, eq(users.openId, openId));
 
   return result.length > 0 ? result[0] : undefined;
 }
@@ -139,30 +140,72 @@ export async function getUserByEmail(email: string) {
   const db = await getDb();
   if (!db) return undefined;
   await ensureEmailAuthSchema(db);
-  const result = await db.select().from(users).where(eq(users.email, email)).limit(1);
+  const result = await selectUser(db, eq(users.email, email));
   return result[0];
 }
 
 async function ensureEmailAuthSchema(db: ReturnType<typeof createDb>) {
-  if (_emailAuthSchemaReady) return;
+  if (_emailAuthSchemaReady || !_emailAuthSchemaSupported) return;
   const addColumn = async (statement: ReturnType<typeof sql>) => {
     try {
       await db.execute(statement);
     } catch (error) {
       const root = (error as { cause?: { code?: unknown } } | null)?.cause ?? error;
-      if ((root as { code?: unknown } | null)?.code !== "ER_DUP_FIELDNAME") throw error;
+      if ((root as { code?: unknown } | null)?.code === "ER_DUP_FIELDNAME") return;
+      throw error;
     }
   };
-  await addColumn(sql`ALTER TABLE users ADD COLUMN passwordHash varchar(255)`);
-  await addColumn(sql`ALTER TABLE users ADD COLUMN passwordExpiresAt timestamp`);
-  await addColumn(sql`ALTER TABLE users ADD COLUMN mustChangePassword boolean NOT NULL DEFAULT false`);
-  _emailAuthSchemaReady = true;
+  try {
+    await addColumn(sql`ALTER TABLE users ADD COLUMN passwordHash varchar(255)`);
+    await addColumn(sql`ALTER TABLE users ADD COLUMN passwordExpiresAt timestamp`);
+    await addColumn(sql`ALTER TABLE users ADD COLUMN mustChangePassword boolean NOT NULL DEFAULT false`);
+    _emailAuthSchemaReady = true;
+  } catch (error) {
+    // Some managed production databases deny runtime DDL. Fall back to the
+    // existing loginMethod column rather than blocking authentication.
+    _emailAuthSchemaSupported = false;
+    console.warn("[Database] Password columns unavailable; using legacy auth metadata.");
+  }
 }
 
 export async function setTemporaryPassword(userId: number, passwordHash: string, expiresAt: Date) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
-  await db.update(users).set({ passwordHash, passwordExpiresAt: expiresAt, mustChangePassword: true }).where(eq(users.id, userId));
+  await ensureEmailAuthSchema(db);
+  if (_emailAuthSchemaSupported) {
+    await db.update(users).set({ passwordHash, passwordExpiresAt: expiresAt, mustChangePassword: true }).where(eq(users.id, userId));
+    return;
+  }
+  const rows = await db.select({ loginMethod: users.loginMethod }).from(users).where(eq(users.id, userId)).limit(1);
+  const referral = rows[0]?.loginMethod?.match(/(?:^|\|)ref:([^|]*)/)?.[1];
+  const metadata = `tp:${passwordHash}:${expiresAt.getTime()}:1${referral ? `|ref:${referral}` : ""}`;
+  await db.update(users).set({ loginMethod: metadata.slice(0, 128) }).where(eq(users.id, userId));
+}
+
+async function selectUser(db: ReturnType<typeof createDb>, condition: ReturnType<typeof eq>) {
+  if (_emailAuthSchemaSupported) {
+    return db.select().from(users).where(condition).limit(1);
+  }
+  const rows = await db.select({
+    id: users.id,
+    openId: users.openId,
+    name: users.name,
+    email: users.email,
+    loginMethod: users.loginMethod,
+    role: users.role,
+    createdAt: users.createdAt,
+    updatedAt: users.updatedAt,
+    lastSignedIn: users.lastSignedIn,
+  }).from(users).where(condition).limit(1);
+  return rows.map((user) => {
+    const match = user.loginMethod?.match(/(?:^|\|)tp:([^:|]+):([0-9]+):([01])/);
+    return {
+      ...user,
+      passwordHash: match?.[1] ?? null,
+      passwordExpiresAt: match ? new Date(Number(match[2])) : null,
+      mustChangePassword: match?.[3] === "1",
+    };
+  });
 }
 
 export async function createEmailUser(email: string, name: string, role: "user" | "admin", referredByCode?: string) {
