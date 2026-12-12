@@ -193,6 +193,12 @@ export async function getPurchaseDownload(purchaseId: number) {
   return row?.purchase.status === "success" ? row : undefined;
 }
 
+export async function listDocumentPrices() {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(pricing).orderBy(pricing.documentType);
+}
+
 export async function getPricingForDocument(documentType: string) {
   const db = await getDb();
   if (!db) return undefined;
