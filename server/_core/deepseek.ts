@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { recordDiagnostic } from "./diagnostics";
 
 const deepSeekInput = z.object({
   level: z.string().min(1).max(50),
@@ -58,7 +59,9 @@ export async function generateTeachingDocument(rawInput: TeachingDocumentInput) 
   const input = deepSeekInput.parse(rawInput);
   const { apiKey, baseUrl, model } = getConfig();
   if (!apiKey) {
-    throw new Error("DeepSeek generation is not configured. Add DEEPSEEK_API_KEY in the server environment.");
+    const message = "DeepSeek generation is not configured. Add DEEPSEEK_API_KEY in the server environment.";
+    recordDiagnostic({ level: "error", category: "ai", event: "AI provider configuration missing", message });
+    throw new Error(message);
   }
 
   let response: Response;
@@ -96,6 +99,7 @@ export async function generateTeachingDocument(rawInput: TeachingDocumentInput) 
     try { providerError = JSON.parse(providerBody); } catch { /* Provider may return non-JSON error text. */ }
     const code = providerError.error?.code ?? providerError.error?.type ?? "unknown";
     console.error("[DeepSeek] Provider request failed", { status: response.status, code, requestId: providerError.request_id });
+    recordDiagnostic({ level: response.status >= 500 ? "error" : "warning", category: "ai", event: "DeepSeek request rejected", message: `Provider returned HTTP ${response.status}`, code, status: response.status });
 
     if (response.status === 402 || code === "insufficient_balance_error") {
       throw new Error("DeepSeek API balance is insufficient. Add funds to the DeepSeek API account, then try generating again.");
@@ -120,6 +124,7 @@ export async function generateTeachingDocument(rawInput: TeachingDocumentInput) 
   };
   const content = payload.choices?.[0]?.message?.content;
   if (typeof content !== "string" || !content.trim()) {
+    recordDiagnostic({ level: "error", category: "ai", event: "Empty AI response", message: "DeepSeek returned no document content." });
     throw new Error("DeepSeek returned an empty document. Please try again.");
   }
 

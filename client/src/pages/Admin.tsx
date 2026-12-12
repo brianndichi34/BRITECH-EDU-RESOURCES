@@ -42,9 +42,9 @@ export default function Admin() {
   const [saved, setSaved] = useState(false);
   const [loginOpen, setLoginOpen] = useState(true);
   const [logCategory, setLogCategory] = useState("all");
+  const isAdmin = user?.role === "admin";
   const diagnostics = trpc.diagnostics.list.useQuery({ limit: 100, category: logCategory }, { enabled: isAdmin, refetchInterval: 15000 });
   const clearDiagnostics = trpc.diagnostics.clear.useMutation({ onSuccess: () => diagnostics.refetch() });
-  const isAdmin = user?.role === "admin";
   const activeCount = useMemo(
     () => Object.keys(prices).length || resources.length,
     [prices]
