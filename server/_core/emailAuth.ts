@@ -57,7 +57,15 @@ async function sendTemporaryPasswordEmail(email: string, password: string, role:
       from,
       to: [email],
       subject: "Your BRITECH EDU RESOURCES temporary password",
-      text: `Use this temporary ${role === "admin" ? "administrator" : "teacher"} password to sign in to BRITECH EDU RESOURCES: ${password}\n\nIt expires in 15 minutes. Sign in at ${appUrl}. Never share this password.`,
+      text: `Use this temporary ${role === "admin" ? "administrator" : "teacher"} password to sign in to BRITECH EDU RESOURCES.
+
+TEMPORARY PASSWORD:
+${password}
+
+Copy the password above and paste it into the sign-in form. It expires in 15 minutes.
+Sign in at ${appUrl}.
+Never share this password.`,
+      html: `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#172033"><p>Use this temporary ${role === "admin" ? "administrator" : "teacher"} password to sign in to <strong>BRITECH EDU RESOURCES</strong>.</p><p style="margin-bottom:8px"><strong>TEMPORARY PASSWORD</strong></p><p style="margin:0 0 18px;padding:14px 16px;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:8px;font-family:monospace;font-size:20px;font-weight:700;letter-spacing:1px;word-break:break-all">${password}</p><p>Copy the password above and paste it into the sign-in form. It expires in 15 minutes.</p><p>Sign in at <a href="${appUrl}">${appUrl}</a>.</p><p>Never share this password.</p></div>`,
     }),
   });
   if (!response.ok) throw new Error(`Email provider rejected the message (${response.status}).`);
