@@ -380,12 +380,12 @@ export default function Home() {
 
   return <div className="app-shell">
     <EmailLoginDialog open={loginOpen} onClose={() => setLoginOpen(false)} />
-    <header className="topbar">
+    <header className={cn("topbar", mobileNav && "mobile-nav-open")}>
       <BrandLogo className="topbar-brand" />
       <nav className="dashboard-nav" aria-label="Dashboard navigation"><button className={cn(dashboardView === "home" && "active")} onClick={() => { setDashboardView("home"); setMobileNav(false); }}>Home</button><button className={cn(dashboardView === "schemes" && "active")} onClick={() => { setDashboardView("schemes"); setMobileNav(false); }}>Schemes</button><button className={cn(dashboardView === "plans" && "active")} onClick={() => { setDashboardView("plans"); setMobileNav(false); }}>Plans</button><button className={cn(dashboardView === "profile" && "active")} onClick={() => { setDashboardView("profile"); setMobileNav(false); }}>Account Settings</button></nav>
       <div className="topbar-actions"><div className="status-pill"><span className="status-dot" /> CBE resource library live</div><button className="icon-btn mobile-menu" onClick={() => setMobileNav(!mobileNav)}>{mobileNav ? <X /> : <Menu />}</button><Button variant="outline" size="sm" className="account-btn" onClick={() => user ? setDashboardView("profile") : setLoginOpen(true)}>{<UserRound size={15} />} {authLoading ? "Checking..." : user ? user.name?.split(" ")[0] : "Teacher login"}</Button>{user?.role === "admin" && <Button variant="outline" size="sm" onClick={() => { window.location.href = "/admin"; }}>Admin</Button>}{user && <Button variant="outline" size="sm" className="logout-btn" onClick={handleLogout}><LogOut size={15} /> Log Out</Button>}</div>
     </header>
-    <div className={cn("workspace", mobileNav && "nav-open")}>
+    <div className="workspace">
       <aside className="sidebar">
         <div className="rail-label">CREATE A RESOURCE</div>
         <nav className="step-nav">
