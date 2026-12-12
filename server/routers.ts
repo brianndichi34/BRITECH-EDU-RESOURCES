@@ -3,7 +3,7 @@ import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { adminProcedure, publicProcedure, router } from "./_core/trpc";
 import { clearDiagnostics, listDiagnostics } from "./_core/diagnostics";
-import { generateTeachingDocument, isDeepSeekConfigured } from "./_core/deepseek";
+import { generateTeachingDocument, getAIProviderStatus } from "./_core/aiProviders";
 import { z } from "zod";
 
 export const appRouter = router({
@@ -32,9 +32,7 @@ export const appRouter = router({
 
   generation: router({
     providerStatus: publicProcedure.query(() => ({
-      provider: "DeepSeek",
-      model: process.env.DEEPSEEK_MODEL ?? "deepseek-chat",
-      configured: isDeepSeekConfigured(),
+      ...getAIProviderStatus(),
     })),
     generate: publicProcedure
       .input(z.object({
