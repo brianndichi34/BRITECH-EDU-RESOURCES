@@ -154,7 +154,7 @@ export default function Home() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const wordCount = useMemo(() => generatedContent.trim() ? generatedContent.trim().split(/\\s+/).length : 0, [generatedContent]);
+  const wordCount = useMemo(() => generatedContent.trim() ? generatedContent.trim().split(/\s+/).length : 0, [generatedContent]);
   const gradeList = gradeOptions[level];
   const subjectList = useMemo(() => level === "Senior School" ? pathwaySubjects[pathway] : subjects[level][grade] ?? [], [level, grade, pathway]);
   const visibleDocumentTypes = useMemo(() => documentTypes.filter(([title, description]) => `${title} ${description}`.toLowerCase().includes(resourceQuery.toLowerCase())), [resourceQuery]);
@@ -189,7 +189,7 @@ export default function Home() {
   };
   const downloadText = () => {
     if (!generatedContent.trim()) return;
-    const blob = new Blob([`${docType}\\n${level} · ${grade} · ${subject}\\n${school} · ${teacher} · ${term}\\n\\n${generatedContent}`], { type: "text/plain;charset=utf-8" });
+    const blob = new Blob([`${docType}\n${level} · ${grade} · ${subject}\n${school} · ${teacher} · ${term}\n\n${generatedContent}`], { type: "text/plain;charset=utf-8" });
     const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = `${docType.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}.txt`; link.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   const requestGeneration = () => {
