@@ -121,6 +121,18 @@ export async function setTemporaryPassword(userId: number, passwordHash: string,
   await db.update(users).set({ passwordHash, passwordExpiresAt: expiresAt, mustChangePassword: true }).where(eq(users.id, userId));
 }
 
+export async function setAccountPassword(userId: number, passwordHash: string) {
+  await ensureEmailAuthSchema();
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.update(users).set({
+    passwordHash,
+    passwordExpiresAt: null,
+    mustChangePassword: false,
+    updatedAt: new Date(),
+  }).where(eq(users.id, userId));
+}
+
 export async function createEmailUser(email: string, name: string, role: "user" | "admin", referredByCode?: string): Promise<NonNullable<Awaited<ReturnType<typeof getUserByOpenId>>>> {
   await ensureEmailAuthSchema();
   const db = await getDb();
