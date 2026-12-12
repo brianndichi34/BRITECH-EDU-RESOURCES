@@ -83,7 +83,7 @@ export async function upsertUser(user: InsertUser): Promise<void> {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   const values: InsertUser = { openId: user.openId };
-  const updateSet: Partial<InsertUser> = {};
+  const updateSet: Record<string, unknown> = {};
   for (const field of ["name", "email", "loginMethod"] as const) {
     if (user[field] !== undefined) {
       values[field] = user[field] ?? null;
