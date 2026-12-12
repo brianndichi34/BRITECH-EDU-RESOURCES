@@ -2,7 +2,7 @@ import { randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:cry
 import { promisify } from "node:util";
 import type { Request, Response } from "express";
 import { COOKIE_NAME } from "@shared/const";
-import { getUserByEmail, createEmailUser, setTemporaryPassword } from "../db";
+import { getUserByEmail, createEmailUser, setTemporaryPassword, promoteUserToAdmin } from "../db";
 import { sdk } from "./sdk";
 import { getSessionCookieOptions } from "./cookies";
 
@@ -68,17 +68,24 @@ export async function requestTemporaryPassword(emailInput: unknown, roleInput: u
   const role: Role = roleInput === "admin" ? "admin" : "user";
   if (!EMAIL_RE.test(email)) throw new Error("Enter a valid email address.");
 
-  const existing = await getUserByEmail(email);
+  let existing = await getUserByEmail(email);
   const adminEmail = configuredAdminEmail();
-  if (role === "admin" && existing?.role !== "admin" && email !== adminEmail) {
-    throw new Error("This email is not authorized for administrator access.");
+  if (role === "admin") {
+    if (!adminEmail || email !== adminEmail) {
+      throw new Error("This email is not authorized for administrator access.");
+    }
+    // Bootstrap exactly one owner account from the server-side allowlist.
+    // The email address is never accepted from an untrusted client as an admin grant.
+    if (!existing) {
+      existing = await createEmailUser(email, email.split("@")[0], "admin");
+    } else if (existing.role !== "admin") {
+      await promoteUserToAdmin(existing.id);
+      existing = await getUserByEmail(email);
+    }
+  } else if (!existing) {
+    existing = await createEmailUser(email, email.split("@")[0], "user");
   }
-
-  let user = existing;
-  if (!user) {
-    if (role === "admin") throw new Error("Administrator account does not exist yet.");
-    user = await createEmailUser(email, email.split("@")[0], "user");
-  }
+  const user = existing;
   if (!user) throw new Error("Unable to create the account.");
   if (role === "admin" && user.role !== "admin") throw new Error("This account is not an administrator.");
 
