@@ -77,7 +77,7 @@ export const appRouter = router({
 
   payments: router({
     price: publicProcedure.input(z.object({ documentType: z.string().min(1).max(100) })).query(({ input }) => getPricingForDocument(input.documentType)),
-    configuration: publicProcedure.query(() => ({ configured: isMpesaConfigured() })),
+    configuration: publicProcedure.query(() => ({ configured: isMpesaConfigured(), callbackConfigured: Boolean(process.env.MPESA_CALLBACK_URL?.trim()), environment: (process.env.MPESA_ENVIRONMENT ?? "production").toLowerCase() })),
     initiate: publicProcedure.input(z.object({ documentType: z.string().min(1).max(100), level: z.string().min(1).max(40), grade: z.string().min(1).max(20), pathway: z.string().max(50).optional(), subject: z.string().min(1).max(100), title: z.string().min(1).max(255), content: z.string().min(1), phoneNumber: z.string().min(9).max(20) })).mutation(async ({ input, ctx }) => {
       const configuredPrice = await getPricingForDocument(input.documentType);
       if (!configuredPrice?.isActive) throw new Error("This document type is not currently available for purchase.");
