@@ -98,6 +98,7 @@ const documentTypes = [
   ["Reflection Journals", "Turn weekly reflection into better teaching."],
   ["Observation Forms", "Make lesson observation focused and fair."],
   ["Classroom Observation Reports", "Record actionable feedback after a visit."],
+  ["Teacher Professional Portfolio", "Organise evidence, reflections and professional growth."],
 ] as const;
 
 const demoRows = [
@@ -154,6 +155,12 @@ export default function Home() {
   const [purchaseId, setPurchaseId] = useState<number | null>(null);
   const [paymentVerified, setPaymentVerified] = useState(false);
   const [draftSaved, setDraftSaved] = useState(false);
+  const [favoriteTypes, setFavoriteTypes] = useState<string[]>(() => { try { const v = JSON.parse(localStorage.getItem("britech-favorite-types") || "[]"); return Array.isArray(v) ? v.filter(x => typeof x === "string") : []; } catch { return []; } });
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [recentQuery, setRecentQuery] = useState("");
+  const [lastAutoSaved, setLastAutoSaved] = useState<Date | null>(null);
+  const [previewScale, setPreviewScale] = useState("100%");
+  const [preferencesMessage, setPreferencesMessage] = useState("");
   const [recentDocuments, setRecentDocuments] = useState<Array<{ id: string; title: string; content: string; savedAt: string; meta: string }>>(() => {
     try { const saved = JSON.parse(localStorage.getItem("britech-document-library") || "[]"); return Array.isArray(saved) ? saved : []; } catch { return []; }
   });
@@ -189,6 +196,9 @@ export default function Home() {
     onError: error => setPaymentStatus(error.message || "Unable to start the M-Pesa payment."),
   });
   const paymentQuery = trpc.payments.status.useQuery({ purchaseId: purchaseId ?? 0 }, { enabled: Boolean(purchaseId) && !paymentVerified, refetchInterval: 3000 });
+  const priceQuery = trpc.payments.price.useQuery({ documentType: docType }, { enabled: Boolean(generated), staleTime: 30000 });
+  const paymentConfiguration = trpc.payments.configuration.useQuery();
+  const aiProviderStatus = trpc.generation.providerStatus.useQuery(undefined, { staleTime: 60000, refetchInterval: 60000 });
   useEffect(() => {
     if (!paymentQuery.data) return;
     if (paymentQuery.data.status === "success") { setPaymentVerified(true); setPaymentStatus("Payment verified. Your secure download is now unlocked."); }
@@ -222,6 +232,31 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    try { localStorage.setItem("britech-favorite-types", JSON.stringify(favoriteTypes)); } catch { /* Storage may be disabled. */ }
+  }, [favoriteTypes]);
+
+  useEffect(() => {
+    if (!generated || !generatedContent.trim()) return;
+    const timer = window.setTimeout(() => {
+      try {
+        localStorage.setItem("britech-latest-draft", JSON.stringify({ level, grade, pathway, subject, strand, subStrand, docType, term, weeks, teacher, school, additionalInstructions, content: generatedContent, savedAt: new Date().toISOString() }));
+        setLastAutoSaved(new Date());
+      } catch { /* Keep the editor usable when device storage is unavailable. */ }
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [generated, generatedContent, level, grade, pathway, subject, strand, subStrand, docType, term, weeks, teacher, school, additionalInstructions]);
+
+  useEffect(() => {
+    const onShortcut = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey)) return;
+      if (event.key.toLowerCase() === "s") { event.preventDefault(); saveDraft(); }
+      if (event.key === "Enter" && activeStep === 3 && !generateDocument.isPending) { event.preventDefault(); requestGeneration(); }
+    };
+    window.addEventListener("keydown", onShortcut);
+    return () => window.removeEventListener("keydown", onShortcut);
+  });
+
+  useEffect(() => {
     if (dashboardView !== "home" || activeStep !== 3) return;
     const scrollTimer = window.setTimeout(() => document.getElementById("document-generator")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
     return () => window.clearTimeout(scrollTimer);
@@ -232,7 +267,8 @@ export default function Home() {
   const subjectList = useMemo(() => level === "Senior School" ? pathwaySubjects[pathway] : subjects[level][grade] ?? [], [level, grade, pathway]);
   const strands = useMemo(() => strandOptions[subject] ?? strandOptions.default, [subject]);
   const subStrands = useMemo(() => subStrandOptions[strand] ?? subStrandOptions.default, [strand]);
-  const visibleDocumentTypes = useMemo(() => documentTypes.filter(([title, description]) => `${title} ${description}`.toLowerCase().includes(resourceQuery.toLowerCase())), [resourceQuery]);
+  const visibleDocumentTypes = useMemo(() => documentTypes.filter(([title, description]) => (!favoritesOnly || favoriteTypes.includes(title)) && `${title} ${description}`.toLowerCase().includes(resourceQuery.toLowerCase())), [resourceQuery, favoritesOnly, favoriteTypes]);
+  const filteredRecentDocuments = useMemo(() => recentDocuments.filter(item => `${item.title} ${item.meta}`.toLowerCase().includes(recentQuery.toLowerCase())), [recentDocuments, recentQuery]);
   const isScheme = docType === "Schemes of Work";
 
   const resetCurriculumFocus = (nextSubject: string) => { setSubject(nextSubject); const nextStrand = (strandOptions[nextSubject] ?? strandOptions.default)[0]; setStrand(nextStrand); setSubStrand((subStrandOptions[nextStrand] ?? subStrandOptions.default)[0]); };
