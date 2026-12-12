@@ -129,3 +129,5 @@ h1 em{color:#1264b2}
 @keyframes auth-backdrop-drift{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
 @media(max-width:700px){.appearance-settings-grid{grid-template-columns:1fr}.appearance-settings-grid select{min-width:150px}}
 @media(prefers-reduced-motion:reduce){.auth-mode-rainbow,.auth-mode-gradual,.auth-background-rainbow,.auth-background-gradient{animation:none}}
+
+#document-generator{scroll-margin-top:84px}
