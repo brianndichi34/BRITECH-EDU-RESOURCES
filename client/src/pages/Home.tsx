@@ -281,10 +281,40 @@ export default function Home() {
     setActiveStep(nextDocType ? 3 : 1);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
+  const savePreferences = () => {
+    try { localStorage.setItem("britech-teacher-preferences", JSON.stringify({ level, grade, pathway, subject, strand, subStrand, term, weeks, teacher, school, academicYear, lessonsPerWeek, lessonDuration, methodology, assessmentApproach, competencies, pciValues, documentLayout })); setPreferencesMessage("Your teaching preferences have been saved on this device."); }
+    catch { setPreferencesMessage("This browser does not allow local storage. Your current selections remain active until you leave."); }
+  };
+  const applyPreferences = () => {
+    try {
+      const p = JSON.parse(localStorage.getItem("britech-teacher-preferences") || "null");
+      if (!p) { setPreferencesMessage("No saved preferences were found on this device."); return; }
+      if (p.level && p.level in gradeOptions) setLevel(p.level);
+      if (typeof p.grade === "string") setGrade(p.grade);
+      if (typeof p.pathway === "string" && p.pathway in pathwaySubjects) setPathway(p.pathway);
+      if (typeof p.subject === "string") setSubject(p.subject);
+      if (typeof p.strand === "string") setStrand(p.strand);
+      if (typeof p.subStrand === "string") setSubStrand(p.subStrand);
+      if (typeof p.term === "string") setTerm(p.term);
+      if (typeof p.weeks === "string") setWeeks(p.weeks);
+      if (typeof p.teacher === "string") setTeacher(p.teacher);
+      if (typeof p.school === "string") setSchool(p.school);
+      if (typeof p.academicYear === "string") setAcademicYear(p.academicYear);
+      if (typeof p.lessonsPerWeek === "string") setLessonsPerWeek(p.lessonsPerWeek);
+      if (typeof p.lessonDuration === "string") setLessonDuration(p.lessonDuration);
+      if (typeof p.methodology === "string") setMethodology(p.methodology);
+      if (typeof p.assessmentApproach === "string") setAssessmentApproach(p.assessmentApproach);
+      if (typeof p.competencies === "string") setCompetencies(p.competencies);
+      if (typeof p.pciValues === "string") setPciValues(p.pciValues);
+      if (typeof p.documentLayout === "string") setDocumentLayout(p.documentLayout);
+      setPreferencesMessage("Saved teaching preferences applied.");
+    } catch { setPreferencesMessage("Saved preferences could not be read."); }
+  };
+  const toggleFavorite = (title: string) => setFavoriteTypes(current => current.includes(title) ? current.filter(item => item !== title) : [...current, title]);
   const saveDraft = () => {
     const savedAt = new Date().toISOString();
     const draft = { level, grade, pathway, subject, strand, subStrand, docType, term, weeks, teacher, school, additionalInstructions, content: generatedContent, savedAt };
-    localStorage.setItem("britech-latest-draft", JSON.stringify(draft));
+    try { localStorage.setItem("britech-latest-draft", JSON.stringify(draft)); } catch { setGenerationError("Unable to save this draft. Check available storage on your device."); return; }
     const item = { id: `${Date.now()}`, title: docType, content: generatedContent, savedAt, meta: `${grade} · ${subject} · ${term}` };
     const next = [item, ...recentDocuments.filter(doc => !(doc.title === item.title && doc.meta === item.meta))].slice(0, 50);
     localStorage.setItem("britech-document-library", JSON.stringify(next));
@@ -307,6 +337,10 @@ export default function Home() {
   };
   const requestGeneration = () => {
     const weekCount = Number(weeks);
+    if (!Number.isInteger(Number(lessonsPerWeek)) || Number(lessonsPerWeek) < 1 || Number(lessonsPerWeek) > 20) { setGenerationError("Lessons per week must be a whole number from 1 to 20."); return; }
+    if (!Number.isInteger(Number(lessonDuration)) || Number(lessonDuration) < 10 || Number(lessonDuration) > 240) { setGenerationError("Lesson duration must be between 10 and 240 minutes."); return; }
+    if (!Number.isInteger(Number(startWeek)) || Number(startWeek) < 1 || Number(startWeek) > 52) { setGenerationError("Starting week must be between 1 and 52."); return; }
+    if (teacher.length > 120 || school.length > 160) { setGenerationError("Teacher or school name is too long."); return; }
     if (!Number.isInteger(weekCount) || weekCount < 1 || weekCount > 52) { setGenerationError("Teaching weeks must be a whole number between 1 and 52."); return; }
     if (!subject.trim()) { setGenerationError("Choose a learning area or subject before generating."); return; }
     setGenerationError("");
@@ -337,6 +371,8 @@ export default function Home() {
     }
   };
   const requestMpesa = () => {
+    if (!paymentConfiguration.data?.configured) { setPaymentStatus("M-Pesa payments are not configured at the moment. Please contact the site administrator."); return; }
+    if (!priceQuery.data?.isActive) { setPaymentStatus("The administrator has not activated pricing for this document type yet."); return; }
     if (!/^((\+?254)|(0))7\d{8}$/.test(paymentPhone.replace(/[\s-]/g, ""))) { setPaymentStatus("Enter a valid Kenyan M-Pesa number, for example 0712345678."); return; }
     setPaymentVerified(false);
     initiatePayment.mutate({ documentType: docType, level, grade, pathway, subject, title: `${docType} - ${grade} - ${subject}`, content: generatedContent, phoneNumber: paymentPhone });
