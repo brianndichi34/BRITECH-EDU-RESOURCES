@@ -12,7 +12,7 @@ import {
   ShieldAlert,
   Users,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { trpc } from "@/lib/trpc";
 
 const resources = [
@@ -68,7 +68,6 @@ export default function Admin() {
     if (invalid) { setSettingsError(`Enter a valid price between KSh 0.01 and KSh 100,000 for ${invalid.documentType}.`); return; }
     try {
       await Promise.all(entries.map(item => updatePrice.mutateAsync(item)));
-      localStorage.setItem("britech-admin-prices", JSON.stringify(prices));
       try { localStorage.setItem("britech-admin-prices", JSON.stringify(prices)); } catch { /* Server-side prices remain saved if browser storage is unavailable. */ }
       setSaved(true);
     } catch (error) { setSettingsError(error instanceof Error ? error.message : "Unable to save all prices. Please retry."); }
