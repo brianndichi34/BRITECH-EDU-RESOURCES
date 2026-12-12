@@ -9,7 +9,7 @@ import {
   ArrowRight, BookOpen, Check, ChevronDown, CircleHelp, ClipboardCheck,
   Clock3, Download, FileText, FlaskConical, GraduationCap, LayoutDashboard, LockKeyhole,
   Menu, Pencil, Plus, RefreshCw, Search, Send, ShieldCheck, Sparkles, Table2,
-  UserRound, WalletCards, X
+  UserRound, WalletCards, X, LogOut
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
@@ -118,7 +118,7 @@ function SectionIcon({ level }: { level: Level }) {
 }
 
 export default function Home() {
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, logout } = useAuth();
   const [dashboardView, setDashboardView] = useState<"home" | "schemes" | "plans" | "profile">("home");
   const [level, setLevel] = useState<Level>("Primary School");
   const [grade, setGrade] = useState("Grade 4");
@@ -159,6 +159,19 @@ export default function Home() {
     try { const saved = JSON.parse(localStorage.getItem("britech-document-library") || "[]"); return Array.isArray(saved) ? saved : []; } catch { return []; }
   });
   const [loginOpen, setLoginOpen] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [accountMessage, setAccountMessage] = useState("");
+  const changePasswordMutation = trpc.auth.changePassword.useMutation({
+    onSuccess: () => {
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setAccountMessage("Your password has been changed successfully.");
+    },
+    onError: error => setAccountMessage(error.message || "Unable to change your password."),
+  });
   const generateDocument = trpc.generation.generate.useMutation({
     onSuccess: result => {
       setGeneratedContent(result.content);
@@ -273,6 +286,21 @@ export default function Home() {
     const url = URL.createObjectURL(new Blob([content], { type: "application/msword;charset=utf-8" }));
     const link = document.createElement("a"); link.href = url; link.download = `${docType.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}.doc`; document.body.appendChild(link); link.click(); link.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
+  const submitPasswordChange = () => {
+    setAccountMessage("");
+    if (newPassword.length < 8) { setAccountMessage("Use at least 8 characters for your new password."); return; }
+    if (newPassword !== confirmPassword) { setAccountMessage("The new password and confirmation do not match."); return; }
+    changePasswordMutation.mutate({ currentPassword, newPassword });
+  };
+  const handleLogout = async () => {
+    try {
+      await logout();
+      setDashboardView("home");
+      setAccountMessage("You have been signed out.");
+    } catch {
+      setAccountMessage("Unable to sign out right now. Please try again.");
+    }
+  };
   const requestMpesa = () => {
     if (!/^((\+?254)|(0))7\d{8}$/.test(paymentPhone.replace(/[\s-]/g, ""))) { setPaymentStatus("Enter a valid Kenyan M-Pesa number, for example 0712345678."); return; }
     setPaymentVerified(false);
@@ -283,8 +311,8 @@ export default function Home() {
     <EmailLoginDialog open={loginOpen} onClose={() => setLoginOpen(false)} />
     <header className="topbar">
       <BrandLogo className="topbar-brand" />
-      <nav className="dashboard-nav" aria-label="Dashboard navigation"><button className={cn(dashboardView === "home" && "active")} onClick={() => setDashboardView("home")}>Home</button><button className={cn(dashboardView === "schemes" && "active")} onClick={() => setDashboardView("schemes")}>Schemes</button><button className={cn(dashboardView === "plans" && "active")} onClick={() => setDashboardView("plans")}>Plans</button><button className={cn(dashboardView === "profile" && "active")} onClick={() => setDashboardView("profile")}>Profile</button></nav>
-      <div className="topbar-actions"><div className="status-pill"><span className="status-dot" /> CBE resource library live</div><button className="icon-btn mobile-menu" onClick={() => setMobileNav(!mobileNav)}>{mobileNav ? <X /> : <Menu />}</button><Button variant="outline" size="sm" className="account-btn" onClick={() => !user && setLoginOpen(true)}>{user ? <UserRound size={15} /> : <UserRound size={15} />} {authLoading ? "Checking..." : user ? user.name?.split(" ")[0] : "Teacher login"}</Button></div>
+      <nav className="dashboard-nav" aria-label="Dashboard navigation"><button className={cn(dashboardView === "home" && "active")} onClick={() => setDashboardView("home")}>Home</button><button className={cn(dashboardView === "schemes" && "active")} onClick={() => setDashboardView("schemes")}>Schemes</button><button className={cn(dashboardView === "plans" && "active")} onClick={() => setDashboardView("plans")}>Plans</button><button className={cn(dashboardView === "profile" && "active")} onClick={() => setDashboardView("profile")}>Account Settings</button></nav>
+      <div className="topbar-actions"><div className="status-pill"><span className="status-dot" /> CBE resource library live</div><button className="icon-btn mobile-menu" onClick={() => setMobileNav(!mobileNav)}>{mobileNav ? <X /> : <Menu />}</button><Button variant="outline" size="sm" className="account-btn" onClick={() => !user && setLoginOpen(true)}>{<UserRound size={15} />} {authLoading ? "Checking..." : user ? user.name?.split(" ")[0] : "Teacher login"}</Button>{user && <Button variant="outline" size="sm" className="logout-btn" onClick={handleLogout}><LogOut size={15} /> Log Out</Button>}</div>
     </header>
     <div className={cn("workspace", mobileNav && "nav-open")}>
       <aside className="sidebar">
@@ -305,7 +333,19 @@ export default function Home() {
           {dashboardView === "home" && <div className="dashboard-lower"><div className="recent-card"><div className="section-title"><span><strong>Recent work</strong><small>Your latest drafts and purchased resources</small></span><button onClick={() => setDashboardView("schemes")}>View all</button></div>{recentDocuments.length ? <div className="recent-list">{recentDocuments.slice(0, 6).map(item => <div className="recent-empty" key={item.id}><button onClick={() => { setDocType(item.title); setGeneratedContent(item.content); setGenerated(Boolean(item.content)); setDashboardView("home"); setActiveStep(3); }}><FileText size={18} /><span><strong>{item.title}</strong><small>{item.meta} · {new Date(item.savedAt).toLocaleDateString()}</small></span></button><button aria-label={`Delete ${item.title}`} onClick={() => deleteSavedDocument(item.id)}>×</button></div>)}</div> : <div className="recent-empty"><Clock3 size={18} /><span><strong>No documents yet</strong><small>Your generated schemes and lesson plans will appear here.</small></span><button onClick={() => openGenerator()}>Start creating <ArrowRight size={13} /></button></div>}</div><div className="balance-card"><WalletCards size={20} /><span><small>RESOURCE CREDITS</small><strong>Free previews</strong><em>Preview before you pay</em></span></div></div>}
           {dashboardView === "schemes" && <div className="dashboard-panel"><div className="section-title"><span><strong>Schemes of Work</strong><small>Keep your term planning together in one place.</small></span><Button size="sm" onClick={() => openGenerator("Schemes of Work")}><Plus size={14} /> New scheme</Button></div>{recentDocuments.filter(item => item.title === "Schemes of Work").length ? recentDocuments.filter(item => item.title === "Schemes of Work").map(item => <div className="recent-empty" key={item.id}><button onClick={() => { setDocType(item.title); setGeneratedContent(item.content); setGenerated(Boolean(item.content)); setDashboardView("home"); setActiveStep(3); }}><Table2 size={18} /><span><strong>{item.title}</strong><small>{item.meta}</small></span></button><button aria-label="Delete saved scheme" onClick={() => deleteSavedDocument(item.id)}>×</button></div>) : <div className="recent-empty"><Table2 size={18} /><span><strong>No saved schemes yet</strong><small>Create your first scheme with the CBE-aware generator below.</small></span><button onClick={() => openGenerator("Schemes of Work")}>Create scheme <ArrowRight size={13} /></button></div>}</div>}
           {dashboardView === "plans" && <div className="dashboard-panel plan-options"><div><strong>Preview first, purchase when ready.</strong><p>BRITECH keeps generation open to everyone. Create and review a draft before choosing a paid download.</p></div><div className="plan-badge">PAY AS YOU GO<br /><b>From KSh 150</b></div></div>}
-          {dashboardView === "profile" && <div className="dashboard-panel profile-panel"><UserRound size={20} /><span><strong>{user ? user.name : "Guest teacher"}</strong><small>{user ? "Account connected — saved documents will appear here." : "You can generate as a guest. Log in to save preferences and purchases."}</small></span><Button variant="outline" size="sm" onClick={() => !user && startLogin()}>{user ? "Account active" : "Log in / Register"}</Button></div>}
+          {dashboardView === "profile" && <div className="dashboard-panel account-settings-panel">
+            <div className="account-settings-heading"><UserRound size={21} /><div><strong>Account settings</strong><small>{user ? `Signed in as ${user.email || user.name || "your BRITECH account"}` : "Sign in to manage your account."}</small></div></div>
+            {user ? <div className="password-change-form">
+              <h3>Change password</h3>
+              <p>Use your current password to set a new password for future sign-ins.</p>
+              <label className="field"><span>Current password</span><input type="password" autoComplete="current-password" value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} placeholder="Enter current password" /></label>
+              <label className="field"><span>New password</span><input type="password" autoComplete="new-password" minLength={8} value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="At least 8 characters" /></label>
+              <label className="field"><span>Confirm new password</span><input type="password" autoComplete="new-password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="Re-enter new password" /></label>
+              <div className="account-settings-actions"><Button onClick={submitPasswordChange} disabled={changePasswordMutation.isPending || !currentPassword || !newPassword || !confirmPassword}>{changePasswordMutation.isPending ? "Updating password…" : "Update password"}</Button><Button variant="outline" onClick={handleLogout}><LogOut size={15} /> Log Out</Button></div>
+              {accountMessage && <p className="account-message" role="status">{accountMessage}</p>}
+              <small className="account-security-note">Passwords are securely hashed. Your new password is never sent by email.</small>
+            </div> : <Button onClick={() => setLoginOpen(true)}>Sign in to manage your account</Button>}
+          </div>}
         </section>
         <section className="welcome-row"><div><div className="eyebrow"><span className="eyebrow-line" /> TEACHING DOCUMENT STUDIO</div><h1>From curriculum<br /><em>to classroom-ready.</em></h1><p className="lede">Build thoughtful, structured teaching documents for your class in minutes — shaped around Kenya's Competency-Based Education curriculum.</p></div><div className="welcome-note"><Sparkles size={18} /><span><strong>Preview first.</strong><br />Pay only when it is ready.</span></div></section>
         <section id="document-generator" className="studio-grid">
