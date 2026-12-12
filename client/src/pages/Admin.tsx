@@ -13,7 +13,7 @@ import {
   ShieldAlert,
   Users,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { trpc } from "@/lib/trpc";
 
 const resources = [
@@ -27,6 +27,8 @@ const resources = [
   "Question Banks",
 ];
 const providers = ["DeepSeek", "OpenAI", "Google Gemini", "Anthropic Claude"];
+type AuthAppearance = { tabMode: "specific" | "rainbow" | "gradual" | "random"; teacherColor: string; adminColor: string; registerColor: string; signInColor: string; resetColor: string; backgroundMode: "gradient" | "solid" | "rainbow"; backgroundColor: string; backgroundAccent: string; cardColor: string; };
+const defaultAppearance: AuthAppearance = { tabMode: "specific", teacherColor: "#dc2626", adminColor: "#7c3aed", registerColor: "#059669", signInColor: "#2563eb", resetColor: "#d97706", backgroundMode: "gradient", backgroundColor: "#102d52", backgroundAccent: "#e11d48", cardColor: "#ffffff" };
 
 export default function Admin() {
   const { user, loading } = useAuth();
@@ -43,6 +45,10 @@ export default function Admin() {
   const [saved, setSaved] = useState(false);
   const [loginOpen, setLoginOpen] = useState(true);
   const [logCategory, setLogCategory] = useState("all");
+  const [appearance, setAppearance] = useState<AuthAppearance>(defaultAppearance);
+  const appearanceQuery = trpc.appearance.get.useQuery(undefined, { enabled: isAdmin });
+  const appearanceUpdate = trpc.appearance.update.useMutation({ onSuccess: () => { setSaved(true); appearanceQuery.refetch(); } });
+  useEffect(() => { if (appearanceQuery.data) setAppearance({ ...defaultAppearance, ...(appearanceQuery.data as Partial<AuthAppearance>) }); }, [appearanceQuery.data]);
   const isAdmin = user?.role === "admin";
   const diagnostics = trpc.diagnostics.list.useQuery({ limit: 100, category: logCategory }, { enabled: isAdmin, refetchInterval: 15000 });
   const clearDiagnostics = trpc.diagnostics.clear.useMutation({ onSuccess: () => diagnostics.refetch() });
@@ -54,6 +60,8 @@ export default function Admin() {
     localStorage.setItem("britech-admin-prices", JSON.stringify(prices));
     setSaved(true);
   };
+  const updateAppearance = (key: keyof AuthAppearance, value: string) => { setSaved(false); setAppearance(current => ({ ...current, [key]: value })); };
+  const saveAppearance = () => appearanceUpdate.mutate(appearance);
 
   if (loading)
     return (
@@ -188,6 +196,29 @@ export default function Admin() {
             </div>
           ) : <p className="admin-log-empty">No errors or events recorded on this running server instance.</p>}
           <p className="admin-log-footnote">{diagnostics.data?.note ?? "Diagnostics are stored in runtime memory. Vercel serverless restarts can clear this list. Payment prompts and callbacks will appear here when those endpoints are implemented and instrumented."}</p>
+        </section>
+        <section className="admin-card admin-appearance-card">
+          <div className="admin-card-heading">
+            <span><Settings2 size={17} /><strong>Login, registration &amp; background appearance</strong><small>These settings are saved to the shared database and apply to sign-in screens across devices.</small></span>
+            <Button size="sm" onClick={saveAppearance} disabled={appearanceUpdate.isPending}><Save size={14} /> {appearanceUpdate.isPending ? "Saving…" : "Save appearance"}</Button>
+          </div>
+          <div className="appearance-settings-grid">
+            <label><span>Tab colour behaviour</span><select value={appearance.tabMode} onChange={e => updateAppearance("tabMode", e.target.value)}><option value="specific">Specific colours</option><option value="rainbow">Rainbow colours</option><option value="gradual">Gradual colour shift</option><option value="random">Random colours</option></select></label>
+            <label><span>Background appearance</span><select value={appearance.backgroundMode} onChange={e => updateAppearance("backgroundMode", e.target.value)}><option value="gradient">Gradient</option><option value="solid">Solid colour</option><option value="rainbow">Animated rainbow</option></select></label>
+            <label><span>Teacher sign-in colour</span><input type="color" value={appearance.teacherColor} onChange={e => updateAppearance("teacherColor", e.target.value)} /></label>
+            <label><span>Administrator tab colour</span><input type="color" value={appearance.adminColor} onChange={e => updateAppearance("adminColor", e.target.value)} /></label>
+            <label><span>Create-account tab colour</span><input type="color" value={appearance.registerColor} onChange={e => updateAppearance("registerColor", e.target.value)} /></label>
+            <label><span>Sign-in button colour</span><input type="color" value={appearance.signInColor} onChange={e => updateAppearance("signInColor", e.target.value)} /></label>
+            <label><span>Password-reset button colour</span><input type="color" value={appearance.resetColor} onChange={e => updateAppearance("resetColor", e.target.value)} /></label>
+            <label><span>Background main colour</span><input type="color" value={appearance.backgroundColor} onChange={e => updateAppearance("backgroundColor", e.target.value)} /></label>
+            <label><span>Background accent colour</span><input type="color" value={appearance.backgroundAccent} onChange={e => updateAppearance("backgroundAccent", e.target.value)} /></label>
+            <label><span>Login card colour</span><input type="color" value={appearance.cardColor} onChange={e => updateAppearance("cardColor", e.target.value)} /></label>
+          </div>
+          <div className="auth-appearance-preview">
+            <span>LIVE PREVIEW</span>
+            <b style={{ background: appearance.teacherColor }}>Teacher</b><b style={{ background: appearance.adminColor }}>Administrator</b><b style={{ background: appearance.registerColor }}>Create account</b><b style={{ background: appearance.signInColor }}>Sign in</b><b style={{ background: appearance.resetColor }}>Reset password</b>
+          </div>
+          {appearanceUpdate.error && <p className="admin-appearance-error">{appearanceUpdate.error.message}</p>}
         </section>
         <section className="admin-grid">
           <article className="admin-card admin-wide">
