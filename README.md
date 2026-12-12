@@ -24,12 +24,17 @@ The teacher and administrator login dialog supports a 15-minute temporary passwo
 
 The application never logs or stores the temporary password in plaintext. If the email variables are missing, the request is rejected rather than pretending that delivery succeeded. OAuth login remains available as an alternative.
 
-## DeepSeek document generation
+## Free AI document generation
 
-BRITECH uses DeepSeek through its OpenAI-compatible server API for generated preview documents, including schemes of work, lesson plans, lesson notes, and the other teacher-resource types in the dashboard. The key is read only by the server and is never exposed to the browser. Configure these server-only Vercel variables:
+Document previews use a server-side automatic fallback chain. Add one or more provider API keys as Vercel Production environment variables; keys remain server-only:
 
-- `DEEPSEEK_API_KEY`: DeepSeek API key.
-- `DEEPSEEK_BASE_URL`: normally `https://api.deepseek.com`.
-- `DEEPSEEK_MODEL`: the selected model, such as `deepseek-flash` when supported by the account.
+- `GROQ_API_KEY` (Groq)
+- `GEMINI_API_KEY` (Google Gemini)
+- `CEREBRAS_API_KEY` (Cerebras)
+- `SAMBANOVA_API_KEY` (SambaNova)
+- `OPENROUTER_API_KEY` (OpenRouter)
+- `HUGGINGFACE_API_KEY` (Hugging Face)
 
-If the provider is unavailable or not configured, the dashboard shows a controlled generation error. Prompts instruct the model not to present uncertain curriculum details as official requirements; teachers should still verify generated strands, outcomes, and curriculum-design references before purchase.
+The generator tries configured providers in order and automatically moves to the next when a provider errors, times out, or returns an empty response. Provider free tiers and quotas are controlled by each provider and may change; at least one valid key is required. Optional model overrides: `GROQ_MODEL`, `GEMINI_MODEL`, `CEREBRAS_MODEL`, `SAMBANOVA_MODEL`, `OPENROUTER_MODEL`, and `HUGGINGFACE_MODEL`.
+
+Prompts instruct the model not to present uncertain curriculum details as official requirements. Teachers should verify generated strands, outcomes and curriculum references before purchase.
