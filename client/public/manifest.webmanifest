@@ -1,0 +1,12 @@
+{
+  "name": "BRITECH EDU RESOURCES",
+  "short_name": "BRITECH",
+  "description": "Kenya CBE teaching document studio",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f3f7fc",
+  "theme_color": "#102d52",
+  "icons": [
+    { "src": "/brand/britech-logo.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
