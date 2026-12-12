@@ -214,3 +214,29 @@ button:disabled{cursor:not-allowed;opacity:.55}
   .paper-footer{position:static}
   .ai-document-preview{font-size:11pt!important;line-height:1.5!important;color:#000!important}
 }
+
+
+/* Teacher toolkit: searchable, responsive one-tap teaching inserts */
+.teacher-toolkit{margin:22px 0;padding:22px;background:#fff;border:1px solid #d8e5f2;border-radius:16px;box-shadow:0 10px 28px rgba(22,61,104,.045)}
+.toolkit-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:15px}
+.toolkit-heading h2{font-size:21px;margin:5px 0;color:#102d52}
+.toolkit-heading p{font-size:11px;line-height:1.6;color:#71849a;margin:0;max-width:620px}
+.toolkit-count{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;padding:8px 10px;border-radius:20px;background:#eaf4ff;color:#1769ad;font-size:10px;font-weight:800}
+.toolkit-search{display:flex;align-items:center;gap:9px;padding:9px 11px;border:1px solid #dce7f2;border-radius:9px;background:#fbfdff;color:#66809a}
+.toolkit-search input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:#173452;font-size:11px}
+.toolkit-search span{font-size:9px;white-space:nowrap;color:#8193a6}
+.toolkit-categories{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0}
+.toolkit-categories button{padding:7px 10px;border:1px solid #dce7f2;border-radius:20px;background:#fff;color:#6d8195;font-size:9px;font-weight:800}
+.toolkit-categories button.active{background:#e8f3ff;border-color:#9dc5ea;color:#145d9d}
+.toolkit-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.toolkit-item{display:flex;align-items:center;gap:9px;min-width:0;padding:10px;border:1px solid #e1eaf3;border-radius:10px;background:#fff;text-align:left;color:#24435f;transition:all .16s ease}
+.toolkit-item:hover{border-color:#8bbbe5;background:#f5faff;transform:translateY(-1px)}
+.toolkit-item>span:nth-child(2){display:grid;gap:3px;min-width:0;flex:1}
+.toolkit-item strong{font-size:10px;overflow-wrap:anywhere}
+.toolkit-item small{font-size:8px;color:#8294a5}
+.toolkit-item>svg{color:#93a7ba;transform:rotate(-90deg)}
+.toolkit-item-icon{width:30px;height:30px;display:grid;place-items:center;flex:none;border-radius:8px;background:#eaf4ff;color:#1769ad}
+.toolkit-empty{padding:18px;text-align:center;color:#8294a5;font-size:11px}
+@media(max-width:850px){.toolkit-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.teacher-toolkit{padding:15px;margin:15px 0}.toolkit-heading{flex-direction:column}.toolkit-heading h2{font-size:19px}.toolkit-grid{grid-template-columns:1fr}.toolkit-item{padding:11px}}
+@media(prefers-reduced-motion:reduce){.toolkit-item{transition:none}.toolkit-item:hover{transform:none}}
