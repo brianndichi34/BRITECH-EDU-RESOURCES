@@ -99,3 +99,33 @@ h1 em{color:#1264b2}
 @media(prefers-reduced-motion:no-preference){.quick-actions button,.britech-role-tabs button,.britech-auth-primary{transition:transform .16s ease,box-shadow .16s ease}.quick-actions button:hover{transform:translateY(-2px)}.britech-auth-primary:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 10px 20px rgba(18,100,178,.2)}}
 
 .admin-brand-heading{display:flex;align-items:center;gap:22px}.admin-brand-heading>div{padding-left:20px;border-left:1px solid #dce7f2}.admin-user{gap:14px}@media(max-width:650px){.admin-brand-heading{align-items:flex-start;gap:10px;flex-direction:column}.admin-brand-heading>div{padding:0;border:0}.admin-brand-heading .britech-brand img{width:38px;height:38px}}
+
+
+/* Admin-controlled authentication appearance */
+.britech-auth-backdrop.auth-background-gradient{background:linear-gradient(135deg,var(--auth-bg-a,#102d52),var(--auth-bg-b,#e11d48));background-size:180% 180%;animation:auth-backdrop-drift 12s ease infinite}
+.britech-auth-backdrop.auth-background-solid{background:var(--auth-bg-a,#102d52)}
+.britech-auth-backdrop.auth-background-rainbow{background:linear-gradient(115deg,#e11d48,#f59e0b,#16a34a,#0891b2,#4f46e5,#c026d3,#e11d48);background-size:400% 400%;animation:auth-rainbow-flow 14s ease infinite}
+.britech-auth-card{background:var(--auth-card-bg,#fff);transition:background-color .2s ease}
+.britech-role-tabs button{--auth-tab-color:#64748b;background:color-mix(in srgb,var(--auth-tab-color) 11%,white);border-color:color-mix(in srgb,var(--auth-tab-color) 40%,white);color:color-mix(in srgb,var(--auth-tab-color) 78%,#172033)}
+.britech-role-tabs button.active{background:var(--auth-tab-color)!important;border-color:var(--auth-tab-color)!important;color:#fff!important;box-shadow:0 7px 17px color-mix(in srgb,var(--auth-tab-color) 28%,transparent)}
+.britech-auth-primary{background:var(--auth-tab-color,#2563eb)!important;box-shadow:0 7px 16px color-mix(in srgb,var(--auth-tab-color,#2563eb) 25%,transparent)!important}
+.britech-auth-secondary{border-color:color-mix(in srgb,var(--auth-tab-color,#d97706) 45%,white)!important;color:var(--auth-tab-color,#d97706)!important;background:color-mix(in srgb,var(--auth-tab-color,#d97706) 8%,white)!important}
+.britech-auth-bottom button{color:var(--auth-tab-color,#2563eb)}
+.auth-mode-tab{border-radius:7px!important;padding:7px 9px!important;background:color-mix(in srgb,var(--auth-tab-color) 10%,white)!important;text-decoration:none!important;border:1px solid color-mix(in srgb,var(--auth-tab-color) 36%,white)!important;color:var(--auth-tab-color)!important}
+.auth-mode-rainbow{background:linear-gradient(100deg,#e11d48,#f59e0b,#16a34a,#2563eb,#9333ea,#e11d48)!important;background-size:300% 100%!important;color:white!important;border-color:transparent!important;animation:auth-rainbow-flow 8s linear infinite}
+.auth-mode-gradual{background:linear-gradient(100deg,var(--auth-tab-color),color-mix(in srgb,var(--auth-tab-color) 45%,#fff),var(--auth-tab-color))!important;background-size:220% 100%!important;color:white!important;animation:auth-gradient-shift 5s ease-in-out infinite}
+.auth-mode-random{filter:hue-rotate(var(--auth-random-hue,0deg))}
+.auth-appearance-preview{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:12px}
+.auth-appearance-preview span{font-size:8px;font-weight:900;letter-spacing:.12em;color:#81918b;margin-right:5px}
+.auth-appearance-preview b{font-size:9px;color:#fff;border-radius:7px;padding:8px 10px}
+.admin-appearance-card{margin-bottom:12px}
+.appearance-settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:13px 0}
+.appearance-settings-grid label{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#536b61;font-size:10px;font-weight:700}
+.appearance-settings-grid select{height:34px;min-width:145px;border:1px solid #dce7df;border-radius:7px;background:#fff;padding:0 8px;color:var(--ink);font-size:10px}
+.appearance-settings-grid input[type=color]{width:48px;height:32px;padding:2px;border:1px solid #dce7df;border-radius:7px;background:#fff;cursor:pointer}
+.admin-appearance-error{font-size:10px;color:#b42318}
+@keyframes auth-rainbow-flow{0%{background-position:0% 50%}100%{background-position:100% 50%}}
+@keyframes auth-gradient-shift{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+@keyframes auth-backdrop-drift{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+@media(max-width:700px){.appearance-settings-grid{grid-template-columns:1fr}.appearance-settings-grid select{min-width:150px}}
+@media(prefers-reduced-motion:reduce){.auth-mode-rainbow,.auth-mode-gradual,.auth-background-rainbow,.auth-background-gradient{animation:none}}
