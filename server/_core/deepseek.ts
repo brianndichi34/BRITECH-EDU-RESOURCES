@@ -61,30 +61,58 @@ export async function generateTeachingDocument(rawInput: TeachingDocumentInput) 
     throw new Error("DeepSeek generation is not configured. Add DEEPSEEK_API_KEY in the server environment.");
   }
 
-  const response = await fetch(`${baseUrl}/chat/completions`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model,
-      temperature: 0.35,
-      max_tokens: 6000,
-      messages: [
-        {
-          role: "system",
-          content: "You are a careful Kenyan CBE teaching-document assistant. Curriculum accuracy is more important than filling gaps.",
-        },
-        { role: "user", content: buildPrompt(input) },
-      ],
-    }),
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      signal: AbortSignal.timeout(60_000),
+      body: JSON.stringify({
+        model,
+        thinking: { type: "disabled" },
+        temperature: 0.35,
+        max_tokens: 6000,
+        messages: [
+          {
+            role: "system",
+            content: "You are a careful Kenyan CBE teaching-document assistant. Curriculum accuracy is more important than filling gaps.",
+          },
+          { role: "user", content: buildPrompt(input) },
+        ],
+      }),
+    });
+  } catch (error) {
+    const timedOut = error instanceof Error && error.name === "TimeoutError";
+    console.error("[DeepSeek] Provider connection failed", timedOut ? "timeout" : error instanceof Error ? error.name : "unknown");
+    throw new Error(timedOut ? "DeepSeek took too long to respond. Please try again." : "Could not connect to DeepSeek. Check the provider configuration and try again.");
+  }
 
   if (!response.ok) {
-    const providerMessage = await response.text().catch(() => "");
-    console.error("[DeepSeek] Provider request failed", response.status, providerMessage.slice(0, 500));
-    throw new Error("DeepSeek could not generate the document. Please try again.");
+    const providerBody = await response.text().catch(() => "");
+    let providerError: { error?: { message?: string; code?: string; type?: string }; request_id?: string } = {};
+    try { providerError = JSON.parse(providerBody); } catch { /* Provider may return non-JSON error text. */ }
+    const code = providerError.error?.code ?? providerError.error?.type ?? "unknown";
+    console.error("[DeepSeek] Provider request failed", { status: response.status, code, requestId: providerError.request_id });
+
+    if (response.status === 402 || code === "insufficient_balance_error") {
+      throw new Error("DeepSeek API balance is insufficient. Add funds to the DeepSeek API account, then try generating again.");
+    }
+    if (response.status === 401) {
+      throw new Error("DeepSeek rejected the API key. Check DEEPSEEK_API_KEY in Vercel Production.");
+    }
+    if (response.status === 403) {
+      throw new Error("DeepSeek denied this API request. Check API account permissions and service availability.");
+    }
+    if (response.status === 429) {
+      throw new Error("DeepSeek rate or usage limit reached. Wait briefly or check the API account quota.");
+    }
+    if (response.status >= 500) {
+      throw new Error("DeepSeek is temporarily unavailable. Please try again shortly.");
+    }
+    throw new Error(`DeepSeek request failed (HTTP ${response.status}). Check the model and API settings.`);
   }
 
   const payload = (await response.json()) as {
