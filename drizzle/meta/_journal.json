@@ -1,26 +1,12 @@
 {
   "version": "7",
-  "dialect": "mysql",
+  "dialect": "postgresql",
   "entries": [
     {
       "idx": 0,
-      "version": "5",
-      "when": 1788785580464,
-      "tag": "0000_initial_users",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "5",
-      "when": 1796989739932,
-      "tag": "0001_email_auth",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "5",
-      "when": 1797091680000,
-      "tag": "0002_referral_registration",
+      "version": "7",
+      "when": 1797106500000,
+      "tag": "0003_neon_postgresql_auth",
       "breakpoints": true
     }
   ]
