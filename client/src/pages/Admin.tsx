@@ -55,7 +55,7 @@ export default function Admin() {
   const pricingList = trpc.payments.listPrices.useQuery(undefined, { enabled: isAdmin });
   const paymentConfiguration = trpc.payments.configuration.useQuery(undefined, { enabled: isAdmin });
   const testPaymentSummary = trpc.payments.testSummary.useQuery(undefined, { enabled: isAdmin, refetchInterval: 10000 });
-  const [testAmount, setTestAmount] = useState("10");
+  const [testAmount, setTestAmount] = useState("1");
   const [testPhone, setTestPhone] = useState("");
   const [testPaymentId, setTestPaymentId] = useState<number | null>(null);
   const testPaymentStatus = trpc.payments.testStatus.useQuery({ testId: testPaymentId ?? 0 }, { enabled: isAdmin && testPaymentId !== null, refetchInterval: 3000 });
@@ -74,7 +74,7 @@ export default function Admin() {
   }, [pricingList.data]);
   const saveSettings = async () => {
     setSettingsError(""); setSaved(false);
-    const entries = resources.map(resource => ({ documentType: resource, amountKes: prices[resource] || (resource === "Schemes of Work" ? "250" : "150"), isActive: true }));
+    const entries = resources.map(resource => ({ documentType: resource, amountKes: prices[resource] || "1", isActive: true }));
     const invalid = entries.find(item => !/^\\d+$/.test(item.amountKes) || !Number.isSafeInteger(Number(item.amountKes)) || Number(item.amountKes) < 1);
     if (invalid) { setSettingsError(`Enter a whole-number price of at least KSh 1 for ${invalid.documentType}. M-Pesa STK Push accepts whole shillings.`); return; }
     try {
@@ -291,7 +291,7 @@ export default function Admin() {
                     <input
                       value={
                         prices[resource] ||
-                        (resource === "Schemes of Work" ? "250" : "150")
+                        "1"
                       }
                       onChange={e => {
                         setSaved(false);
