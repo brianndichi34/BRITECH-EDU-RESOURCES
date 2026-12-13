@@ -159,6 +159,8 @@ export async function setAccountPassword(userId: number, passwordHash: string) {
     passwordHash,
     passwordExpiresAt: null,
     mustChangePassword: false,
+    passwordResetTokenHash: null,
+    passwordResetExpiresAt: null,
     updatedAt: new Date(),
   }).where(eq(users.id, userId));
 }
