@@ -90,7 +90,7 @@ export default function Admin() {
   const updateAppearance = (key: keyof AuthAppearance, value: string) => { setSaved(false); setAppearance(current => ({ ...current, [key]: value })); };
   const saveAppearance = () => appearanceUpdate.mutate(appearance);
   const startLivePaymentTest = () => {
-    if (!/^[1-9]\\d*$/.test(testAmount) || !Number.isSafeInteger(Number(testAmount))) {
+    if (!/^[1-9]\d*$/.test(testAmount) || !Number.isSafeInteger(Number(testAmount))) {
       testPayment.reset();
       return;
     }
@@ -409,7 +409,7 @@ export default function Admin() {
                 </label>
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginTop: 12 }}>
-                <Button onClick={startLivePaymentTest} disabled={!paymentConfiguration.data?.configured || testPayment.isPending || !testPhone.trim() || !/^[1-9]\\d*$/.test(testAmount) || !Number.isSafeInteger(Number(testAmount))}>
+                <Button onClick={startLivePaymentTest} disabled={!paymentConfiguration.data?.configured || testPayment.isPending || !testPhone.trim() || !/^[1-9]\d*$/.test(testAmount) || !Number.isSafeInteger(Number(testAmount))}>
                   <CreditCard size={14} /> {testPayment.isPending ? "Sending STK prompt…" : "Send real STK test prompt"}
                 </Button>
                 <Button variant="outline" size="sm" onClick={() => testPaymentSummary.refetch()} disabled={testPaymentSummary.isFetching}>Refresh test history</Button>
