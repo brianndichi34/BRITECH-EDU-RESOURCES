@@ -64,8 +64,8 @@ export default function Admin() {
   const saveSettings = async () => {
     setSettingsError(""); setSaved(false);
     const entries = resources.map(resource => ({ documentType: resource, amountKes: prices[resource] || (resource === "Schemes of Work" ? "250" : "150"), isActive: true }));
-    const invalid = entries.find(item => !/^\\d+(\\.\\d{1,2})?$/.test(item.amountKes) || Number(item.amountKes) <= 0 || Number(item.amountKes) > 100000);
-    if (invalid) { setSettingsError(`Enter a valid price between KSh 0.01 and KSh 100,000 for ${invalid.documentType}.`); return; }
+    const invalid = entries.find(item => !/^\\d+$/.test(item.amountKes) || !Number.isSafeInteger(Number(item.amountKes)) || Number(item.amountKes) < 1);
+    if (invalid) { setSettingsError(`Enter a whole-number price of at least KSh 1 for ${invalid.documentType}. M-Pesa STK Push accepts whole shillings.`); return; }
     try {
       await Promise.all(entries.map(item => updatePrice.mutateAsync(item)));
       try { localStorage.setItem("britech-admin-prices", JSON.stringify(prices)); } catch { /* Server-side prices remain saved if browser storage is unavailable. */ }
