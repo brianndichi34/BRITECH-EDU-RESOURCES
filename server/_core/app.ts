@@ -66,7 +66,7 @@ export function createApp() {
   app.post("/api/auth/register", async (req, res) => {
     try {
       const { registerTeacher } = await import("./emailAuth");
-      const result = await registerTeacher(req.body?.email, req.body?.name, req.body?.referralCode);
+      const result = await registerTeacher(req.body?.email, req.body?.name, req.body?.phone, req.body?.referralCode);
       res.json(result);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unable to create the account.";
@@ -82,6 +82,26 @@ export function createApp() {
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unable to send a temporary password.";
       recordDiagnostic({ level: "error", category: "email", event: "Password email failed", message, path: "/api/auth/request-temporary-password" });
+      res.status(400).json({ error: message });
+    }
+  });
+  app.post("/api/auth/password-reset/request", async (req, res) => {
+    try {
+      const { requestPasswordReset } = await import("./emailAuth");
+      res.json(await requestPasswordReset(req.body?.email));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unable to send a password reset code.";
+      recordDiagnostic({ level: "error", category: "email", event: "Password reset email failed", message, path: "/api/auth/password-reset/request" });
+      res.status(400).json({ error: message });
+    }
+  });
+  app.post("/api/auth/password-reset/confirm", async (req, res) => {
+    try {
+      const { resetAccountPassword } = await import("./emailAuth");
+      res.json(await resetAccountPassword(req.body?.email, req.body?.token, req.body?.newPassword));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unable to reset the password.";
+      recordDiagnostic({ level: "warning", category: "auth", event: "Password reset confirmation failed", message, path: "/api/auth/password-reset/confirm" });
       res.status(400).json({ error: message });
     }
   });
