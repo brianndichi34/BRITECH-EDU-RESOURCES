@@ -1,14 +1,16 @@
 import { getMpesaTestByCheckout, getPurchaseByCheckout, getPurchaseDownload, getPurchaseStatus, updateMpesaTestResult, updatePurchaseFromCallback } from "../db";
 
 function config() {
-  const environment = (process.env.MPESA_ENVIRONMENT ?? "production").toLowerCase();
+  // The production project uses DARAJA_* keys. Keep MPESA_* aliases for compatibility.
+  const environment = (process.env.DARAJA_ENV ?? process.env.MPESA_ENVIRONMENT ?? "production").trim().toLowerCase();
   return {
     baseUrl: environment === "sandbox" ? "https://sandbox.safaricom.co.ke" : "https://api.safaricom.co.ke",
-    consumerKey: process.env.MPESA_CONSUMER_KEY ?? "",
-    consumerSecret: process.env.MPESA_CONSUMER_SECRET ?? "",
-    passkey: process.env.MPESA_PASSKEY ?? "",
-    shortcode: process.env.MPESA_SHORTCODE ?? process.env.MPESA_TILL_NUMBER ?? "",
-    callbackUrl: process.env.MPESA_CALLBACK_URL ?? "",
+    consumerKey: (process.env.DARAJA_CONSUMER_KEY ?? process.env.MPESA_CONSUMER_KEY ?? "").trim(),
+    consumerSecret: (process.env.DARAJA_CONSUMER_SECRET ?? process.env.MPESA_CONSUMER_SECRET ?? "").trim(),
+    passkey: (process.env.DARAJA_PASSKEY ?? process.env.MPESA_PASSKEY ?? "").trim(),
+    shortcode: (process.env.DARAJA_SHORTCODE ?? process.env.MPESA_SHORTCODE ?? process.env.MPESA_TILL_NUMBER ?? "").trim(),
+    callbackUrl: (process.env.DARAJA_CALLBACK_URL ?? process.env.MPESA_CALLBACK_URL ?? "").trim(),
+    transactionType: (process.env.DARAJA_TRANSACTION_TYPE ?? "CustomerBuyGoodsOnline").trim(),
   };
 }
 
@@ -25,9 +27,18 @@ function timestamp() {
   return `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, "0")}${String(date.getDate()).padStart(2, "0")}${String(date.getHours()).padStart(2, "0")}${String(date.getMinutes()).padStart(2, "0")}${String(date.getSeconds()).padStart(2, "0")}`;
 }
 
-export function isMpesaConfigured() {
+export function getMpesaConfigurationStatus() {
   const value = config();
-  return Boolean(value.consumerKey && value.consumerSecret && value.passkey && value.shortcode && value.callbackUrl);
+  const callbackIsValid = /^https:\/\//i.test(value.callbackUrl);
+  return {
+    configured: Boolean(value.consumerKey && value.consumerSecret && value.passkey && value.shortcode && callbackIsValid),
+    callbackConfigured: callbackIsValid,
+    environment: value.baseUrl.includes("sandbox") ? "sandbox" : "production",
+  };
+}
+
+export function isMpesaConfigured() {
+  return getMpesaConfigurationStatus().configured;
 }
 
 async function accessToken() {
@@ -57,7 +68,7 @@ export async function initiateTillStkPush(input: { purchaseId: number; amountKes
       BusinessShortCode: value.shortcode,
       Password: Buffer.from(`${value.shortcode}${value.passkey}${transactionTimestamp}`).toString("base64"),
       Timestamp: transactionTimestamp,
-      TransactionType: "CustomerBuyGoodsOnline",
+      TransactionType: value.transactionType,
       Amount: amount,
       PartyA: phoneNumber,
       PartyB: value.shortcode,
