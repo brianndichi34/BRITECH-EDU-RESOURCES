@@ -53,7 +53,7 @@ async function sendTransactionalEmail(message: TransactionalEmail): Promise<void
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
-      Authorization: \`Bearer \${apiKey}\`,
+      Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
     },
     body: JSON.stringify(payload),
@@ -73,7 +73,7 @@ async function sendTransactionalEmail(message: TransactionalEmail): Promise<void
   }
   if (!response.ok) {
     throw new Error(
-      \`Resend could not accept the email (\${response.status})\${providerMessage ? \`: \${providerMessage}\` : "."}\`,
+      `Resend could not accept the email (${response.status})${providerMessage ? `: ${providerMessage}` : "."}`,
     );
   }
   if (!emailId) {
@@ -130,17 +130,17 @@ async function sendTemporaryPasswordEmail(email: string, password: string, role:
     to: email,
     subject: "Your BRITECH EDU RESOURCES sign-in password",
     category: "account-security",
-    text: \`Your BRITECH EDU RESOURCES \${accountType} account is ready.
+    text: `Your BRITECH EDU RESOURCES ${accountType} account is ready.
 
 TEMPORARY PASSWORD
-\${password}
+${password}
 
 Enter this password on the BRITECH sign-in page. It expires in 15 minutes and you will be asked to choose a new password after signing in.
 
-Sign in: \${appUrl}
+Sign in: ${appUrl}
 
-If you did not request this password, contact BRITECH support. Do not share this password with anyone.\`,
-    html: \`<div style="font-family:Arial,Helvetica,sans-serif;line-height:1.55;color:#172033;max-width:560px;margin:0 auto"><h2 style="font-size:20px;margin:0 0 12px;color:#123d65">BRITECH EDU RESOURCES</h2><p>Your \${accountType} account sign-in password is ready.</p><p style="margin:18px 0 6px;font-weight:700">TEMPORARY PASSWORD</p><div style="padding:14px;border:1px solid #cbd5e1;border-radius:6px;background:#f8fafc;font-family:Consolas,monospace;font-size:21px;font-weight:700;letter-spacing:1px;overflow-wrap:anywhere">\${password}</div><p>Enter this password on the BRITECH sign-in page. It expires in <strong>15 minutes</strong>. After signing in, choose a new password.</p><p><a href="\${appUrl}" style="color:#14558f">Open BRITECH EDU RESOURCES</a></p><p style="font-size:12px;color:#64748b">If you did not request this password, contact BRITECH support. Never share your password.</p></div>\`,
+If you did not request this password, contact BRITECH support. Do not share this password with anyone.`,
+    html: `<div style="font-family:Arial,Helvetica,sans-serif;line-height:1.55;color:#172033;max-width:560px;margin:0 auto"><h2 style="font-size:20px;margin:0 0 12px;color:#123d65">BRITECH EDU RESOURCES</h2><p>Your ${accountType} account sign-in password is ready.</p><p style="margin:18px 0 6px;font-weight:700">TEMPORARY PASSWORD</p><div style="padding:14px;border:1px solid #cbd5e1;border-radius:6px;background:#f8fafc;font-family:Consolas,monospace;font-size:21px;font-weight:700;letter-spacing:1px;overflow-wrap:anywhere">${password}</div><p>Enter this password on the BRITECH sign-in page. It expires in <strong>15 minutes</strong>. After signing in, choose a new password.</p><p><a href="${appUrl}" style="color:#14558f">Open BRITECH EDU RESOURCES</a></p><p style="font-size:12px;color:#64748b">If you did not request this password, contact BRITECH support. Never share your password.</p></div>`,
   });
 }
 
@@ -197,15 +197,15 @@ async function sendPasswordResetEmail(email: string, token: string) {
     to: email,
     subject: "Your BRITECH EDU RESOURCES password reset code",
     category: "account-security",
-    text: \`A password reset was requested for your BRITECH EDU RESOURCES account.
+    text: `A password reset was requested for your BRITECH EDU RESOURCES account.
 
 PASSWORD RESET CODE
-\${token}
+${token}
 
 Enter this 48-character code in the password reset form. It expires in 30 minutes and can only be used once.
 
-If you did not request this reset, ignore this email. Your existing password will remain unchanged.\`,
-    html: \`<div style="font-family:Arial,Helvetica,sans-serif;line-height:1.55;color:#172033;max-width:560px;margin:0 auto"><h2 style="font-size:20px;margin:0 0 12px;color:#123d65">BRITECH EDU RESOURCES</h2><p>A password reset was requested for your account.</p><p style="margin:18px 0 6px;font-weight:700">PASSWORD RESET CODE</p><div style="padding:14px;border:1px solid #cbd5e1;border-radius:6px;background:#f8fafc;font-family:Consolas,monospace;font-size:19px;font-weight:700;letter-spacing:1px;overflow-wrap:anywhere">\${token}</div><p>Enter this 48-character code in the password reset form. It expires in <strong>30 minutes</strong> and can only be used once.</p><p style="font-size:12px;color:#64748b">If you did not request this reset, ignore this email. Your existing password will remain unchanged.</p></div>\`,
+If you did not request this reset, ignore this email. Your existing password will remain unchanged.`,
+    html: `<div style="font-family:Arial,Helvetica,sans-serif;line-height:1.55;color:#172033;max-width:560px;margin:0 auto"><h2 style="font-size:20px;margin:0 0 12px;color:#123d65">BRITECH EDU RESOURCES</h2><p>A password reset was requested for your account.</p><p style="margin:18px 0 6px;font-weight:700">PASSWORD RESET CODE</p><div style="padding:14px;border:1px solid #cbd5e1;border-radius:6px;background:#f8fafc;font-family:Consolas,monospace;font-size:19px;font-weight:700;letter-spacing:1px;overflow-wrap:anywhere">${token}</div><p>Enter this 48-character code in the password reset form. It expires in <strong>30 minutes</strong> and can only be used once.</p><p style="font-size:12px;color:#64748b">If you did not request this reset, ignore this email. Your existing password will remain unchanged.</p></div>`,
   });
 }
 
