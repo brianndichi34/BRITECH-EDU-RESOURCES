@@ -225,17 +225,37 @@ export async function getPurchaseDownload(purchaseId: number) {
   return row?.purchase.status === "success" ? row : undefined;
 }
 
+let defaultPricingReady: Promise<void> | null = null;
+async function ensureDefaultPricing() {
+  if (!defaultPricingReady) {
+    defaultPricingReady = (async () => {
+      await ensureSiteSettingsSchema();
+      const activePool = getPool();
+      if (!activePool) return;
+      const marker = await activePool.query(`SELECT "key" FROM "site_settings" WHERE "key" = $1 LIMIT 1`, ["pricing_default_kes_1_v1"]);
+      if (marker.rows.length) return;
+      // One-time migration: make existing category prices KSh 1 as requested.
+      await activePool.query(`UPDATE "pricing" SET "amountKes" = '1', "updatedAt" = CURRENT_TIMESTAMP`);
+      await activePool.query(
+        `INSERT INTO "site_settings" ("key", "value", "updated_at") VALUES ($1, 'true'::jsonb, CURRENT_TIMESTAMP) ON CONFLICT ("key") DO NOTHING`,
+        ["pricing_default_kes_1_v1"]
+      );
+    })().catch(error => { defaultPricingReady = null; throw error; });
+  }
+  await defaultPricingReady;
+}
+
 export async function listDocumentPrices() {
   const db = await getDb();
   if (!db) return [];
+  await ensureDefaultPricing();
   return db.select().from(pricing).orderBy(pricing.documentType);
 }
 
 export async function getPricingForDocument(documentType: string) {
   const db = await getDb();
   if (!db) return undefined;
-  // First-time document categories are purchasable at the KSh 1 default.
-  // Existing administrator-configured prices are never overwritten.
+  await ensureDefaultPricing();
   await db.insert(pricing).values({ documentType, amountKes: "1", isActive: true }).onConflictDoNothing({ target: pricing.documentType });
   const [row] = await db.select().from(pricing).where(eq(pricing.documentType, documentType)).limit(1);
   return row;
