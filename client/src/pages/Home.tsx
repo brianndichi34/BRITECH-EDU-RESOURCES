@@ -424,12 +424,12 @@ export default function Home() {
     const isWideScheme = docType === "Schemes of Work" || docType === "Annual Teaching Plans";
     const orientation = isWideScheme ? "landscape" : "portrait";
     const formattedBody = markdownToExportHtml(generatedContent);
-    const content = \`<!doctype html><html><head><meta charset="utf-8"><title>\${escapeHtml(docType)}</title><style>
-      @page{size:A4 \${orientation};margin:14mm}
+    const content = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(docType)}</title><style>
+      @page{size:A4 ${orientation};margin:14mm}
       *{box-sizing:border-box}body{font-family:Arial,Calibri,sans-serif;line-height:1.4;color:#172033;font-size:9pt;margin:0}
       h1{color:#123d65;text-align:center;font-size:22pt;margin:0 0 8pt}h2{color:#14558f;font-size:15pt;border-bottom:2px solid #d9e8f5;padding-bottom:5pt;margin:16pt 0 7pt}h3{color:#245d83;font-size:12pt;margin:12pt 0 5pt}
       p{margin:0 0 7pt}ul,ol{margin:4pt 0 9pt 18pt;padding:0}li{margin:0 0 3pt}
-      table{width:100%;border-collapse:collapse;table-layout:auto;margin:9pt 0 14pt;font-size:\${isWideScheme ? "7.1pt" : "8.5pt"}}
+      table{width:100%;border-collapse:collapse;table-layout:auto;margin:9pt 0 14pt;font-size:${isWideScheme ? "7.1pt" : "8.5pt"}}
       thead{display:table-header-group}th{background:#123d65;color:#fff;font-weight:700;text-align:left}th,td{border:1px solid #9aaebe;padding:4pt;vertical-align:top;overflow-wrap:anywhere}
       tbody tr:nth-child(even){background:#f2f7fb}tr{page-break-inside:avoid;break-inside:avoid}
       blockquote{border-left:3px solid #d49a18;background:#fff8e8;padding:8pt 10pt;margin:9pt 0;color:#66552f}
@@ -437,12 +437,12 @@ export default function Home() {
       .brandline{font-size:9pt;letter-spacing:1.4pt;font-weight:800;color:#1264b2}.meta{color:#526b80;font-size:9pt;margin-top:6pt}
       .footer{border-top:1px solid #dce7f2;margin-top:20pt;padding-top:7pt;color:#71849a;font-size:8pt;text-align:center}
     </style></head><body>
-      <div class="document-cover"><div class="brandline">BRITECH EDU RESOURCES · BRIAN TECH EDUCATION</div><h1>\${escapeHtml(docType)}</h1><p class="meta">\${escapeHtml(level)} · \${escapeHtml(grade)} · \${escapeHtml(subject)} · \${escapeHtml(term)}</p><p class="meta">\${escapeHtml(school || "School to be completed")} · \${escapeHtml(teacher || "Teacher to be completed")} · Academic year \${escapeHtml(academicYear)}</p></div>
-      \${formattedBody}
+      <div class="document-cover"><div class="brandline">BRITECH EDU RESOURCES · BRIAN TECH EDUCATION</div><h1>${escapeHtml(docType)}</h1><p class="meta">${escapeHtml(level)} · ${escapeHtml(grade)} · ${escapeHtml(subject)} · ${escapeHtml(term)}</p><p class="meta">${escapeHtml(school || "School to be completed")} · ${escapeHtml(teacher || "Teacher to be completed")} · Academic year ${escapeHtml(academicYear)}</p></div>
+      ${formattedBody}
       <div class="footer">Teacher-editable CBE planning resource · Verify the current KICD curriculum design and KNEC assessment guidance before classroom use.</div>
-    </body></html>\`;
+    </body></html>`;
     const url = URL.createObjectURL(new Blob([content], { type: "application/msword;charset=utf-8" }));
-    const link = document.createElement("a"); link.href = url; link.download = \`\${docType.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-\${grade.toLowerCase().replace(/\s+/g, "-")}-\${term.toLowerCase().replace(/\s+/g, "-")}.doc\`; document.body.appendChild(link); link.click(); link.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const link = document.createElement("a"); link.href = url; link.download = `${docType.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-${grade.toLowerCase().replace(/\s+/g, "-")}-${term.toLowerCase().replace(/\s+/g, "-")}.doc`; document.body.appendChild(link); link.click(); link.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   const submitPasswordChange = () => {
     setAccountMessage("");
