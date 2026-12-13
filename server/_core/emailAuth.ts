@@ -11,6 +11,77 @@ const TEMP_PASSWORD_TTL_MS = 15 * 60 * 1000;
 const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+type TransactionalEmail = {
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+  category: "account-security";
+};
+
+/**
+ * Shared Resend transport for security emails.
+ * Keep a useful plain-text alternative, a consistent verified sender,
+ * and an optional monitored Reply-To address. No open/click tracking pixels
+ * or rewritten links are added by this application.
+ */
+async function sendTransactionalEmail(message: TransactionalEmail): Promise<void> {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const from = process.env.EMAIL_FROM?.trim();
+  const replyTo = process.env.EMAIL_REPLY_TO?.trim();
+
+  if (!apiKey || !from) {
+    throw new Error("Email delivery is not configured. Set RESEND_API_KEY and EMAIL_FROM.");
+  }
+  if (!/^[^\\s<>]+\\s*<[^\\s<>]+@[^\\s<>]+>$/.test(from) && !EMAIL_RE.test(from)) {
+    throw new Error("EMAIL_FROM must be a valid address or a display name followed by a valid email address.");
+  }
+  if (replyTo && !EMAIL_RE.test(replyTo)) {
+    throw new Error("EMAIL_REPLY_TO must be a valid monitored email address.");
+  }
+
+  const payload: Record<string, unknown> = {
+    from,
+    to: [message.to],
+    subject: message.subject,
+    text: message.text,
+    html: message.html,
+    tags: [{ name: "category", value: message.category }],
+  };
+  if (replyTo) payload.reply_to = replyTo;
+
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: \`Bearer \${apiKey}\`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const responseText = await response.text().catch(() => "");
+  let providerMessage = "";
+  let emailId = "";
+  if (responseText) {
+    try {
+      const data = JSON.parse(responseText) as { message?: string; error?: { message?: string }; id?: string };
+      providerMessage = data.message || data.error?.message || "";
+      emailId = data.id || "";
+    } catch {
+      providerMessage = "";
+    }
+  }
+  if (!response.ok) {
+    throw new Error(
+      \`Resend could not accept the email (\${response.status})\${providerMessage ? \`: \${providerMessage}\` : "."}\`,
+    );
+  }
+  if (!emailId) {
+    console.info("[Email] Resend accepted a transactional message.");
+  }
+}
+
+
 type Role = "user" | "admin";
 
 function normalizeEmail(value: unknown): string {
@@ -53,33 +124,24 @@ function generateTemporaryPassword(): string {
 }
 
 async function sendTemporaryPasswordEmail(email: string, password: string, role: Role) {
-  const apiKey = process.env.RESEND_API_KEY;
-  const from = process.env.EMAIL_FROM;
-  if (!apiKey || !from) {
-    throw new Error("Email delivery is not configured. Set RESEND_API_KEY and EMAIL_FROM.");
-  }
-  const appUrl = process.env.APP_URL ?? "https://britech-edu-resources.vercel.app";
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      from,
-      to: [email],
-      subject: "Your BRITECH EDU RESOURCES temporary password",
-      text: `Use this temporary ${role === "admin" ? "administrator" : "teacher"} password to sign in to BRITECH EDU RESOURCES.
+  const appUrl = (process.env.APP_URL ?? "https://britech-edu-resources.vercel.app").replace(/\/$/, "");
+  const accountType = role === "admin" ? "administrator" : "teacher";
+  await sendTransactionalEmail({
+    to: email,
+    subject: "Your BRITECH EDU RESOURCES sign-in password",
+    category: "account-security",
+    text: \`Your BRITECH EDU RESOURCES \${accountType} account is ready.
 
-TEMPORARY PASSWORD:
-${password}
+TEMPORARY PASSWORD
+\${password}
 
-Copy the password above and paste it into the sign-in form. It expires in 15 minutes.
-Sign in at ${appUrl}.
-Never share this password.`,
-      html: `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#172033"><p>Use this temporary ${role === "admin" ? "administrator" : "teacher"} password to sign in to <strong>BRITECH EDU RESOURCES</strong>.</p><p style="margin-bottom:8px"><strong>TEMPORARY PASSWORD</strong></p><p style="margin:0 0 18px;padding:14px 16px;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:8px;font-family:monospace;font-size:20px;font-weight:700;letter-spacing:1px;word-break:break-all">${password}</p><p>Copy the password above and paste it into the sign-in form. It expires in 15 minutes.</p><p>Sign in at <a href="${appUrl}">${appUrl}</a>.</p><p>Never share this password.</p></div>`,
-      headers: { "X-Entity-Ref-ID": randomBytes(12).toString("hex") },
-      tags: [{ name: "category", value: "account-security" }],
-    }),
+Enter this password on the BRITECH sign-in page. It expires in 15 minutes and you will be asked to choose a new password after signing in.
+
+Sign in: \${appUrl}
+
+If you did not request this password, contact BRITECH support. Do not share this password with anyone.\`,
+    html: \`<div style="font-family:Arial,Helvetica,sans-serif;line-height:1.55;color:#172033;max-width:560px;margin:0 auto"><h2 style="font-size:20px;margin:0 0 12px;color:#123d65">BRITECH EDU RESOURCES</h2><p>Your \${accountType} account sign-in password is ready.</p><p style="margin:18px 0 6px;font-weight:700">TEMPORARY PASSWORD</p><div style="padding:14px;border:1px solid #cbd5e1;border-radius:6px;background:#f8fafc;font-family:Consolas,monospace;font-size:21px;font-weight:700;letter-spacing:1px;overflow-wrap:anywhere">\${password}</div><p>Enter this password on the BRITECH sign-in page. It expires in <strong>15 minutes</strong>. After signing in, choose a new password.</p><p><a href="\${appUrl}" style="color:#14558f">Open BRITECH EDU RESOURCES</a></p><p style="font-size:12px;color:#64748b">If you did not request this password, contact BRITECH support. Never share your password.</p></div>\`,
   });
-  if (!response.ok) throw new Error(`Email provider rejected the message (${response.status}).`);
 }
 
 export async function requestTemporaryPassword(emailInput: unknown, roleInput: unknown) {
@@ -131,24 +193,20 @@ export async function registerTeacher(emailInput: unknown, nameInput: unknown, p
 
 
 async function sendPasswordResetEmail(email: string, token: string) {
-  const apiKey = process.env.RESEND_API_KEY;
-  const from = process.env.EMAIL_FROM;
-  if (!apiKey || !from) throw new Error("Email delivery is not configured. Set RESEND_API_KEY and EMAIL_FROM.");
-  const appUrl = (process.env.APP_URL ?? "https://britech-edu-resources.vercel.app").replace(/\/$/, "");
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      from,
-      to: [email],
-      subject: "Reset your BRITECH EDU RESOURCES password",
-      text: `A password reset was requested for your BRITECH account.\n\nYour one-time reset code is:\n\n${token}\n\nEnter this code in the password reset form. It expires in 30 minutes and can only be used once. If you did not request this, ignore this email.`,
-      html: `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#172033"><p>A password reset was requested for your <strong>BRITECH EDU RESOURCES</strong> account.</p><p>Your one-time reset code is:</p><p style="padding:14px 16px;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:8px;font-family:monospace;font-size:22px;font-weight:700;letter-spacing:2px;word-break:break-all">${token}</p><p>Enter this code in the password reset form. It expires in 30 minutes and can only be used once.</p><p>If you did not request this, you can safely ignore this email.</p></div>`,
-      headers: { "X-Entity-Ref-ID": randomBytes(12).toString("hex") },
-      tags: [{ name: "category", value: "account-security" }],
-    }),
+  await sendTransactionalEmail({
+    to: email,
+    subject: "Your BRITECH EDU RESOURCES password reset code",
+    category: "account-security",
+    text: \`A password reset was requested for your BRITECH EDU RESOURCES account.
+
+PASSWORD RESET CODE
+\${token}
+
+Enter this 48-character code in the password reset form. It expires in 30 minutes and can only be used once.
+
+If you did not request this reset, ignore this email. Your existing password will remain unchanged.\`,
+    html: \`<div style="font-family:Arial,Helvetica,sans-serif;line-height:1.55;color:#172033;max-width:560px;margin:0 auto"><h2 style="font-size:20px;margin:0 0 12px;color:#123d65">BRITECH EDU RESOURCES</h2><p>A password reset was requested for your account.</p><p style="margin:18px 0 6px;font-weight:700">PASSWORD RESET CODE</p><div style="padding:14px;border:1px solid #cbd5e1;border-radius:6px;background:#f8fafc;font-family:Consolas,monospace;font-size:19px;font-weight:700;letter-spacing:1px;overflow-wrap:anywhere">\${token}</div><p>Enter this 48-character code in the password reset form. It expires in <strong>30 minutes</strong> and can only be used once.</p><p style="font-size:12px;color:#64748b">If you did not request this reset, ignore this email. Your existing password will remain unchanged.</p></div>\`,
   });
-  if (!response.ok) throw new Error(`Email provider rejected the reset message (${response.status}).`);
 }
 
 export async function requestPasswordReset(emailInput: unknown) {
