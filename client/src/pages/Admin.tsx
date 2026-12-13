@@ -54,8 +54,19 @@ export default function Admin() {
   const paymentSummary = trpc.payments.adminSummary.useQuery(undefined, { enabled: isAdmin, refetchInterval: 10000 });
   const pricingList = trpc.payments.listPrices.useQuery(undefined, { enabled: isAdmin });
   const paymentConfiguration = trpc.payments.configuration.useQuery(undefined, { enabled: isAdmin });
+  const testPaymentSummary = trpc.payments.testSummary.useQuery(undefined, { enabled: isAdmin, refetchInterval: 10000 });
+  const [testAmount, setTestAmount] = useState("10");
+  const [testPhone, setTestPhone] = useState("");
+  const [testPaymentId, setTestPaymentId] = useState<number | null>(null);
+  const testPaymentStatus = trpc.payments.testStatus.useQuery({ testId: testPaymentId ?? 0 }, { enabled: isAdmin && testPaymentId !== null, refetchInterval: 3000 });
   const providerStatus = trpc.generation.providerStatus.useQuery(undefined, { enabled: isAdmin, refetchInterval: 30000 });
   const updatePrice = trpc.payments.updatePrice.useMutation({ onSuccess: () => setSaved(true) });
+  const testPayment = trpc.payments.testInitiate.useMutation({
+    onSuccess: result => {
+      setTestPaymentId(result.id);
+      testPaymentSummary.refetch();
+    },
+  });
   const activeCount = resources.length;
   useEffect(() => {
     if (!pricingList.data) return;
@@ -75,6 +86,24 @@ export default function Admin() {
   const handleAdminLogout = async () => { await logout(); window.location.href = "/"; };
   const updateAppearance = (key: keyof AuthAppearance, value: string) => { setSaved(false); setAppearance(current => ({ ...current, [key]: value })); };
   const saveAppearance = () => appearanceUpdate.mutate(appearance);
+  const startLivePaymentTest = () => {
+    if (!/^[1-9]\\d*$/.test(testAmount) || !Number.isSafeInteger(Number(testAmount))) {
+      testPayment.reset();
+      return;
+    }
+    if (!testPhone.trim()) {
+      testPayment.reset();
+      return;
+    }
+    const isSandbox = paymentConfiguration.data?.environment === "sandbox";
+    const warning = isSandbox
+      ? "This will send a Daraja SANDBOX STK Push. It will not charge real money."
+      : "WARNING: Daraja is configured for PRODUCTION. This sends a REAL STK Push and can charge the phone number entered. Continue only if you have permission to make this payment.";
+    if (window.confirm(`${warning}\\n\\nAmount: KSh ${Number(testAmount).toLocaleString("en-KE")}\\nPhone: ${testPhone}\\n\\nSend STK Push now?`)) {
+      setTestPaymentId(null);
+      testPayment.mutate({ amountKes: testAmount, phoneNumber: testPhone.trim() });
+    }
+  };
 
   if (loading)
     return (
@@ -325,6 +354,63 @@ export default function Admin() {
             <div className="admin-note">
               Never unlock a Word or PDF download from the browser alone.
               Confirm amount, checkout request and receipt on the server.
+            </div>
+            <div className="admin-test-payment" style={{ border: "1px solid #d97706", borderRadius: 12, padding: 16, marginTop: 16, background: "rgba(245, 158, 11, 0.06)" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
+                <CreditCard size={17} />
+                <strong>Live M-Pesa payment test</strong>
+              </div>
+              <p className="admin-note">
+                Send a real STK Push through the configured Daraja account and verify the Safaricom callback, amount, phone number and receipt. Test payments are stored separately and never unlock a document.
+              </p>
+              <div className="admin-status-row">
+                <span>Current Daraja mode</span>
+                <b className={paymentConfiguration.data?.environment === "sandbox" ? "status-warning" : "status-ready"}>
+                  {paymentConfiguration.data?.environment === "sandbox" ? "SANDBOX · no real charge" : "PRODUCTION · real charge"}
+                </b>
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 12, marginTop: 12 }}>
+                <label style={{ display: "grid", gap: 6 }}>
+                  <span>Test amount (KSh, whole shillings)</span>
+                  <input type="number" min="1" step="1" inputMode="numeric" value={testAmount} onChange={event => setTestAmount(event.target.value)} />
+                </label>
+                <label style={{ display: "grid", gap: 6 }}>
+                  <span>Phone receiving the STK prompt</span>
+                  <input type="tel" inputMode="tel" autoComplete="tel" placeholder="0712 345 678" value={testPhone} onChange={event => setTestPhone(event.target.value)} />
+                </label>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginTop: 12 }}>
+                <Button onClick={startLivePaymentTest} disabled={!paymentConfiguration.data?.configured || testPayment.isPending || !testPhone.trim() || !/^[1-9]\\d*$/.test(testAmount) || !Number.isSafeInteger(Number(testAmount))}>
+                  <CreditCard size={14} /> {testPayment.isPending ? "Sending STK prompt…" : "Send real STK test prompt"}
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => testPaymentSummary.refetch()} disabled={testPaymentSummary.isFetching}>Refresh test history</Button>
+              </div>
+              {!paymentConfiguration.data?.configured && <p className="admin-appearance-error" role="alert">Configure Daraja credentials and the callback URL before starting a test.</p>}
+              {testPayment.error && <p className="admin-appearance-error" role="alert">{testPayment.error.message}</p>}
+              {testPaymentId !== null && testPaymentStatus.data && (
+                <div className="admin-status-row" style={{ marginTop: 12 }}>
+                  <span>Latest test #{testPaymentStatus.data.id} · {testPaymentStatus.data.phoneNumber} · KSh {testPaymentStatus.data.amountKes}</span>
+                  <b className={testPaymentStatus.data.status === "success" ? "status-ready" : testPaymentStatus.data.status === "failed" ? "status-warning" : ""}>{String(testPaymentStatus.data.status).toUpperCase()}</b>
+                </div>
+              )}
+              {testPaymentId !== null && testPaymentStatus.data?.status === "pending" && <p className="admin-note">STK prompt requested. Complete the prompt on the phone; this panel checks the Safaricom callback every few seconds.</p>}
+              {testPaymentStatus.data?.mpesaReceipt && <p className="admin-note">Verified M-Pesa receipt: <strong>{testPaymentStatus.data.mpesaReceipt}</strong></p>}
+              {testPaymentStatus.data?.resultDescription && <p className="admin-note">{testPaymentStatus.data.resultDescription}</p>}
+              <div className="admin-log-table-wrap" style={{ marginTop: 14 }}>
+                <table className="admin-log-table">
+                  <thead><tr><th>Time</th><th>Phone</th><th>Amount</th><th>Status</th><th>Receipt / result</th></tr></thead>
+                  <tbody>
+                    {(testPaymentSummary.data ?? []).map(test => <tr key={test.id}>
+                      <td>{new Date(test.createdAt).toLocaleString()}</td>
+                      <td>{test.phoneNumber}</td>
+                      <td>KSh {test.amountKes}</td>
+                      <td><b className={`log-level log-${test.status === "success" ? "info" : test.status === "failed" ? "error" : "warning"}`}>{String(test.status).toUpperCase()}</b></td>
+                      <td>{test.mpesaReceipt || test.resultDescription || "Waiting for callback"}</td>
+                    </tr>)}
+                  </tbody>
+                </table>
+              </div>
+              {!testPaymentSummary.data?.length && <p className="admin-log-empty">No live payment tests have been run yet.</p>}
             </div>
             <div className="admin-log-summary">
               <span><b>{paymentSummary.data?.counts.success ?? 0}</b> successful</span>
