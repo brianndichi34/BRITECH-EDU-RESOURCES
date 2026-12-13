@@ -90,9 +90,9 @@ function localDocument(input: TeachingDocumentInput): string {
     const scopeLabel = scopeItems[(week - 1) % Math.max(1, scopeItems.length)] || subStrandFocus;
     return [
       String(week), String(lesson), strandFocus, scopeLabel,
-      \`Teacher to transcribe the exact specific learning outcome from the current KICD \${grade} \${subject} design. Planning focus: learners should be able to describe, demonstrate or apply the skill related to \${scopeLabel}.\`,
-      \`How can learners use or demonstrate \${scopeLabel.toLowerCase()} in a familiar home, school or community context?\`,
-      \`Connect to prior learning; explore a local example; model or demonstrate the skill; guide pair/group practice; allow learner application; share feedback and reflect.\`,
+      `Teacher to transcribe the exact specific learning outcome from the current KICD ${grade} ${subject} design. Planning focus: learners should be able to describe, demonstrate or apply the skill related to ${scopeLabel}.`,
+      `How can learners use or demonstrate ${scopeLabel.toLowerCase()} in a familiar home, school or community context?`,
+      `Connect to prior learning; explore a local example; model or demonstrate the skill; guide pair/group practice; allow learner application; share feedback and reflect.`,
       "Communication and collaboration; critical thinking and problem solving; creativity and imagination; digital literacy where relevant",
       "Inclusion and diversity; environmental sustainability; health and safety; life skills where relevant",
       "Respect; responsibility; integrity; unity; care",
@@ -103,17 +103,17 @@ function localDocument(input: TeachingDocumentInput): string {
   });
   let body = "";
   if (docType === "Schemes of Work" || docType === "Annual Teaching Plans") {
-    body = \`## Scheme particulars and curriculum coverage
-- **Academic term:** \${term}; teaching weeks: \${weeks}
-- **Learning area:** \${subject} · **Grade:** \${grade}
-- **Curriculum focus:** \${strandFocus} — \${subStrandFocus}
-- **Lessons per week:** \${lessonsPerWeek}
-- **Additional scope:** \${additionalScope || "Teacher to confirm complete term coverage against the current KICD design"}
+    body = `## Scheme particulars and curriculum coverage
+- **Academic term:** ${term}; teaching weeks: ${weeks}
+- **Learning area:** ${subject} · **Grade:** ${grade}
+- **Curriculum focus:** ${strandFocus} — ${subStrandFocus}
+- **Lessons per week:** ${lessonsPerWeek}
+- **Additional scope:** ${additionalScope || "Teacher to confirm complete term coverage against the current KICD design"}
 - **School calendar:** Use dates, opening days, breaks and programmes supplied by the teacher. Confirm unsupplied dates against the approved school calendar.
 
 ## Weekly and lesson-by-lesson scheme of work
 
-\${table(["Week","Lesson","Strand","Sub-strand / topic","Specific learning outcome (verify exact KICD wording)","Key inquiry question","Suggested learning experiences","Core competencies","PCIs","Values","Learning resources","Assessment evidence","Teacher reflection"], weeklyRows)}
+${table(["Week","Lesson","Strand","Sub-strand / topic","Specific learning outcome (verify exact KICD wording)","Key inquiry question","Suggested learning experiences","Core competencies","PCIs","Values","Learning resources","Assessment evidence","Teacher reflection"], weeklyRows)}
 
 ## CBE implementation and quality checks
 - Confirm the exact strand, sub-strand, lesson allocation and specific learning outcome against the current KICD curriculum design for this grade and learning area.
@@ -127,7 +127,7 @@ function localDocument(input: TeachingDocumentInput): string {
 - Learners requiring additional support or enrichment:
 - Curriculum content to carry forward:
 - Adjustments for the next term:
-\`;
+`;
   } else if (docType === "Lesson Plans") {
     body = `## Lesson preparation\n- **Strand/sub-strand:** To be selected from the approved curriculum design\n- **Specific learning outcome:** By the end of the lesson, learners should be able to demonstrate or explain a selected concept/skill in ${subject}. (Teacher to verify exact wording.)\n- ** Success criteria:** Learners can explain the idea, complete a relevant task and apply it to a familiar situation.\n- **Resources:** Textbook, locally available materials, board, charts and learner exercise books.\n\n## Lesson sequence\n\n| Stage | Suggested time | Teacher activities | Learner activities | Assessment |\n|---|---:|---|---|---|\n| Introduction | 5 min | Connect the topic to prior learning and a familiar experience. | Share ideas and ask questions. | Diagnostic oral questions. |\n| Exploration | 10 min | Demonstrate or present examples; guide safe investigation. | Observe, discuss and make predictions. | Targeted questions. |\n| Development | 15 min | Model the key process and facilitate guided practice. | Work individually or collaboratively on tasks. | Observation and feedback. |\n| Application | 7 min | Set a contextual problem or practical task. | Apply the learning and explain reasoning. | Task rubric/checklist. |\n| Closure | 3 min | Summarise and assign a short follow-up task. | State what they learned and identify questions. | Exit ticket. |\n\n## Differentiation and inclusion\n- Provide worked examples, visuals and guided steps for learners needing support.\n- Offer extension problems or independent investigation to learners ready for greater challenge.\n- Use accessible language, varied participation methods and locally available resources.\n\n## Teacher reflection\nWhat worked? What evidence showed learning? Who needs support? What will be adjusted next lesson?\n`;
   } else if (docType === "Lesson Notes") {
