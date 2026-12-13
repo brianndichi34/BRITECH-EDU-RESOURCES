@@ -12,6 +12,7 @@ import {
   UserRound, WalletCards, X, LogOut
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { Streamdown } from "streamdown";
 
 type Level = "Primary School" | "Junior School" | "Senior School";
 type Pathway = "STEM" | "Social Sciences" | "Arts and Sports Science";
@@ -34,9 +35,11 @@ const subjects: Record<Level, Record<string, string[]>> = {
     "Grade 6": ["English", "Kiswahili", "Mathematics", "Science & Technology", "Social Studies"],
   },
   "Junior School": {
-    "Grade 7": ["English", "Kiswahili", "Mathematics", "Integrated Science", "Social Studies", "Business Studies"],
-    "Grade 8": ["English", "Kiswahili", "Mathematics", "Integrated Science", "Social Studies", "Business Studies"],
-    "Grade 9": ["English", "Kiswahili", "Mathematics", "Integrated Science", "Social Studies", "Business Studies"],
+    // Current KICD Junior School library: eight common learning areas,
+    // religious education options and optional language learning areas.
+    "Grade 7": ["English", "Kiswahili", "Mathematics", "Integrated Science", "Social Studies", "Agriculture", "Pre-Technical Studies", "Creative Arts and Sports", "Christian Religious Education", "Hindu Religious Education", "Islamic Religious Education", "Arabic", "French", "German", "Indigenous Language", "Mandarin"],
+    "Grade 8": ["English", "Kiswahili", "Mathematics", "Integrated Science", "Social Studies", "Agriculture", "Pre-Technical Studies", "Creative Arts and Sports", "Christian Religious Education", "Hindu Religious Education", "Islamic Religious Education", "Arabic", "French", "German", "Indigenous Language", "Mandarin"],
+    "Grade 9": ["English", "Kiswahili", "Mathematics", "Integrated Science", "Social Studies", "Agriculture", "Pre-Technical Studies", "Creative Arts and Sports", "Hindu Religious Education", "Islamic Religious Education", "Arabic", "French", "German", "Indigenous Language", "Mandarin"],
   },
   "Senior School": {
     "Grade 10": ["Core Mathematics", "English", "Kiswahili", "Biology", "Chemistry", "Physics"],
@@ -52,20 +55,43 @@ const pathwaySubjects: Record<Pathway, string[]> = {
 };
 
 const strandOptions: Record<string, string[]> = {
-  Mathematics: ["Numbers", "Measurement", "Geometry", "Algebra", "Data Handling"],
-  English: ["Listening and Speaking", "Reading", "Writing", "Grammar in Use", "Literature"],
-  Kiswahili: ["Kusikiliza na Kuzungumza", "Kusoma", "Kuandika", "Sarufi", "Fasihi"],
-  "Integrated Science": ["Living Things and Their Environment", "Matter", "Force and Energy", "Earth and Space", "Technology"],
+  Mathematics: ["Numbers", "Algebra", "Measurement", "Geometry", "Data Handling and Probability"],
+  English: ["Listening and Speaking", "Reading", "Writing", "Grammar in Use"],
+  Kiswahili: ["Kusikiliza na Kuzungumza", "Kusoma", "Kuandika", "Sarufi"],
+  "Integrated Science": ["Mixtures, Elements and Compounds", "Living Things and their Environment", "Force and Energy"],
+  "Social Studies": ["Citizenship", "People and Relationships", "Environment and Resources"],
+  Agriculture: ["Conservation of Resources", "Crop Production", "Livestock Production", "Food and Nutrition"],
+  "Pre-Technical Studies": ["Foundations of Pre-Technical Studies", "Communication and Production", "Materials and Tools", "Technical Drawing"],
+  "Creative Arts and Sports": ["Visual Arts", "Performing Arts", "Sports and Games"],
+  "Christian Religious Education": ["The Bible", "Christian Living", "Christian Values"],
+  "Hindu Religious Education": ["Beliefs and Teachings", "Hindu Practices", "Values and Relationships"],
+  "Islamic Religious Education": ["Qur'an and Hadith", "Islamic Practices and Values", "Moral Development"],
+  Arabic: ["Listening and Speaking", "Reading", "Writing"],
+  French: ["Listening and Speaking", "Reading", "Writing"],
+  German: ["Listening and Speaking", "Reading", "Writing"],
+  Mandarin: ["Listening and Speaking", "Reading", "Writing"],
+  "Indigenous Language": ["Listening and Speaking", "Reading", "Writing", "Culture and Oral Literature"],
   "Science & Technology": ["Living Things", "Matter", "Energy", "The Environment", "Digital Literacy"],
-  "Social Studies": ["People and Relationships", "Citizenship", "Resources and Economic Activities", "The Environment", "Culture and Heritage"],
   default: ["Foundation concepts", "Knowledge and understanding", "Skills and application", "Values and attitudes", "Project and performance"],
 };
 const subStrandOptions: Record<string, string[]> = {
-  Numbers: ["Whole numbers", "Fractions", "Decimals", "Operations", "Patterns"],
-  Measurement: ["Length", "Mass", "Capacity", "Time", "Money"],
-  Geometry: ["Shapes", "Position and movement", "Angles", "Symmetry", "Construction"],
-  Reading: ["Phonics and fluency", "Comprehension", "Vocabulary", "Information texts", "Literary texts"],
-  Writing: ["Handwriting", "Sentence construction", "Paragraphs", "Functional writing", "Creative writing"],
+  Numbers: ["Integers", "Fractions, decimals and percentages", "Ratio, rate and proportion", "Operations and patterns"],
+  Algebra: ["Algebraic expressions", "Linear equations", "Sequences and patterns"],
+  Measurement: ["Length, area and volume", "Time and money", "Units and conversions"],
+  Geometry: ["Angles and plane figures", "Three-dimensional objects", "Construction and symmetry"],
+  Reading: ["Comprehension", "Fluency", "Vocabulary", "Information texts"],
+  Writing: ["Grammar in use", "Guided writing", "Functional and creative writing"],
+  "Mixtures, Elements and Compounds": ["Mixtures", "Elements", "Compounds"],
+  "Living Things and their Environment": ["The Cell", "Reproduction", "Ecological relationships"],
+  "Force and Energy": ["Pressure", "Transformation of Energy", "Forces and motion"],
+  "Conservation of Resources": ["Soil and water conservation", "Agro-biodiversity"],
+  "Crop Production": ["Land preparation", "Crop establishment", "Crop management"],
+  "Livestock Production": ["Animal nutrition", "Animal health", "Livestock management"],
+  "Foundations of Pre-Technical Studies": ["Workshop safety", "Materials and tools", "Measurement"],
+  "Communication and Production": ["Technical drawing", "Design process", "Entrepreneurship"],
+  "Visual Arts": ["Drawing and design", "Painting", "Crafts"],
+  "Performing Arts": ["Music", "Dance", "Drama"],
+  "Sports and Games": ["Athletics", "Team games", "Movement skills"],
   default: ["Concept development", "Guided practice", "Independent application", "Assessment evidence", "Reflection"],
 };
 
@@ -107,6 +133,47 @@ const demoRows = [
   ["1", "2", "Numbers", "Whole numbers", "Learners compare and order numbers using >, < and =.", "Pair cards, justify comparisons and create a number line.", "What makes one number greater than another?", "Collaboration • Problem solving", "Inclusion", "Respect", "Number line, cards", "Peer assessment", ""],
   ["2", "3", "Measurement", "Length", "Learners estimate and measure length using standard units.", "Measure classroom objects and record results in a table.", "When is an estimate useful?", "Creativity • Self-efficacy", "Safety", "Integrity", "Rulers, objects", "Practical task", ""],
 ];
+
+function markdownToExportHtml(markdown: string): string {
+  const escapeHtml = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  const inline = (value: string) => escapeHtml(value).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/\*(.+?)\*/g, "<em>$1</em>");
+  const lines = markdown.replace(/\r/g, "").split("\n");
+  const html: string[] = [];
+  let tableRows: string[][] = [];
+  let listTag: "ul" | "ol" | null = null;
+  const closeList = () => { if (listTag) { html.push("</" + listTag + ">"); listTag = null; } };
+  const flushTable = () => {
+    if (!tableRows.length) return;
+    const rows = tableRows.filter(row => !row.every(cell => /^:?-{3,}:?$/.test(cell.trim())));
+    if (rows.length) {
+      const [header, ...body] = rows;
+      html.push("<table><thead><tr>" + header.map(cell => "<th>" + inline(cell) + "</th>").join("") + "</tr></thead><tbody>" +
+        body.map(row => "<tr>" + header.map((_, index) => "<td>" + inline(row[index] || "") + "</td>").join("") + "</tr>").join("") + "</tbody></table>");
+    }
+    tableRows = [];
+  };
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (line.startsWith("|") && line.endsWith("|")) { closeList(); tableRows.push(line.slice(1, -1).split("|").map(cell => cell.trim())); continue; }
+    flushTable();
+    if (!line) { closeList(); continue; }
+    const heading = line.match(/^(#{1,3})\s+(.+)$/);
+    if (heading) { closeList(); const level = heading[1].length; html.push("<h" + level + ">" + inline(heading[2]) + "</h" + level + ">"); continue; }
+    if (line.startsWith(">")) { closeList(); html.push("<blockquote>" + inline(line.replace(/^>\s?/, "")) + "</blockquote>"); continue; }
+    const unordered = line.match(/^[-*+]\s+(.+)$/);
+    const ordered = line.match(/^\d+[.)]\s+(.+)$/);
+    if (unordered || ordered) {
+      const nextTag = unordered ? "ul" : "ol";
+      if (listTag !== nextTag) { closeList(); html.push("<" + nextTag + ">"); listTag = nextTag; }
+      html.push("<li>" + inline((unordered || ordered)![1]) + "</li>");
+      continue;
+    }
+    closeList();
+    html.push("<p>" + inline(line) + "</p>");
+  }
+  flushTable(); closeList();
+  return html.join("\n");
+}
 
 function SelectField({ label, value, onChange, options }: { label: string; value: string; onChange: (value: string) => void; options: string[] }) {
   return <label className="field"><span>{label}</span><div className="select-wrap"><select value={value} onChange={e => onChange(e.target.value)}>{options.map(option => <option key={option}>{option}</option>)}</select><ChevronDown size={16} /></div></label>;
@@ -151,6 +218,7 @@ export default function Home() {
   const [mobileNav, setMobileNav] = useState(false);
   const [resourceQuery, setResourceQuery] = useState("");
   const [additionalInstructions, setAdditionalInstructions] = useState("");
+  const [curriculumScope, setCurriculumScope] = useState("");
   const [paymentPhone, setPaymentPhone] = useState("");
   const [paymentStatus, setPaymentStatus] = useState("");
   const [purchaseId, setPurchaseId] = useState<number | null>(null);
@@ -227,6 +295,7 @@ export default function Home() {
       if (typeof draft.teacher === "string") setTeacher(draft.teacher);
       if (typeof draft.school === "string") setSchool(draft.school);
       if (typeof draft.additionalInstructions === "string") setAdditionalInstructions(draft.additionalInstructions);
+      if (typeof draft.curriculumScope === "string") setCurriculumScope(draft.curriculumScope);
     } catch { /* Ignore an invalid or older local draft. */ }
   // Restore the last saved preview once when the workspace opens.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -240,7 +309,7 @@ export default function Home() {
     if (!generated || !generatedContent.trim()) return;
     const timer = window.setTimeout(() => {
       try {
-        localStorage.setItem("britech-latest-draft", JSON.stringify({ level, grade, pathway, subject, strand, subStrand, docType, term, weeks, teacher, school, additionalInstructions, content: generatedContent, savedAt: new Date().toISOString() }));
+        localStorage.setItem("britech-latest-draft", JSON.stringify({ level, grade, pathway, subject, strand, subStrand, docType, term, weeks, teacher, school, additionalInstructions, curriculumScope, content: generatedContent, savedAt: new Date().toISOString() }));
         setLastAutoSaved(new Date());
       } catch { /* Keep the editor usable when device storage is unavailable. */ }
     }, 900);
@@ -314,7 +383,7 @@ export default function Home() {
   const toggleFavorite = (title: string) => setFavoriteTypes(current => current.includes(title) ? current.filter(item => item !== title) : [...current, title]);
   const saveDraft = () => {
     const savedAt = new Date().toISOString();
-    const draft = { level, grade, pathway, subject, strand, subStrand, docType, term, weeks, teacher, school, additionalInstructions, content: generatedContent, savedAt };
+    const draft = { level, grade, pathway, subject, strand, subStrand, docType, term, weeks, teacher, school, additionalInstructions, curriculumScope, content: generatedContent, savedAt };
     try { localStorage.setItem("britech-latest-draft", JSON.stringify(draft)); } catch { setGenerationError("Unable to save this draft. Check available storage on your device."); return; }
     const item = { id: `${Date.now()}`, title: docType, content: generatedContent, savedAt, meta: `${grade} · ${subject} · ${term}` };
     const next = [item, ...recentDocuments.filter(doc => !(doc.title === item.title && doc.meta === item.meta))].slice(0, 50);
@@ -345,16 +414,35 @@ export default function Home() {
     if (!Number.isInteger(weekCount) || weekCount < 1 || weekCount > 52) { setGenerationError("Teaching weeks must be a whole number between 1 and 52."); return; }
     if (!subject.trim()) { setGenerationError("Choose a learning area or subject before generating."); return; }
     setGenerationError("");
-    const planningDetails = `Curriculum focus: Strand ${strand}; Sub-strand ${subStrand}. Academic year: ${academicYear}. Lessons per week: ${lessonsPerWeek}. Lesson duration: ${lessonDuration} minutes. Starting week: ${startWeek}. Calendar dates: ${calendarDates || "Teacher to confirm"}. Available resources: ${availableResources || "Teacher to confirm"}. Preferred methodology: ${methodology}. Assessment approach: ${assessmentApproach}. Core competencies: ${competencies}. PCIs and values: ${pciValues}. Layout: ${documentLayout}.`;
+    const planningDetails = `Curriculum focus: Strand ${strand}; Sub-strand ${subStrand}. Additional curriculum scope: ${curriculumScope || "Teacher to confirm the complete term coverage from the current KICD design"}. Academic year: ${academicYear}. Lessons per week: ${lessonsPerWeek}. Lesson duration: ${lessonDuration} minutes. Starting week: ${startWeek}. Calendar dates: ${calendarDates || "Teacher to confirm"}. Available resources: ${availableResources || "Teacher to confirm"}. Preferred methodology: ${methodology}. Assessment approach: ${assessmentApproach}. Core competencies: ${competencies}. PCIs and values: ${pciValues}. Layout: ${documentLayout}.`;
     generateDocument.mutate({ level, grade, pathway, subject, docType, term, weeks: weekCount, teacher, school, additionalInstructions: `${planningDetails}\n${additionalInstructions}` });
   };
   const downloadWord = () => {
     if (!generatedContent.trim()) { setGenerationError("Generate a document before downloading it."); return; }
     if (!paymentVerified || !purchaseId) { setPaymentStatus("Complete the M-Pesa payment first. Downloads unlock automatically after backend verification."); return; }
     const escapeHtml = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-    const content = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(docType)}</title><style>body{font-family:Arial,sans-serif;line-height:1.55;color:#172033;margin:32px}h1{color:#173f35}pre{white-space:pre-wrap;font:inherit}</style></head><body><h1>${escapeHtml(docType)}</h1><p>${escapeHtml(level)} · ${escapeHtml(grade)} · ${escapeHtml(subject)}</p><p>${escapeHtml(school)} · ${escapeHtml(teacher)} · ${escapeHtml(term)}</p><hr><pre>${escapeHtml(generatedContent)}</pre><footer>BRITECH EDU RESOURCES · Verify official curriculum details before classroom use.</footer></body></html>`;
+    const isWideScheme = docType === "Schemes of Work" || docType === "Annual Teaching Plans";
+    const orientation = isWideScheme ? "landscape" : "portrait";
+    const formattedBody = markdownToExportHtml(generatedContent);
+    const content = \`<!doctype html><html><head><meta charset="utf-8"><title>\${escapeHtml(docType)}</title><style>
+      @page{size:A4 \${orientation};margin:14mm}
+      *{box-sizing:border-box}body{font-family:Arial,Calibri,sans-serif;line-height:1.4;color:#172033;font-size:9pt;margin:0}
+      h1{color:#123d65;text-align:center;font-size:22pt;margin:0 0 8pt}h2{color:#14558f;font-size:15pt;border-bottom:2px solid #d9e8f5;padding-bottom:5pt;margin:16pt 0 7pt}h3{color:#245d83;font-size:12pt;margin:12pt 0 5pt}
+      p{margin:0 0 7pt}ul,ol{margin:4pt 0 9pt 18pt;padding:0}li{margin:0 0 3pt}
+      table{width:100%;border-collapse:collapse;table-layout:auto;margin:9pt 0 14pt;font-size:\${isWideScheme ? "7.1pt" : "8.5pt"}}
+      thead{display:table-header-group}th{background:#123d65;color:#fff;font-weight:700;text-align:left}th,td{border:1px solid #9aaebe;padding:4pt;vertical-align:top;overflow-wrap:anywhere}
+      tbody tr:nth-child(even){background:#f2f7fb}tr{page-break-inside:avoid;break-inside:avoid}
+      blockquote{border-left:3px solid #d49a18;background:#fff8e8;padding:8pt 10pt;margin:9pt 0;color:#66552f}
+      .document-cover{text-align:center;border-bottom:3pt solid #1264b2;padding:10pt 0 14pt;margin-bottom:14pt}
+      .brandline{font-size:9pt;letter-spacing:1.4pt;font-weight:800;color:#1264b2}.meta{color:#526b80;font-size:9pt;margin-top:6pt}
+      .footer{border-top:1px solid #dce7f2;margin-top:20pt;padding-top:7pt;color:#71849a;font-size:8pt;text-align:center}
+    </style></head><body>
+      <div class="document-cover"><div class="brandline">BRITECH EDU RESOURCES · BRIAN TECH EDUCATION</div><h1>\${escapeHtml(docType)}</h1><p class="meta">\${escapeHtml(level)} · \${escapeHtml(grade)} · \${escapeHtml(subject)} · \${escapeHtml(term)}</p><p class="meta">\${escapeHtml(school || "School to be completed")} · \${escapeHtml(teacher || "Teacher to be completed")} · Academic year \${escapeHtml(academicYear)}</p></div>
+      \${formattedBody}
+      <div class="footer">Teacher-editable CBE planning resource · Verify the current KICD curriculum design and KNEC assessment guidance before classroom use.</div>
+    </body></html>\`;
     const url = URL.createObjectURL(new Blob([content], { type: "application/msword;charset=utf-8" }));
-    const link = document.createElement("a"); link.href = url; link.download = `${docType.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}.doc`; document.body.appendChild(link); link.click(); link.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const link = document.createElement("a"); link.href = url; link.download = \`\${docType.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-\${grade.toLowerCase().replace(/\s+/g, "-")}-\${term.toLowerCase().replace(/\s+/g, "-")}.doc\`; document.body.appendChild(link); link.click(); link.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   const submitPasswordChange = () => {
     setAccountMessage("");
@@ -425,14 +513,14 @@ export default function Home() {
             <div className="panel-heading"><div><span className="panel-kicker">STEP {String(activeStep).padStart(2, "0")}</span><h2>{activeStep === 1 ? "Set your curriculum context" : activeStep === 2 ? "Choose what to create" : "Build and preview"}</h2></div><span className="progress-copy">{activeStep} of 3</span></div>
             {activeStep === 1 && <div className="form-stack"><div className="field-block"><span className="field-label">Curriculum section</span><div className="level-cards">{(Object.keys(gradeOptions) as Level[]).map(item => <button key={item} className={cn("level-card", level === item && "selected")} onClick={() => changeLevel(item)}><span className="level-icon"><SectionIcon level={item} /></span><span><strong>{item}</strong><small>{item === "Primary School" ? "PP1 — Grade 6" : item === "Junior School" ? "Grade 7 — 9" : "Grade 10 — 12"}</small></span>{level === item && <Check size={16} className="selected-check" />}</button>)}</div></div><div className="form-grid"><SelectField label="Grade" value={grade} onChange={changeGrade} options={gradeList} />{level === "Senior School" && <SelectField label="Pathway" value={pathway} onChange={value => changePathway(value as Pathway)} options={Object.keys(pathwaySubjects)} />}<SelectField label="Learning area / subject" value={subject} onChange={resetCurriculumFocus} options={subjectList} /><SelectField label="Strand" value={strand} onChange={value => { setStrand(value); setSubStrand((subStrandOptions[value] ?? subStrandOptions.default)[0]); }} options={strands} /><SelectField label="Sub-strand" value={subStrand} onChange={setSubStrand} options={subStrands} /></div><div className="form-actions"><span className="helper-text"><ShieldCheck size={14} /> Curriculum-aware choices</span><Button onClick={() => setActiveStep(2)}>Continue to resource <ArrowRight size={16} /></Button></div></div>}
             {activeStep === 2 && <div className="form-stack"><div className="document-search"><Search size={17} /><input placeholder="Search resource types" value={resourceQuery} onChange={e => setResourceQuery(e.target.value)} /><span>{visibleDocumentTypes.length} of {documentTypes.length}</span></div><div className="document-filter-row"><button className={cn(!favoritesOnly && "active")} onClick={() => setFavoritesOnly(false)}>All resources</button><button className={cn(favoritesOnly && "active")} onClick={() => setFavoritesOnly(true)}>★ Favourites ({favoriteTypes.length})</button></div><div className="document-list">{visibleDocumentTypes.map(([title, description]) => <div key={title} className="document-option-wrap"><button className={cn("document-option", docType === title && "selected")} onClick={() => setDocType(title)}><span className="doc-icon"><FileText size={17} /></span><span><strong>{title}</strong><small>{description}</small></span>{docType === title && <Check size={16} className="selected-check" />}</button><button className={cn("favorite-toggle", favoriteTypes.includes(title) && "active")} onClick={() => toggleFavorite(title)} aria-label={favoriteTypes.includes(title) ? `Remove ${title} from favourites` : `Add ${title} to favourites`} title="Save as favourite">{favoriteTypes.includes(title) ? "★" : "☆"}</button></div>)}{visibleDocumentTypes.length === 0 && <div className="recent-empty"><Search size={18} /><span><strong>No matching resources</strong><small>Try “assessment”, “plan”, or “scheme”.</small></span></div>}</div><div className="form-actions"><button className="back-link" onClick={() => setActiveStep(1)}>Back</button><Button onClick={() => setActiveStep(3)}>Configure {docType} <ArrowRight size={16} /></Button></div></div>}
-            {activeStep === 3 && <div className="form-stack"><div className="selected-resource"><span className="doc-icon"><FileText size={17} /></span><div><span>Generating for</span><strong>{docType}</strong><small>{level} · {grade} · {subject} · {strand} · {subStrand}</small></div><button onClick={() => setActiveStep(2)}>Change</button></div><div className="form-grid"><SelectField label="Academic term" value={term} onChange={setTerm} options={["Term 1", "Term 2", "Term 3"]} /><label className="field"><span>Teaching weeks</span><input value={weeks} onChange={e => setWeeks(e.target.value)} /></label><label className="field"><span>Teacher name</span><input value={teacher} onChange={e => setTeacher(e.target.value)} /></label><label className="field"><span>School name</span><input value={school} onChange={e => setSchool(e.target.value)} /></label></div><div className="form-grid scheme-preferences"><label className="field"><span>Academic year</span><input value={academicYear} onChange={e => setAcademicYear(e.target.value)} /></label><label className="field"><span>Lessons per week</span><input type="number" min="1" max="20" value={lessonsPerWeek} onChange={e => setLessonsPerWeek(e.target.value)} /></label><label className="field"><span>Lesson duration (minutes)</span><input type="number" min="10" max="240" value={lessonDuration} onChange={e => setLessonDuration(e.target.value)} /></label><label className="field"><span>Starting week</span><input type="number" min="1" max="52" value={startWeek} onChange={e => setStartWeek(e.target.value)} /></label><label className="field"><span>Preferred methodology</span><select value={methodology} onChange={e => setMethodology(e.target.value)}><option>Learner-centred</option><option>Project-based</option><option>Inquiry-based</option><option>Blended learning</option></select></label><label className="field"><span>Assessment approach</span><select value={assessmentApproach} onChange={e => setAssessmentApproach(e.target.value)}><option>Formative and performance-based</option><option>Continuous assessment</option><option>Practical and oral assessment</option><option>Mixed assessment</option></select></label></div>{isScheme && <div className="advanced-options"><div className="advanced-title"><Table2 size={16} /><span><strong>Advanced scheme options</strong><small>These details help us shape a document that fits your school.</small></span></div><div className="chip-row"><button className="choice-chip selected">Learner-centred</button><button className="choice-chip">Project-based</button><button className="choice-chip">Practical & local resources</button></div><div className="form-grid"><label className="field"><span>Calendar dates / school terms</span><input value={calendarDates} onChange={e => setCalendarDates(e.target.value)} placeholder="e.g. 6 Jan–28 Mar" /></label><label className="field"><span>Document layout</span><select value={documentLayout} onChange={e => setDocumentLayout(e.target.value)}><option>Professional table</option><option>Compact table</option><option>Detailed portrait</option><option>Print-ready landscape</option></select></label></div><label className="field"><span>Available learning resources</span><input value={availableResources} onChange={e => setAvailableResources(e.target.value)} placeholder="e.g. textbooks, charts, local materials" /></label><label className="field"><span>Core competencies</span><input value={competencies} onChange={e => setCompetencies(e.target.value)} /></label><label className="field"><span>PCIs and values</span><input value={pciValues} onChange={e => setPciValues(e.target.value)} /></label><textarea value={additionalInstructions} onChange={e => setAdditionalInstructions(e.target.value)} placeholder="Anything else the teacher should consider? e.g. school calendar dates, available resources..." /></div>}<div className="form-actions"><button className="back-link" onClick={() => setActiveStep(2)}>Back</button><Button onClick={requestGeneration} disabled={generateDocument.isPending || !Number(weeks)}><Sparkles size={16} /> {generateDocument.isPending ? "Generating with free AI…" : generated ? "Regenerate preview" : "Generate preview"}</Button></div>{generationError && <p className="generation-error">{generationError}</p>}<div className="draft-actions"><button onClick={saveDraft}><Pencil size={13} /> {draftSaved ? "Draft saved" : "Save draft"}</button><span>{aiProviderStatus.data?.configuredCount ?? 0} external AI provider(s) configured · fallback {aiProviderStatus.data?.fallbackEnabled ? "on" : "off"} · {lastAutoSaved ? `Auto-saved ${lastAutoSaved.toLocaleTimeString()}` : "Autosave ready"}</span></div><p className="form-disclaimer"><LockKeyhole size={13} /> Your draft is private. No account needed to preview.</p></div>}
+            {activeStep === 3 && <div className="form-stack"><div className="selected-resource"><span className="doc-icon"><FileText size={17} /></span><div><span>Generating for</span><strong>{docType}</strong><small>{level} · {grade} · {subject} · {strand} · {subStrand}</small>{level === "Junior School" && <small className="curriculum-source-note">Current KICD Junior School catalogue: 8 common learning areas, religious education options and optional languages.</small>}</div><button onClick={() => setActiveStep(2)}>Change</button></div><div className="form-grid"><SelectField label="Academic term" value={term} onChange={setTerm} options={["Term 1", "Term 2", "Term 3"]} /><label className="field"><span>Teaching weeks</span><input value={weeks} onChange={e => setWeeks(e.target.value)} /></label><label className="field"><span>Teacher name</span><input value={teacher} onChange={e => setTeacher(e.target.value)} /></label><label className="field"><span>School name</span><input value={school} onChange={e => setSchool(e.target.value)} /></label></div><div className="form-grid"><label className="field" style={{ gridColumn: "1 / -1" }}><span>Additional curriculum strands / sub-strands to cover (optional)</span><textarea rows={3} value={curriculumScope} onChange={e => setCurriculumScope(e.target.value)} placeholder={"Add the complete term coverage from the current KICD design, one strand or sub-strand per line."} /><small>Use exact names from the current KICD curriculum design. Any uncertain official learning outcome must be flagged for teacher verification.</small></label></div><div className="form-grid scheme-preferences"><label className="field"><span>Academic year</span><input value={academicYear} onChange={e => setAcademicYear(e.target.value)} /></label><label className="field"><span>Lessons per week</span><input type="number" min="1" max="20" value={lessonsPerWeek} onChange={e => setLessonsPerWeek(e.target.value)} /></label><label className="field"><span>Lesson duration (minutes)</span><input type="number" min="10" max="240" value={lessonDuration} onChange={e => setLessonDuration(e.target.value)} /></label><label className="field"><span>Starting week</span><input type="number" min="1" max="52" value={startWeek} onChange={e => setStartWeek(e.target.value)} /></label><label className="field"><span>Preferred methodology</span><select value={methodology} onChange={e => setMethodology(e.target.value)}><option>Learner-centred</option><option>Project-based</option><option>Inquiry-based</option><option>Blended learning</option></select></label><label className="field"><span>Assessment approach</span><select value={assessmentApproach} onChange={e => setAssessmentApproach(e.target.value)}><option>Formative and performance-based</option><option>Continuous assessment</option><option>Practical and oral assessment</option><option>Mixed assessment</option></select></label></div>{isScheme && <div className="advanced-options"><div className="advanced-title"><Table2 size={16} /><span><strong>Advanced scheme options</strong><small>These details help us shape a document that fits your school.</small></span></div><div className="chip-row"><button className="choice-chip selected">Learner-centred</button><button className="choice-chip">Project-based</button><button className="choice-chip">Practical & local resources</button></div><div className="form-grid"><label className="field"><span>Calendar dates / school terms</span><input value={calendarDates} onChange={e => setCalendarDates(e.target.value)} placeholder="e.g. 6 Jan–28 Mar" /></label><label className="field"><span>Document layout</span><select value={documentLayout} onChange={e => setDocumentLayout(e.target.value)}><option>Professional table</option><option>Compact table</option><option>Detailed portrait</option><option>Print-ready landscape</option></select></label></div><label className="field"><span>Available learning resources</span><input value={availableResources} onChange={e => setAvailableResources(e.target.value)} placeholder="e.g. textbooks, charts, local materials" /></label><label className="field"><span>Core competencies</span><input value={competencies} onChange={e => setCompetencies(e.target.value)} /></label><label className="field"><span>PCIs and values</span><input value={pciValues} onChange={e => setPciValues(e.target.value)} /></label><textarea value={additionalInstructions} onChange={e => setAdditionalInstructions(e.target.value)} placeholder="Anything else the teacher should consider? e.g. school calendar dates, available resources..." /></div>}<div className="form-actions"><button className="back-link" onClick={() => setActiveStep(2)}>Back</button><Button onClick={requestGeneration} disabled={generateDocument.isPending || !Number(weeks)}><Sparkles size={16} /> {generateDocument.isPending ? "Generating with free AI…" : generated ? "Regenerate preview" : "Generate preview"}</Button></div>{generationError && <p className="generation-error">{generationError}</p>}<div className="draft-actions"><button onClick={saveDraft}><Pencil size={13} /> {draftSaved ? "Draft saved" : "Save draft"}</button><span>{aiProviderStatus.data?.configuredCount ?? 0} external AI provider(s) configured · fallback {aiProviderStatus.data?.fallbackEnabled ? "on" : "off"} · {lastAutoSaved ? `Auto-saved ${lastAutoSaved.toLocaleTimeString()}` : "Autosave ready"}</span></div><p className="form-disclaimer"><LockKeyhole size={13} /> Your draft is private. No account needed to preview.</p></div>}
           </div>
           <div className="preview-panel">
-            <div className="preview-toolbar"><div><span className="panel-kicker">LIVE PREVIEW</span><strong>{generated ? `${docType} · ${term}` : "Your document will appear here"}</strong></div><div className="preview-tools"><button className="icon-btn" title="Edit" onClick={() => setEditing(!editing)} disabled={!generated}><Pencil size={15} /></button><button className="icon-btn" title="Regenerate document" onClick={requestGeneration} disabled={!generated || generateDocument.isPending}><RefreshCw size={15} /></button><button className="icon-btn" title="Clear preview" onClick={() => { if (window.confirm("Clear the current generated preview? Your saved drafts will remain available.")) { setGenerated(false); setGeneratedContent(""); setEditing(false); setDraftSaved(false); } }} disabled={!generated}><X size={15} /></button><select aria-label="Preview text size" value={previewScale} onChange={e => setPreviewScale(e.target.value)}><option>90%</option><option>100%</option><option>110%</option><option>125%</option></select></div></div>
+            <div className="preview-toolbar"><div><span className="panel-kicker">LIVE PREVIEW</span><strong>{generated ? `${docType} · ${term}` : "Your document will appear here"}</strong></div><div className="preview-tools"><button className="icon-btn" title="Edit" onClick={() => setEditing(!editing)} disabled={!generated}><Pencil size={15} /></button><button className="icon-btn" title="Regenerate document" onClick={requestGeneration} disabled={!generated || generateDocument.isPending}><RefreshCw size={15} /></button><button className="icon-btn" title="Clear preview" onClick={() => { if (window.confirm("Clear the current generated preview? Your saved drafts will remain available.")) { setGenerated(false); setGeneratedContent(""); setEditing(false); setDraftSaved(false); } }} disabled={!generated}><X size={15} /></button><select aria-label="Preview text size" value={previewScale} onChange={e => setPreviewScale(e.target.value)}><option>80%</option><option>90%</option><option>100%</option><option>110%</option><option>125%</option><option>150%</option></select></div></div>
             {!generated ? <div className="preview-empty"><div className="empty-illustration"><FileText size={34} /></div><h3>A clearer plan starts here.</h3><p>Choose your context and a resource type. We will shape a structured preview before you spend a shilling.</p><div className="empty-points"><span><Check size={13} /> Editable draft</span><span><Check size={13} /> Page-ready layout</span><span><Check size={13} /> Pay after review</span></div></div> : (
               <div className="paper-wrap">
                 <article className="paper"><div className="paper-topline"><span>BRITECH EDU RESOURCES</span><span>{term} · {new Date().getFullYear()}</span></div><div className="paper-title"><span className="paper-label">{level.toUpperCase()} · {grade.toUpperCase()}</span><h3>{docType}</h3><p>{subject} · {school} · {teacher}</p></div><div className="paper-meta"><span><b>Academic year</b> {academicYear}</span><span><b>Term</b> {term}</span><span><b>Weeks</b> {weeks}</span></div><div className="paper-rule" />
-                  {generatedContent ? (editing ? <textarea aria-label="Edit generated document" className="document-editor" value={generatedContent} onChange={e => setGeneratedContent(e.target.value)} /> : <div className="ai-document-preview" style={{ fontSize: previewScale === "90%" ? "12px" : previewScale === "110%" ? "15px" : previewScale === "125%" ? "17px" : "13px" }}>{generatedContent}</div>) : isScheme ? <div className="table-scroll"><table><thead><tr>{["Week", "Lesson", "Strand / sub-strand", "Specific learning outcomes", "Suggested experiences", "Assessment"].map(label => <th key={label}>{label}</th>)}</tr></thead><tbody>{demoRows.map(row => <tr key={row[0] + row[1]}>{row.slice(0, 2).map(cell => <td key={cell}>{cell}</td>)}<td><strong>{row[2]}</strong><br />{row[3]}</td><td>{editing ? <textarea defaultValue={row[4]} /> : row[4]}</td><td>{row[11]}</td></tr>)}</tbody></table></div> : <div className="generic-preview"><h4>Learning intention</h4><p>Learners will connect the topic to a real classroom context and explain their thinking using appropriate subject language.</p><h4>Teacher preparation</h4><p>Prepare learner-friendly examples, locally available materials and a short check for understanding.</p><div className="note-box"><strong>Curriculum check</strong><span>{additionalInstructions || "Generate a preview to create editable content for this resource."}</span></div></div>}
+                  {generatedContent ? (editing ? <textarea aria-label="Edit generated document" className="document-editor" value={generatedContent} onChange={e => setGeneratedContent(e.target.value)} /> : <div className="ai-document-preview" style={{ fontSize: previewScale === "80%" ? "11px" : previewScale === "90%" ? "12px" : previewScale === "110%" ? "15px" : previewScale === "125%" ? "17px" : previewScale === "150%" ? "20px" : "13px" }}><Streamdown>{generatedContent}</Streamdown></div>) : isScheme ? <div className="table-scroll"><table><thead><tr>{["Week", "Lesson", "Strand / sub-strand", "Specific learning outcomes", "Suggested experiences", "Assessment"].map(label => <th key={label}>{label}</th>)}</tr></thead><tbody>{demoRows.map(row => <tr key={row[0] + row[1]}>{row.slice(0, 2).map(cell => <td key={cell}>{cell}</td>)}<td><strong>{row[2]}</strong><br />{row[3]}</td><td>{editing ? <textarea defaultValue={row[4]} /> : row[4]}</td><td>{row[11]}</td></tr>)}</tbody></table></div> : <div className="generic-preview"><h4>Learning intention</h4><p>Learners will connect the topic to a real classroom context and explain their thinking using appropriate subject language.</p><h4>Teacher preparation</h4><p>Prepare learner-friendly examples, locally available materials and a short check for understanding.</p><div className="note-box"><strong>Curriculum check</strong><span>{additionalInstructions || "Generate a preview to create editable content for this resource."}</span></div></div>}
                   <div className="paper-footer"><span>{paymentVerified ? "Payment verified · Download ready" : "Draft preview · Not yet purchased"}</span><span>{wordCount.toLocaleString()} words · Page preview</span></div>
                 </article>
                 <div className="document-stats"><span>{wordCount.toLocaleString()} words</span><span>~{Math.max(1, Math.ceil(wordCount / 200))} min read</span><span>{generatedContent.length.toLocaleString()} characters</span></div><div className="preview-bottom"><div><span className="price-label">{paymentVerified ? "DOWNLOAD UNLOCKED" : "PREVIEW FIRST"}</span><strong>{priceQuery.isLoading ? "Loading…" : priceQuery.data?.isActive ? `KSh ${Number(priceQuery.data.amountKes).toLocaleString("en-KE")}` : "Price unavailable"}</strong><small>One-time verified document purchase</small></div><div className="preview-actions"><button onClick={copyDocument} title="Copy generated document"><Pencil size={14} /> Copy</button><button onClick={downloadText} title="Download text after payment"><Download size={14} /> TXT</button><button onClick={downloadWord} title={paymentVerified ? "Download editable Word-compatible document" : "Pay to unlock Word download"} disabled={!generatedContent.trim()}><FileText size={14} /> {paymentVerified ? "Word" : "Pay to download"}</button><button onClick={() => { if (paymentVerified && purchaseId) window.print(); else setPaymentStatus("Complete the M-Pesa payment first. Downloads unlock automatically after backend verification."); }} title="Print or save as PDF"><Download size={14} /> PDF / Print</button><Button onClick={() => setPaymentStatus(paymentStatus ? "" : "Enter your M-Pesa number below to request payment.")} disabled={paymentVerified}><Send size={15} /> {paymentVerified ? "Paid" : "Pay with M-Pesa"}</Button></div></div>
