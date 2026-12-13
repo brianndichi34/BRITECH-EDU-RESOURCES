@@ -234,6 +234,9 @@ export async function listDocumentPrices() {
 export async function getPricingForDocument(documentType: string) {
   const db = await getDb();
   if (!db) return undefined;
+  // First-time document categories are purchasable at the KSh 1 default.
+  // Existing administrator-configured prices are never overwritten.
+  await db.insert(pricing).values({ documentType, amountKes: "1", isActive: true }).onConflictDoNothing({ target: pricing.documentType });
   const [row] = await db.select().from(pricing).where(eq(pricing.documentType, documentType)).limit(1);
   return row;
 }
