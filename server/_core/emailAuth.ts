@@ -16,7 +16,15 @@ function normalizeEmail(value: unknown): string {
   return typeof value === "string" ? value.trim().toLowerCase() : "";
 }
 
-function normalizeKenyanPhone(value: unknown): string {\n  const raw = typeof value === "string" ? value.trim() : "";\n  const digits = raw.replace(/[\\s()-]/g, "");\n  const normalized = digits.startsWith("+") ? digits : digits.startsWith("254") ? `+${digits}` : digits.startsWith("0") ? `+254${digits.slice(1)}` : `+254${digits}`;\n  if (!/^\\+254[17]\\d{8}$/.test(normalized)) throw new Error("Enter a valid Kenyan mobile number, e.g. 0712 345 678.");\n  return normalized;\n}\n\nfunction configuredAdminEmail(): string {
+function normalizeKenyanPhone(value: unknown): string {
+  const raw = typeof value === "string" ? value.trim() : "";
+  const digits = raw.replace(/[\s()-]/g, "");
+  const normalized = digits.startsWith("+") ? digits : digits.startsWith("254") ? `+${digits}` : digits.startsWith("0") ? `+254${digits.slice(1)}` : `+254${digits}`;
+  if (!/^\+254[17]\d{8}$/.test(normalized)) throw new Error("Enter a valid Kenyan mobile number, e.g. 0712 345 678.");
+  return normalized;
+}
+
+function configuredAdminEmail(): string {
   return (process.env.BRITECH_ADMIN_EMAIL ?? "").trim().toLowerCase();
 }
 
