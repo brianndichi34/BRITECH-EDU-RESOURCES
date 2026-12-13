@@ -43,6 +43,9 @@ async function ensureEmailAuthSchema() {
         "openId" VARCHAR(64) NOT NULL UNIQUE,
         "name" TEXT,
         "email" VARCHAR(320),
+        "phone" VARCHAR(20),
+        "passwordResetTokenHash" VARCHAR(128),
+        "passwordResetExpiresAt" TIMESTAMP,
         "loginMethod" VARCHAR(128),
         "passwordHash" VARCHAR(255),
         "passwordExpiresAt" TIMESTAMP,
@@ -58,6 +61,9 @@ async function ensureEmailAuthSchema() {
         ADD COLUMN IF NOT EXISTS "openId" VARCHAR(64),
         ADD COLUMN IF NOT EXISTS "name" TEXT,
         ADD COLUMN IF NOT EXISTS "email" VARCHAR(320),
+        ADD COLUMN IF NOT EXISTS "phone" VARCHAR(20),
+        ADD COLUMN IF NOT EXISTS "passwordResetTokenHash" VARCHAR(128),
+        ADD COLUMN IF NOT EXISTS "passwordResetExpiresAt" TIMESTAMP,
         ADD COLUMN IF NOT EXISTS "loginMethod" VARCHAR(128),
         ADD COLUMN IF NOT EXISTS "passwordHash" VARCHAR(255),
         ADD COLUMN IF NOT EXISTS "passwordExpiresAt" TIMESTAMP,
@@ -69,6 +75,7 @@ async function ensureEmailAuthSchema() {
     `);
     await activePool.query(`CREATE UNIQUE INDEX IF NOT EXISTS "users_openId_unique" ON "users" ("openId")`);
     await activePool.query(`CREATE INDEX IF NOT EXISTS "users_email_idx" ON "users" ("email")`);
+    await activePool.query(`CREATE UNIQUE INDEX IF NOT EXISTS "users_phone_unique" ON "users" ("phone") WHERE "phone" IS NOT NULL`);
   })().catch((error) => {
     schemaReady = null;
     console.error("[Database] PostgreSQL schema initialization failed:", error);
@@ -106,6 +113,14 @@ export async function getUserByOpenId(openId: string) {
   return rows[0];
 }
 
+export async function getUserByPhone(phone: string) {
+  await ensureEmailAuthSchema();
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const rows = await db.select().from(users).where(eq(users.phone, phone)).limit(1);
+  return rows[0];
+}
+
 export async function getUserByEmail(email: string) {
   await ensureEmailAuthSchema();
   const db = await getDb();
@@ -121,6 +136,21 @@ export async function setTemporaryPassword(userId: number, passwordHash: string,
   await db.update(users).set({ passwordHash, passwordExpiresAt: expiresAt, mustChangePassword: true }).where(eq(users.id, userId));
 }
 
+export async function setPasswordResetToken(userId: number, tokenHash: string, expiresAt: Date) {
+  await ensureEmailAuthSchema();
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.update(users).set({ passwordResetTokenHash: tokenHash, passwordResetExpiresAt: expiresAt, updatedAt: new Date() }).where(eq(users.id, userId));
+}
+
+export async function getUserByResetTokenHash(tokenHash: string) {
+  await ensureEmailAuthSchema();
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const rows = await db.select().from(users).where(eq(users.passwordResetTokenHash, tokenHash)).limit(1);
+  return rows[0];
+}
+
 export async function setAccountPassword(userId: number, passwordHash: string) {
   await ensureEmailAuthSchema();
   const db = await getDb();
@@ -133,13 +163,13 @@ export async function setAccountPassword(userId: number, passwordHash: string) {
   }).where(eq(users.id, userId));
 }
 
-export async function createEmailUser(email: string, name: string, role: "user" | "admin", referredByCode?: string): Promise<NonNullable<Awaited<ReturnType<typeof getUserByOpenId>>>> {
+export async function createEmailUser(email: string, name: string, role: "user" | "admin", referredByCode?: string, phone?: string): Promise<NonNullable<Awaited<ReturnType<typeof getUserByOpenId>>>> {
   await ensureEmailAuthSchema();
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   const openId = `email:${email}`;
   const loginMethod = referredByCode ? `temporary-password|ref:${referredByCode.slice(0, 24)}` : "temporary-password";
-  await db.insert(users).values({ openId, email, name, role, loginMethod });
+  await db.insert(users).values({ openId, email, name, role, loginMethod, phone: phone ?? null });
   const created = await getUserByOpenId(openId);
   if (!created) throw new Error("Unable to create the account.");
   return created;
