@@ -254,6 +254,108 @@ export async function listPaymentSummary() {
 }
 
 
+
+let mpesaTestSchemaReady: Promise<void> | null = null;
+async function ensureMpesaTestSchema() {
+  if (mpesaTestSchemaReady) return mpesaTestSchemaReady;
+  mpesaTestSchemaReady = (async () => {
+    const activePool = getPool();
+    if (!activePool) throw new Error("DATABASE_URL is not configured.");
+    await activePool.query(`
+      CREATE TABLE IF NOT EXISTS "mpesa_test_transactions" (
+        "id" SERIAL PRIMARY KEY,
+        "admin_user_id" INTEGER NOT NULL,
+        "phone_number" VARCHAR(20) NOT NULL,
+        "amount_kes" NUMERIC(12,0) NOT NULL,
+        "status" VARCHAR(20) NOT NULL DEFAULT 'pending',
+        "checkout_request_id" VARCHAR(128) UNIQUE,
+        "merchant_request_id" VARCHAR(128),
+        "mpesa_receipt" VARCHAR(64),
+        "result_description" TEXT,
+        "created_at" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "verified_at" TIMESTAMP
+      )
+    `);
+    await activePool.query(`CREATE INDEX IF NOT EXISTS "mpesa_test_created_idx" ON "mpesa_test_transactions" ("created_at" DESC)`);
+  })().catch(error => { mpesaTestSchemaReady = null; throw error; });
+  return mpesaTestSchemaReady;
+}
+
+export async function createMpesaTestTransaction(input: { adminUserId: number; phoneNumber: string; amountKes: string }) {
+  await ensureMpesaTestSchema();
+  const activePool = getPool();
+  if (!activePool) throw new Error("Database is not available.");
+  const result = await activePool.query(
+    `INSERT INTO "mpesa_test_transactions" ("admin_user_id", "phone_number", "amount_kes") VALUES ($1, $2, $3) RETURNING "id", "phone_number" AS "phoneNumber", "amount_kes" AS "amountKes", "status", "created_at" AS "createdAt"`,
+    [input.adminUserId, input.phoneNumber, input.amountKes]
+  );
+  return result.rows[0] as { id: number; phoneNumber: string; amountKes: string; status: string; createdAt: Date };
+}
+
+export async function attachMpesaTestCheckout(input: { testId: number; checkoutRequestId: string; merchantRequestId?: string }) {
+  await ensureMpesaTestSchema();
+  const activePool = getPool();
+  if (!activePool) throw new Error("Database is not available.");
+  await activePool.query(
+    `UPDATE "mpesa_test_transactions" SET "checkout_request_id" = $2, "merchant_request_id" = $3 WHERE "id" = $1`,
+    [input.testId, input.checkoutRequestId, input.merchantRequestId ?? null]
+  );
+}
+
+export async function updateMpesaTestResult(input: { checkoutRequestId: string; status: "success" | "failed"; receipt?: string; resultDescription?: string }) {
+  await ensureMpesaTestSchema();
+  const activePool = getPool();
+  if (!activePool) throw new Error("Database is not available.");
+  const result = await activePool.query(
+    `UPDATE "mpesa_test_transactions" SET "status" = $2, "mpesa_receipt" = $3, "result_description" = $4, "verified_at" = CASE WHEN $2 = 'success' THEN CURRENT_TIMESTAMP ELSE NULL END WHERE "checkout_request_id" = $1 AND "status" = 'pending' RETURNING "id"`,
+    [input.checkoutRequestId, input.status, input.receipt ?? null, input.resultDescription ?? null]
+  );
+  return { updated: result.rowCount === 1 };
+}
+
+export async function getMpesaTestByCheckout(checkoutRequestId: string) {
+  await ensureMpesaTestSchema();
+  const activePool = getPool();
+  if (!activePool) return undefined;
+  const result = await activePool.query(
+    `SELECT "id", "phone_number" AS "phoneNumber", "amount_kes" AS "amountKes", "status", "checkout_request_id" AS "checkoutRequestId" FROM "mpesa_test_transactions" WHERE "checkout_request_id" = $1 LIMIT 1`,
+    [checkoutRequestId]
+  );
+  return result.rows[0] as { id: number; phoneNumber: string; amountKes: string; status: string; checkoutRequestId: string } | undefined;
+}
+
+export async function getMpesaTestTransaction(testId: number) {
+  await ensureMpesaTestSchema();
+  const activePool = getPool();
+  if (!activePool) return undefined;
+  const result = await activePool.query(
+    `SELECT "id", "phone_number" AS "phoneNumber", "amount_kes" AS "amountKes", "status", "checkout_request_id" AS "checkoutRequestId", "merchant_request_id" AS "merchantRequestId", "mpesa_receipt" AS "mpesaReceipt", "result_description" AS "resultDescription", "created_at" AS "createdAt", "verified_at" AS "verifiedAt" FROM "mpesa_test_transactions" WHERE "id" = $1 LIMIT 1`,
+    [testId]
+  );
+  return result.rows[0];
+}
+
+export async function failMpesaTestInitiation(testId: number, message: string) {
+  await ensureMpesaTestSchema();
+  const activePool = getPool();
+  if (!activePool) throw new Error("Database is not available.");
+  await activePool.query(
+    `UPDATE "mpesa_test_transactions" SET "status" = 'failed', "result_description" = $2 WHERE "id" = $1 AND "status" = 'pending'`,
+    [testId, message.slice(0, 1000)]
+  );
+}
+
+export async function listMpesaTestTransactions() {
+  await ensureMpesaTestSchema();
+  const activePool = getPool();
+  if (!activePool) return [];
+  const result = await activePool.query(
+    `SELECT "id", "phone_number" AS "phoneNumber", "amount_kes" AS "amountKes", "status", "checkout_request_id" AS "checkoutRequestId", "mpesa_receipt" AS "mpesaReceipt", "result_description" AS "resultDescription", "created_at" AS "createdAt", "verified_at" AS "verifiedAt" FROM "mpesa_test_transactions" ORDER BY "created_at" DESC LIMIT 30`
+  );
+  return result.rows;
+}
+
+
 /** Promote an account only after the caller has verified the server-side admin email allowlist. */
 export async function promoteUserToAdmin(userId: number): Promise<void> {
   await ensureEmailAuthSchema();
