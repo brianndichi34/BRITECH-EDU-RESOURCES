@@ -24,7 +24,7 @@ The teacher and administrator login dialog supports a 15-minute temporary passwo
 
 The application never logs or stores the temporary password in plaintext. If the email variables are missing, the request is rejected rather than pretending that delivery succeeded. OAuth login remains available as an alternative.
 
-## Free AI document generation
+\n### Account phone numbers, password recovery and email inbox placement\n\nTeacher registration requires a Kenyan mobile number. Numbers are normalized to E.164 format (`+254...`) and uniquely indexed in the users table. Password recovery sends a one-time 48-character code that expires after 30 minutes; only a hash of the code is stored.\n\nApplication code cannot force Gmail, Outlook or other providers to place messages in the inbox. For reliable delivery, verify the exact sending domain used by `EMAIL_FROM` in Resend, publish the DNS records Resend provides (DKIM and SPF), and publish a DMARC TXT record for that same domain. Keep only one SPF record per hostname and merge authorized senders into it rather than creating duplicate SPF records. Start DMARC with a monitoring policy such as `p=none`, review aggregate reports, then tighten the policy after confirming legitimate senders pass alignment. Use a monitored reply-to mailbox and keep the From domain consistent. Resend's domain dashboard is authoritative for exact DNS record names and values.\n\n## Free AI document generation
 
 Document previews use a server-side automatic fallback chain. Add one or more provider API keys as Vercel Production environment variables; keys remain server-only:
 
