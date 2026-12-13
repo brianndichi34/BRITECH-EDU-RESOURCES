@@ -93,7 +93,7 @@ export const appRouter = router({
     }),
     status: publicProcedure.input(z.object({ purchaseId: z.number().int().positive() })).query(({ input }) => getPurchaseStatus(input.purchaseId)),
     adminSummary: adminProcedure.query(() => listPaymentSummary()),
-    updatePrice: adminProcedure.input(z.object({ documentType: z.string().min(1).max(100), amountKes: z.string().regex(/^\d+(\.\d{1,2})?$/), isActive: z.boolean() })).mutation(({ input }) => upsertDocumentPrice(input.documentType, input.amountKes, input.isActive)),
+    updatePrice: adminProcedure.input(z.object({ documentType: z.string().min(1).max(100), amountKes: z.string().regex(/^[1-9]\d*$/).refine(value => Number.isSafeInteger(Number(value)), "Enter a valid whole-shilling amount."), isActive: z.boolean() })).mutation(({ input }) => upsertDocumentPrice(input.documentType, input.amountKes, input.isActive)),
   }),
 
   // TODO: add feature routers here, e.g.
