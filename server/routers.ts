@@ -6,7 +6,7 @@ import { clearDiagnostics, listDiagnostics } from "./_core/diagnostics";
 import { generateTeachingDocument, getAIProviderStatus } from "./_core/aiProviders";
 import { z } from "zod";
 import { attachMpesaTestCheckout, attachPurchaseCheckout, createDocumentPurchase, createMpesaTestTransaction, failMpesaTestInitiation, getMpesaTestTransaction, getPricingForDocument, getPurchaseStatus, listMpesaTestTransactions, listPaymentSummary, listDocumentPrices, getSiteAppearance, saveSiteAppearance, upsertDocumentPrice } from "./db";
-import { initiateTillStkPush, isMpesaConfigured } from "./_core/mpesa";
+import { getMpesaConfigurationStatus, initiateTillStkPush, isMpesaConfigured } from "./_core/mpesa";
 
 export const appRouter = router({
     // if you need to use socket.io, read and register route in server/_core/index.ts, all api should start with '/api/' so that the gateway can route correctly
@@ -78,7 +78,7 @@ export const appRouter = router({
   payments: router({
     price: publicProcedure.input(z.object({ documentType: z.string().min(1).max(100) })).query(({ input }) => getPricingForDocument(input.documentType)),
     listPrices: adminProcedure.query(() => listDocumentPrices()),
-    configuration: publicProcedure.query(() => ({ configured: isMpesaConfigured(), callbackConfigured: Boolean(process.env.MPESA_CALLBACK_URL?.trim()), environment: (process.env.MPESA_ENVIRONMENT ?? "production").toLowerCase() })),
+    configuration: publicProcedure.query(() => getMpesaConfigurationStatus()),
     initiate: publicProcedure.input(z.object({ documentType: z.string().min(1).max(100), level: z.string().min(1).max(40), grade: z.string().min(1).max(20), pathway: z.string().max(50).optional(), subject: z.string().min(1).max(100), title: z.string().min(1).max(255), content: z.string().min(1), phoneNumber: z.string().min(9).max(20) })).mutation(async ({ input, ctx }) => {
       const configuredPrice = await getPricingForDocument(input.documentType);
       if (!configuredPrice?.isActive) throw new Error("This document type is not currently available for purchase.");
