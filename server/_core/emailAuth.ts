@@ -179,7 +179,8 @@ export async function resetAccountPassword(emailInput: unknown, tokenInput: unkn
   await setAccountPassword(user.id, await hashPassword(newPassword));
   return { success: true };
 }
-\nexport async function changeAccountPassword(openId: string, currentPasswordInput: unknown, newPasswordInput: unknown) {
+
+export async function changeAccountPassword(openId: string, currentPasswordInput: unknown, newPasswordInput: unknown) {
   const currentPassword = typeof currentPasswordInput === "string" ? currentPasswordInput : "";
   const newPassword = typeof newPasswordInput === "string" ? newPasswordInput : "";
   if (newPassword.length < 8) throw new Error("Your new password must be at least 8 characters long.");
