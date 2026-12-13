@@ -74,12 +74,13 @@ function localDocument(input: TeachingDocumentInput): string {
   const { level, grade, pathway, subject, docType, term, weeks, teacher, school, additionalInstructions } = input;
   const heading = `# ${docType}\n\n**Learning level:** ${level}  \n**Grade:** ${grade}  \n**Pathway:** ${pathway || "Not applicable"}  \n**Learning area/subject:** ${subject}  \n**Term:** ${term}  \n**Teaching weeks:** ${weeks}  \n**School:** ${school || "To be completed"}  \n**Teacher:** ${teacher || "To be completed"}\n`;
   const note = "\n> **Curriculum accuracy note:** This document was produced by BRITECH's built-in offline template generator because no external AI service was available. Confirm the exact curriculum strand, sub-strand and official learning outcomes against the current KICD curriculum design before use. Replace editable prompts where necessary.\n";
-  const table = (headers: string[], rows: string[][]) => [`| ${headers.join(" | ")} |`, `| ${headers.map(() => "---").join(" | ")} |`, ...rows.map(row => `| ${row.map(x => x.replace(/\\|/g, "/").replace(/\\n/g, " ")).join(" | ")} |`)].join("\n");
-  const lessonsPerWeek = Math.max(1, Math.min(20, Number(additionalInstructions.match(/Lessons per week:\s*(\d+)/i)?.[1] || 5)));
-  const focus = additionalInstructions.match(/Curriculum focus: Strand ([^;]+); Sub-strand ([^.]+)\./i);
+  const table = (headers: string[], rows: string[][]) => [`| ${headers.join(" | ")} |`, `| ${headers.map(() => "---").join(" | ")} |`, ...rows.map(row => `| ${row.map(x => x.replace(/\|/g, "/").replace(/\n/g, " ")).join(" | ")} |`)].join("\n");
+  const planningText = additionalInstructions || "";
+  const lessonsPerWeek = Math.max(1, Math.min(20, Number(planningText.match(/Lessons per week:\s*(\d+)/i)?.[1] || 5)));
+  const focus = planningText.match(/Curriculum focus: Strand ([^;]+); Sub-strand ([^.]+)\./i);
   const strandFocus = focus?.[1]?.trim() || "Teacher to confirm from the KICD design";
   const subStrandFocus = focus?.[2]?.trim() || "Teacher to confirm from the KICD design";
-  const scopeMatch = additionalInstructions.match(/Additional curriculum scope: (.*?)(?:\. Academic year:|$)/i);
+  const scopeMatch = planningText.match(/Additional curriculum scope: ([\s\S]*?)(?:\. Academic year:|$)/i);
   const additionalScope = scopeMatch?.[1]?.trim();
   const scopeItems = additionalScope && !additionalScope.startsWith("Teacher to confirm")
     ? additionalScope.split(/[,\n;]+/).map(item => item.trim()).filter(Boolean)
