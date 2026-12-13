@@ -240,3 +240,31 @@ button:disabled{cursor:not-allowed;opacity:.55}
 @media(max-width:850px){.toolkit-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:520px){.teacher-toolkit{padding:15px;margin:15px 0}.toolkit-heading{flex-direction:column}.toolkit-heading h2{font-size:19px}.toolkit-grid{grid-template-columns:1fr}.toolkit-item{padding:11px}}
 @media(prefers-reduced-motion:reduce){.toolkit-item{transition:none}.toolkit-item:hover{transform:none}}
+
+
+/* CBE scheme preview and export: readable Markdown, wide tables and print-ready pages */
+.ai-document-preview{white-space:normal;overflow-wrap:anywhere;word-break:normal;line-height:1.55}
+.ai-document-preview h1,.ai-document-preview h2,.ai-document-preview h3,.ai-document-preview h4{font-family:Georgia,serif;color:#123d65;line-height:1.25;margin:18px 0 8px}
+.ai-document-preview h1{font-size:22px;text-align:center;border-bottom:3px solid #d49a18;padding-bottom:10px}
+.ai-document-preview h2{font-size:17px;border-bottom:1px solid #dce7f2;padding-bottom:6px}
+.ai-document-preview h3{font-size:14px}
+.ai-document-preview p,.ai-document-preview li{font-size:inherit;color:#40586d;line-height:1.55}
+.ai-document-preview blockquote{margin:12px 0;padding:10px 13px;border-left:4px solid #d49a18;background:#fff8e8;color:#6c5b38}
+.ai-document-preview table{width:100%;min-width:760px;border-collapse:collapse;margin:12px 0 18px;font-size:9px;table-layout:auto}
+.ai-document-preview thead{display:table-header-group}
+.ai-document-preview th{background:#123d65;color:#fff;font-weight:800;text-align:left;padding:8px 6px;border:1px solid #9db1c4;vertical-align:top}
+.ai-document-preview td{padding:7px 6px;border:1px solid #d4e0ea;vertical-align:top;line-height:1.4;color:#344e63}
+.ai-document-preview tbody tr:nth-child(even){background:#f2f7fb}
+.ai-document-preview pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.curriculum-source-note{display:block!important;margin-top:5px;color:#42749d!important;font-size:9px!important;line-height:1.45}
+@media print{
+  @page{size:A4 landscape;margin:12mm}
+  .paper-wrap{overflow:visible!important;background:#fff!important;padding:0!important}
+  .paper{width:100%!important;max-width:none!important;min-height:0!important;padding:0!important;box-shadow:none!important;border:0!important}
+  .ai-document-preview{max-height:none!important;overflow:visible!important;padding:0!important;border:0!important;font-size:8pt!important;line-height:1.35!important}
+  .ai-document-preview table{width:100%!important;min-width:0!important;font-size:6.5pt!important;table-layout:fixed!important;break-inside:auto}
+  .ai-document-preview th,.ai-document-preview td{padding:3pt!important;overflow-wrap:anywhere!important}
+  .ai-document-preview tr{break-inside:avoid!important;page-break-inside:avoid!important}
+  .ai-document-preview h1,.ai-document-preview h2,.ai-document-preview h3{break-after:avoid-page;page-break-after:avoid}
+  .paper-title{break-after:avoid-page}
+}
