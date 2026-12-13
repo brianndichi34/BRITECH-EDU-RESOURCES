@@ -41,6 +41,9 @@ export default function Admin() {
     }
   });
   const [saved, setSaved] = useState(false);
+  const [pricingTab, setPricingTab] = useState<"individual" | "bulk">("individual");
+  const [selectedResources, setSelectedResources] = useState<string[]>(resources);
+  const [bulkPrice, setBulkPrice] = useState("2");
   const [settingsError, setSettingsError] = useState("");
   const [loginOpen, setLoginOpen] = useState(true);
   const [logCategory, setLogCategory] = useState("all");
@@ -74,8 +77,8 @@ export default function Admin() {
   }, [pricingList.data]);
   const saveSettings = async () => {
     setSettingsError(""); setSaved(false);
-    const entries = resources.map(resource => ({ documentType: resource, amountKes: prices[resource] || "1", isActive: true }));
-    const invalid = entries.find(item => !/^\\d+$/.test(item.amountKes) || !Number.isSafeInteger(Number(item.amountKes)) || Number(item.amountKes) < 1);
+    const entries = resources.map(resource => ({ documentType: resource, amountKes: prices[resource] || "2", isActive: true }));
+    const invalid = entries.find(item => !/^\d+$/.test(item.amountKes) || !Number.isSafeInteger(Number(item.amountKes)) || Number(item.amountKes) < 1);
     if (invalid) { setSettingsError(`Enter a whole-number price of at least KSh 1 for ${invalid.documentType}. M-Pesa STK Push accepts whole shillings.`); return; }
     try {
       await Promise.all(entries.map(item => updatePrice.mutateAsync(item)));
@@ -279,7 +282,33 @@ export default function Admin() {
               </Button>
             </div>
             {settingsError && <p className="admin-appearance-error" role="alert">{settingsError}</p>}
-            <div className="admin-resource-list">
+            <div className="flex flex-wrap gap-2 mb-4" role="tablist" aria-label="Document pricing settings">
+              <Button size="sm" variant={pricingTab === "individual" ? "default" : "outline"} onClick={() => setPricingTab("individual")}>Individual prices</Button>
+              <Button size="sm" variant={pricingTab === "bulk" ? "default" : "outline"} onClick={() => setPricingTab("bulk")}>Bulk price settings</Button>
+            </div>
+            {pricingTab === "bulk" && (
+              <div className="rounded-xl border p-4 mb-4 grid gap-3">
+                <strong>Apply one price to selected documents</strong>
+                <label className="flex items-center gap-2 font-semibold">
+                  <input type="checkbox" checked={selectedResources.length === resources.length} onChange={event => setSelectedResources(event.target.checked ? [...resources] : [])} />
+                  Select all documents ({resources.length})
+                </label>
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+                  {resources.map(resource => (
+                    <label key={resource} className="flex items-center gap-2 text-sm">
+                      <input type="checkbox" checked={selectedResources.includes(resource)} onChange={event => setSelectedResources(current => event.target.checked ? [...current, resource] : current.filter(item => item !== resource))} />
+                      {resource}
+                    </label>
+                  ))}
+                </div>
+                <div className="flex flex-wrap items-end gap-3">
+                  <label className="grid gap-1"><span>Desired price (KSh, whole shillings)</span><input type="number" min="1" step="1" value={bulkPrice} onChange={event => setBulkPrice(event.target.value)} className="border rounded-md px-3 py-2 w-40" /></label>
+                  <Button size="sm" disabled={!selectedResources.length || !/^\d+$/.test(bulkPrice) || !Number.isSafeInteger(Number(bulkPrice)) || Number(bulkPrice) < 1} onClick={() => { setPrices(current => ({ ...current, ...Object.fromEntries(selectedResources.map(resource => [resource, bulkPrice])) })); setSaved(false); setPricingTab("individual"); }}>Apply to selected documents</Button>
+                </div>
+                <small>Choose individual categories or select all documents. Click Save settings to publish the new prices.</small>
+              </div>
+            )}
+            {pricingTab === "individual" && <div className="admin-resource-list">
               {resources.map(resource => (
                 <label key={resource}>
                   <span>
@@ -291,7 +320,7 @@ export default function Admin() {
                     <input
                       value={
                         prices[resource] ||
-                        "1"
+                        "2"
                       }
                       onChange={e => {
                         setSaved(false);
@@ -304,7 +333,7 @@ export default function Admin() {
                   </div>
                 </label>
               ))}
-            </div>
+            </div>}
           </article>
           <article className="admin-card">
             <div className="admin-card-heading">
