@@ -1,4 +1,4 @@
-import { getPurchaseByCheckout, getPurchaseDownload, getPurchaseStatus, updatePurchaseFromCallback } from "../db";
+import { getMpesaTestByCheckout, getPurchaseByCheckout, getPurchaseDownload, getPurchaseStatus, updateMpesaTestResult, updatePurchaseFromCallback } from "../db";
 
 function config() {
   const environment = (process.env.MPESA_ENVIRONMENT ?? "production").toLowerCase();
@@ -40,7 +40,7 @@ async function accessToken() {
   return body.access_token;
 }
 
-export async function initiateTillStkPush(input: { purchaseId: number; amountKes: string; phoneNumber: string }) {
+export async function initiateTillStkPush(input: { purchaseId: number; amountKes: string; phoneNumber: string; accountReference?: string; transactionDesc?: string }) {
   const value = config();
   if (!isMpesaConfigured()) throw new Error("M-Pesa Till payment is not configured on the server.");
   const phoneNumber = normalizeKenyanPhone(input.phoneNumber);
@@ -63,8 +63,8 @@ export async function initiateTillStkPush(input: { purchaseId: number; amountKes
       PartyB: value.shortcode,
       PhoneNumber: phoneNumber,
       CallBackURL: value.callbackUrl,
-      AccountReference: `BRITECH-${input.purchaseId}`,
-      TransactionDesc: "BRITECH teaching document",
+      AccountReference: input.accountReference ?? `BRITECH-${input.purchaseId}`,
+      TransactionDesc: input.transactionDesc ?? "BRITECH teaching document",
     }),
   });
   const body = await response.json().catch(() => ({})) as { ResponseCode?: string; ResponseDescription?: string; CheckoutRequestID?: string; MerchantRequestID?: string };
@@ -76,23 +76,44 @@ export async function handleMpesaCallback(payload: unknown) {
   const callback = (payload as { Body?: { stkCallback?: { CheckoutRequestID?: string; ResultCode?: number; CallbackMetadata?: { Item?: Array<{ Name?: string; Value?: string | number }> } } } })?.Body?.stkCallback;
   if (!callback?.CheckoutRequestID) return { accepted: false };
   const purchase = await getPurchaseByCheckout(callback.CheckoutRequestID);
-  if (!purchase) return { accepted: false };
-  if (purchase.status === "success") return { accepted: true, duplicate: true };
+  if (purchase) {
+    if (purchase.status === "success") return { accepted: true, duplicate: true };
+    if (callback.ResultCode !== 0) {
+      await updatePurchaseFromCallback({ checkoutRequestId: callback.CheckoutRequestID, status: "failed" });
+      return { accepted: true, status: "failed" };
+    }
+    const items = callback.CallbackMetadata?.Item ?? [];
+    const amount = Number(items.find(item => item.Name === "Amount")?.Value ?? 0);
+    const receipt = String(items.find(item => item.Name === "MpesaReceiptNumber")?.Value ?? "");
+    const phone = String(items.find(item => item.Name === "PhoneNumber")?.Value ?? "");
+    const phoneMatches = !phone || String(purchase.phoneNumber).endsWith(phone.slice(-9));
+    if (amount !== Math.round(Number(purchase.amountKes)) || !receipt || !phoneMatches) {
+      await updatePurchaseFromCallback({ checkoutRequestId: callback.CheckoutRequestID, status: "failed" });
+      return { accepted: true, status: "failed" };
+    }
+    await updatePurchaseFromCallback({ checkoutRequestId: callback.CheckoutRequestID, status: "success", receipt });
+    return { accepted: true, status: "success" };
+  }
+
+  // Live admin test payments are deliberately isolated from document purchases.
+  const test = await getMpesaTestByCheckout(callback.CheckoutRequestID);
+  if (!test) return { accepted: false };
+  if (test.status === "success") return { accepted: true, duplicate: true, test: true };
   if (callback.ResultCode !== 0) {
-    await updatePurchaseFromCallback({ checkoutRequestId: callback.CheckoutRequestID, status: "failed" });
-    return { accepted: true, status: "failed" };
+    await updateMpesaTestResult({ checkoutRequestId: callback.CheckoutRequestID, status: "failed", resultDescription: "Safaricom reported that the test payment was not completed." });
+    return { accepted: true, status: "failed", test: true };
   }
   const items = callback.CallbackMetadata?.Item ?? [];
   const amount = Number(items.find(item => item.Name === "Amount")?.Value ?? 0);
   const receipt = String(items.find(item => item.Name === "MpesaReceiptNumber")?.Value ?? "");
   const phone = String(items.find(item => item.Name === "PhoneNumber")?.Value ?? "");
-  const phoneMatches = !phone || String(purchase.phoneNumber).endsWith(phone.slice(-9));
-  if (amount !== Math.round(Number(purchase.amountKes)) || !receipt || !phoneMatches) {
-    await updatePurchaseFromCallback({ checkoutRequestId: callback.CheckoutRequestID, status: "failed" });
-    return { accepted: true, status: "failed" };
+  const phoneMatches = !phone || String(test.phoneNumber).endsWith(phone.slice(-9));
+  if (amount !== Number(test.amountKes) || !receipt || !phoneMatches) {
+    await updateMpesaTestResult({ checkoutRequestId: callback.CheckoutRequestID, status: "failed", resultDescription: "Callback verification failed: amount, phone number or receipt did not match the test request." });
+    return { accepted: true, status: "failed", test: true };
   }
-  await updatePurchaseFromCallback({ checkoutRequestId: callback.CheckoutRequestID, status: "success", receipt });
-  return { accepted: true, status: "success" };
+  await updateMpesaTestResult({ checkoutRequestId: callback.CheckoutRequestID, status: "success", receipt, resultDescription: "Safaricom callback verified. This was an administrator test payment; no document download was unlocked." });
+  return { accepted: true, status: "success", test: true };
 }
 
 export async function getDownloadContent(purchaseId: number) {
