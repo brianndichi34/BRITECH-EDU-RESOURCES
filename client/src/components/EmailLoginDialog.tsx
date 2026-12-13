@@ -8,7 +8,7 @@ import { BookOpen, ShieldCheck, UserRound, X } from "lucide-react";
 export function EmailLoginDialog({ open, onClose, defaultRole = "user" }: { open: boolean; onClose: () => void; defaultRole?: "user" | "admin" }) {
   const [role, setRole] = useState<"user" | "admin">(defaultRole);
   const [registerMode, setRegisterMode] = useState(false);
-  const [name, setName] = useState("");
+  const [name, setName] = useState("");\n  const [phone, setPhone] = useState("");\n  const [resetMode, setResetMode] = useState(false);\n  const [resetToken, setResetToken] = useState("");\n  const [newPassword, setNewPassword] = useState("");\n  const [confirmNewPassword, setConfirmNewPassword] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [referralCode, setReferralCode] = useState(() => new URLSearchParams(window.location.search).get("referral_code") || "");
@@ -36,7 +36,7 @@ export function EmailLoginDialog({ open, onClose, defaultRole = "user" }: { open
   const register = async () => {
     setBusy(true); setMessage("");
     try {
-      const response = await fetch("/api/auth/register", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, name, referralCode }) });
+      const response = await fetch("/api/auth/register", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, name, phone, referralCode }) });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || "Unable to create the account.");
       setRegisterMode(false); setPassword("");
@@ -45,7 +45,32 @@ export function EmailLoginDialog({ open, onClose, defaultRole = "user" }: { open
     finally { setBusy(false); }
   };
 
-  const signIn = async () => {
+
+  const requestResetCode = async () => {
+    setBusy(true); setMessage("");
+    try {
+      const response = await fetch("/api/auth/password-reset/request", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || "Unable to send a reset code.");
+      setResetMode(true);
+      setMessage("If an account exists for this email, a password reset code has been sent. Check your inbox and spam folder.");
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Unable to send a reset code."); }
+    finally { setBusy(false); }
+  };
+
+  const confirmPasswordReset = async () => {
+    if (newPassword !== confirmNewPassword) { setMessage("The new passwords do not match."); return; }
+    setBusy(true); setMessage("");
+    try {
+      const response = await fetch("/api/auth/password-reset/confirm", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, token: resetToken, newPassword }) });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || "Unable to reset your password.");
+      setResetMode(false); setPassword(newPassword); setResetToken(""); setNewPassword(""); setConfirmNewPassword("");
+      setMessage("Password reset successfully. Sign in using your new password.");
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Unable to reset your password."); }
+    finally { setBusy(false); }
+  };
+\n  const signIn = async () => {
     setBusy(true); setMessage("");
     try {
       const response = await fetch("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password, role }) });
@@ -59,20 +84,20 @@ export function EmailLoginDialog({ open, onClose, defaultRole = "user" }: { open
     <div className="britech-auth-card" style={{ backgroundColor: appearance.cardColor }}>
       <button className="britech-auth-close" onClick={onClose} aria-label="Close sign in"><X size={19} /></button>
       <div className="britech-auth-brand"><BrandLogo /><span className="britech-auth-shield"><ShieldCheck size={17} /> Secure access</span></div>
-      <div className="britech-auth-intro"><span className="britech-auth-eyebrow">YOUR TEACHING WORKSPACE</span><h2 id="britech-auth-title">{registerMode ? "Create your account" : "Welcome back"}</h2><p>{registerMode ? "Join educators creating better CBE learning resources." : "Sign in to continue to your BRITECH dashboard."}</p></div>
+      <div className="britech-auth-intro"><span className="britech-auth-eyebrow">YOUR TEACHING WORKSPACE</span><h2 id="britech-auth-title">{resetMode ? "Reset your password" : registerMode ? "Create your account" : "Welcome back"}</h2><p>{resetMode ? "Use the code sent to your email to choose a new password." : registerMode ? "Join educators creating better CBE learning resources." : "Sign in to continue to your BRITECH dashboard."}</p></div>
       <div className="britech-role-tabs" role="tablist" aria-label="Account type">
         <button type="button" role="tab" aria-selected={role === "user"} className={`teacher-tab ${role === "user" ? "active" : ""} ${modeClass}`} style={tabStyle(appearance.teacherColor, 0)} onClick={() => { setRole("user"); setMessage(""); }}><UserRound size={17} /><span>Teacher</span></button>
         <button type="button" role="tab" aria-selected={role === "admin"} className={`admin-tab ${role === "admin" ? "active" : ""} ${modeClass}`} style={tabStyle(appearance.adminColor, 1)} onClick={() => { setRole("admin"); setRegisterMode(false); setMessage(""); }}><ShieldCheck size={17} /><span>Administrator</span></button>
       </div>
-      {registerMode && role === "user" && <label className="britech-auth-field">Full name<input autoComplete="name" value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Jane Teacher" /></label>}
+      {registerMode && role === "user" && <label className="britech-auth-field">Full name<input autoComplete="name" value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Jane Teacher" /></label>}\n      {registerMode && role === "user" && <label className="britech-auth-field">Phone number<input type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={e => setPhone(e.target.value)} placeholder="0712 345 678" /></label>}
       <label className="britech-auth-field">Email address<input type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@school.ac.ke" /></label>
       {registerMode && role === "user" && <label className="britech-auth-field">Referral code <span className="optional">(optional)</span><input value={referralCode} onChange={e => setReferralCode(e.target.value)} placeholder="Enter code if you have one" /></label>}
-      {!registerMode && <label className="britech-auth-field">Temporary password<input type="password" autoComplete="one-time-code" value={password} onChange={e => setPassword(e.target.value)} placeholder="Enter the password sent to your email" /></label>}
+      {!registerMode && !resetMode && <label className="britech-auth-field">Password<input type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Enter your password or temporary password" /></label>}\n      {resetMode && <><label className="britech-auth-field">Email reset code<input inputMode="text" autoComplete="one-time-code" value={resetToken} onChange={e => setResetToken(e.target.value)} placeholder="Paste the 48-character code from email" /></label><label className="britech-auth-field">New password<input type="password" autoComplete="new-password" minLength={8} value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="At least 8 characters" /></label><label className="britech-auth-field">Confirm new password<input type="password" autoComplete="new-password" value={confirmNewPassword} onChange={e => setConfirmNewPassword(e.target.value)} placeholder="Re-enter your new password" /></label></>}
       {message && <p className="britech-auth-message" role="status">{message}</p>}
-      <div className="britech-auth-actions">{registerMode ? <Button className={`britech-auth-primary teacher-submit ${modeClass}`} style={tabStyle(appearance.registerColor, 2)} disabled={busy || !email || !name || role !== "user"} onClick={register}>{busy ? "Creating account…" : "Create teacher account"}</Button> : <><Button className={`britech-auth-primary ${role === "admin" ? "admin-submit" : "teacher-submit"} ${modeClass}`} style={tabStyle(appearance.signInColor, 3)} disabled={busy || !email || !password} onClick={signIn}>{busy ? "Signing in…" : `Sign in as ${role === "admin" ? "administrator" : "teacher"}`}</Button><Button variant="outline" className={`britech-auth-secondary ${modeClass}`} style={tabStyle(appearance.resetColor, 4)} disabled={busy || !email} onClick={requestPassword}>Email me a temporary password</Button></>}</div>
-      <div className="britech-auth-bottom">{role === "user" && <button className={`auth-mode-tab ${modeClass}`} style={tabStyle(appearance.registerColor)} onClick={() => { setRegisterMode(!registerMode); setMessage(""); }}>{registerMode ? "Already registered? Sign in" : "New to BRITECH? Create a teacher account"}</button>}<button className={`auth-mode-tab ${modeClass}`} style={tabStyle(appearance.signInColor)} onClick={() => startLogin()}>Continue with existing sign-in</button></div>
+      <div className="britech-auth-actions">{resetMode ? <><Button className={`britech-auth-primary teacher-submit ${modeClass}`} style={tabStyle(appearance.registerColor, 2)} disabled={busy || !email || resetToken.length !== 48 || newPassword.length < 8 || !confirmNewPassword} onClick={confirmPasswordReset}>{busy ? "Resetting password…" : "Save new password"}</Button><Button variant="outline" className={`britech-auth-secondary ${modeClass}`} disabled={busy || !email} onClick={requestResetCode}>Resend reset code</Button></> : registerMode ? <Button className={`britech-auth-primary teacher-submit ${modeClass}`} style={tabStyle(appearance.registerColor, 2)} disabled={busy || !email || !name || !phone || role !== "user"} onClick={register}>{busy ? "Creating account…" : "Create teacher account"}</Button> : <><Button className={`britech-auth-primary ${role === "admin" ? "admin-submit" : "teacher-submit"} ${modeClass}`} style={tabStyle(appearance.signInColor, 3)} disabled={busy || !email || !password} onClick={signIn}>{busy ? "Signing in…" : `Sign in as ${role === "admin" ? "administrator" : "teacher"}`}</Button><Button variant="outline" className={`britech-auth-secondary ${modeClass}`} style={tabStyle(appearance.resetColor, 4)} disabled={busy || !email} onClick={requestPassword}>Email me a temporary password</Button></>}</div>
+      <div className="britech-auth-bottom">{!resetMode && role === "user" && <button className={`auth-mode-tab ${modeClass}`} style={tabStyle(appearance.registerColor)} onClick={() => { setRegisterMode(!registerMode); setMessage(""); }}>{registerMode ? "Already registered? Sign in" : "New to BRITECH? Create a teacher account"}</button>}\n      {!registerMode && !resetMode && <button className={`auth-mode-tab ${modeClass}`} style={tabStyle(appearance.resetColor)} onClick={requestResetCode}>Forgot your password? Reset it</button>}\n      {resetMode && <button className={`auth-mode-tab ${modeClass}`} onClick={() => { setResetMode(false); setMessage(""); }}>Back to sign in</button>}<button className={`auth-mode-tab ${modeClass}`} style={tabStyle(appearance.signInColor)} onClick={() => startLogin()}>Continue with existing sign-in</button></div>
       <div className="britech-auth-foot"><BookOpen size={14} /> Made for Kenya's Competency-Based Education</div>
-      <p className="britech-auth-security">Temporary passwords expire after 15 minutes and are stored only as a secure hash.</p>
+      <p className="britech-auth-security">Passwords are securely hashed. Reset codes expire after 30 minutes and can only be used once.</p>
     </div>
   </div>;
 }
