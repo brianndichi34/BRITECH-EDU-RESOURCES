@@ -232,13 +232,13 @@ async function ensureDefaultPricing() {
       await ensureSiteSettingsSchema();
       const activePool = getPool();
       if (!activePool) return;
-      const marker = await activePool.query(`SELECT "key" FROM "site_settings" WHERE "key" = $1 LIMIT 1`, ["pricing_default_kes_1_v1"]);
+      const marker = await activePool.query(`SELECT "key" FROM "site_settings" WHERE "key" = $1 LIMIT 1`, ["pricing_default_kes_2_v1"]);
       if (marker.rows.length) return;
-      // One-time migration: make existing category prices KSh 1 as requested.
-      await activePool.query(`UPDATE "pricing" SET "amountKes" = '1', "updatedAt" = CURRENT_TIMESTAMP`);
+      // One-time migration: set every existing document category to the new KSh 2 default.
+      await activePool.query(`UPDATE "pricing" SET "amountKes" = '2', "updatedAt" = CURRENT_TIMESTAMP`);
       await activePool.query(
         `INSERT INTO "site_settings" ("key", "value", "updated_at") VALUES ($1, 'true'::jsonb, CURRENT_TIMESTAMP) ON CONFLICT ("key") DO NOTHING`,
-        ["pricing_default_kes_1_v1"]
+        ["pricing_default_kes_2_v1"]
       );
     })().catch(error => { defaultPricingReady = null; throw error; });
   }
@@ -256,7 +256,7 @@ export async function getPricingForDocument(documentType: string) {
   const db = await getDb();
   if (!db) return undefined;
   await ensureDefaultPricing();
-  await db.insert(pricing).values({ documentType, amountKes: "1", isActive: true }).onConflictDoNothing({ target: pricing.documentType });
+  await db.insert(pricing).values({ documentType, amountKes: "2", isActive: true }).onConflictDoNothing({ target: pricing.documentType });
   const [row] = await db.select().from(pricing).where(eq(pricing.documentType, documentType)).limit(1);
   return row;
 }
