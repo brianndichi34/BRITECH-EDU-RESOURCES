@@ -79,7 +79,7 @@ function localDocument(input: TeachingDocumentInput): string {
   const focus = additionalInstructions.match(/Curriculum focus: Strand ([^;]+); Sub-strand ([^.]+)\./i);
   const strandFocus = focus?.[1]?.trim() || "Teacher to confirm from the KICD design";
   const subStrandFocus = focus?.[2]?.trim() || "Teacher to confirm from the KICD design";
-  const scopeMatch = additionalInstructions.match(/Additional curriculum scope: ([^\n]+)/i);
+  const scopeMatch = additionalInstructions.match(/Additional curriculum scope: (.*?)(?:\. Academic year:|$)/i);
   const additionalScope = scopeMatch?.[1]?.trim();
   const scopeItems = additionalScope && !additionalScope.startsWith("Teacher to confirm")
     ? additionalScope.split(/[,\n;]+/).map(item => item.trim()).filter(Boolean)
