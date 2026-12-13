@@ -36,16 +36,19 @@ export function createApp() {
       .type("application/javascript")
       .send(publicPlatformScript());
   });
-  app.post("/api/mpesa/callback", async (req, res) => {
+  const mpesaCallbackHandler = async (req: express.Request, res: express.Response) => {
     try {
       const { handleMpesaCallback } = await import("./mpesa");
       const result = await handleMpesaCallback(req.body);
       res.json({ ResultCode: 0, ResultDesc: result.accepted ? "Accepted" : "Ignored" });
     } catch (error) {
-      recordDiagnostic({ level: "error", category: "payment", event: "M-Pesa callback processing failed", message: error instanceof Error ? error.message : "Unknown callback error", path: "/api/mpesa/callback" });
+      recordDiagnostic({ level: "error", category: "payment", event: "M-Pesa callback processing failed", message: error instanceof Error ? error.message : "Unknown callback error", path: req.path });
       res.json({ ResultCode: 0, ResultDesc: "Accepted" });
     }
-  });
+  };
+  // Support the configured public callback URL and the original legacy endpoint.
+  app.post("/api/payments/mpesa/callback", mpesaCallbackHandler);
+  app.post("/api/mpesa/callback", mpesaCallbackHandler);
   app.get("/api/payments/download/:purchaseId", async (req, res) => {
     try {
       const purchaseId = Number(req.params.purchaseId);
