@@ -2,12 +2,12 @@ import { randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:cry
 import { promisify } from "node:util";
 import type { Request, Response } from "express";
 import { COOKIE_NAME } from "@shared/const";
-import { getUserByEmail, getUserByOpenId, createEmailUser, setTemporaryPassword, setAccountPassword, promoteUserToAdmin } from "../db";
+import { getUserByEmail, getUserByPhone, getUserByOpenId, getUserByResetTokenHash, createEmailUser, setTemporaryPassword, setPasswordResetToken, setAccountPassword, promoteUserToAdmin } from "../db";
 import { sdk } from "./sdk";
 import { getSessionCookieOptions } from "./cookies";
 
 const scrypt = promisify(scryptCallback);
-const TEMP_PASSWORD_TTL_MS = 15 * 60 * 1000;
+const TEMP_PASSWORD_TTL_MS = 15 * 60 * 1000;\nconst PASSWORD_RESET_TTL_MS = 30 * 60 * 1000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 type Role = "user" | "admin";
@@ -16,7 +16,7 @@ function normalizeEmail(value: unknown): string {
   return typeof value === "string" ? value.trim().toLowerCase() : "";
 }
 
-function configuredAdminEmail(): string {
+function normalizeKenyanPhone(value: unknown): string {\n  const raw = typeof value === "string" ? value.trim() : "";\n  const digits = raw.replace(/[\\s()-]/g, "");\n  const normalized = digits.startsWith("+") ? digits : digits.startsWith("254") ? `+${digits}` : digits.startsWith("0") ? `+254${digits.slice(1)}` : `+254${digits}`;\n  if (!/^\\+254[17]\\d{8}$/.test(normalized)) throw new Error("Enter a valid Kenyan mobile number, e.g. 0712 345 678.");\n  return normalized;\n}\n\nfunction configuredAdminEmail(): string {
   return (process.env.BRITECH_ADMIN_EMAIL ?? "").trim().toLowerCase();
 }
 
@@ -103,7 +103,7 @@ export async function requestTemporaryPassword(emailInput: unknown, roleInput: u
   return { ok: true, expiresInMinutes: 15 };
 }
 
-export async function registerTeacher(emailInput: unknown, nameInput: unknown, referralInput: unknown) {
+export async function registerTeacher(emailInput: unknown, nameInput: unknown, phoneInput: unknown, referralInput: unknown) {
   const email = normalizeEmail(emailInput);
   const name = typeof nameInput === "string" ? nameInput.trim().slice(0, 120) : "";
   const referredByCode = typeof referralInput === "string" ? referralInput.trim().slice(0, 32) : "";
@@ -118,7 +118,57 @@ export async function registerTeacher(emailInput: unknown, nameInput: unknown, r
   return { ok: true, expiresInMinutes: 15 };
 }
 
-export async function changeAccountPassword(openId: string, currentPasswordInput: unknown, newPasswordInput: unknown) {
+
+async function sendPasswordResetEmail(email: string, token: string) {
+  const apiKey = process.env.RESEND_API_KEY;
+  const from = process.env.EMAIL_FROM;
+  if (!apiKey || !from) throw new Error("Email delivery is not configured. Set RESEND_API_KEY and EMAIL_FROM.");
+  const appUrl = (process.env.APP_URL ?? "https://britech-edu-resources.vercel.app").replace(/\/$/, "");
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      from,
+      to: [email],
+      subject: "Reset your BRITECH EDU RESOURCES password",
+      text: `A password reset was requested for your BRITECH account.\n\nYour one-time reset code is:\n\n${token}\n\nEnter this code in the password reset form. It expires in 30 minutes and can only be used once. If you did not request this, ignore this email.`,
+      html: `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#172033"><p>A password reset was requested for your <strong>BRITECH EDU RESOURCES</strong> account.</p><p>Your one-time reset code is:</p><p style="padding:14px 16px;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:8px;font-family:monospace;font-size:22px;font-weight:700;letter-spacing:2px;word-break:break-all">${token}</p><p>Enter this code in the password reset form. It expires in 30 minutes and can only be used once.</p><p>If you did not request this, you can safely ignore this email.</p></div>`,
+      headers: { "X-Entity-Ref-ID": randomBytes(12).toString("hex") },
+      tags: [{ name: "category", value: "account-security" }],
+    }),
+  });
+  if (!response.ok) throw new Error(`Email provider rejected the reset message (${response.status}).`);
+}
+
+export async function requestPasswordReset(emailInput: unknown) {
+  const email = normalizeEmail(emailInput);
+  if (!EMAIL_RE.test(email)) throw new Error("Enter a valid email address.");
+  const user = await getUserByEmail(email);
+  // Do not disclose whether an account exists.
+  if (!user) return { ok: true };
+  const token = randomBytes(24).toString("hex");
+  const tokenHash = (await scrypt(token, Buffer.from("briteched-reset-token"), 64) as Buffer).toString("hex");
+  await setPasswordResetToken(user.id, tokenHash, new Date(Date.now() + PASSWORD_RESET_TTL_MS));
+  await sendPasswordResetEmail(email, token);
+  return { ok: true };
+}
+
+export async function resetAccountPassword(emailInput: unknown, tokenInput: unknown, newPasswordInput: unknown) {
+  const email = normalizeEmail(emailInput);
+  const token = typeof tokenInput === "string" ? tokenInput.trim() : "";
+  const newPassword = typeof newPasswordInput === "string" ? newPasswordInput : "";
+  if (!EMAIL_RE.test(email)) throw new Error("Enter a valid email address.");
+  if (!/^[a-f0-9]{48}$/i.test(token)) throw new Error("Enter the 48-character reset code from your email.");
+  if (newPassword.length < 8 || newPassword.length > 128) throw new Error("Your new password must be between 8 and 128 characters.");
+  const tokenHash = (await scrypt(token, Buffer.from("briteched-reset-token"), 64) as Buffer).toString("hex");
+  const user = await getUserByResetTokenHash(tokenHash);
+  if (!user || user.email !== email || !user.passwordResetExpiresAt || user.passwordResetExpiresAt.getTime() <= Date.now()) {
+    throw new Error("This reset code is invalid or has expired. Request a new one.");
+  }
+  await setAccountPassword(user.id, await hashPassword(newPassword));
+  return { success: true };
+}
+\nexport async function changeAccountPassword(openId: string, currentPasswordInput: unknown, newPasswordInput: unknown) {
   const currentPassword = typeof currentPasswordInput === "string" ? currentPasswordInput : "";
   const newPassword = typeof newPasswordInput === "string" ? newPasswordInput : "";
   if (newPassword.length < 8) throw new Error("Your new password must be at least 8 characters long.");
@@ -140,7 +190,7 @@ export async function loginWithTemporaryPassword(req: Request, res: Response, em
   const password = typeof passwordInput === "string" ? passwordInput : "";
   const role: Role = roleInput === "admin" ? "admin" : "user";
   const user = await getUserByEmail(email);
-  const valid = Boolean(user?.passwordHash && user.passwordExpiresAt && user.passwordExpiresAt.getTime() > Date.now() && await verifyPassword(password, user.passwordHash));
+  const valid = Boolean(user?.passwordHash && (!user.passwordExpiresAt || user.passwordExpiresAt.getTime() > Date.now()) && await verifyPassword(password, user.passwordHash));
   if (!valid || (role === "admin" ? user?.role !== "admin" : user?.role === "admin")) {
     return res.status(401).json({ error: "Invalid or expired temporary password." });
   }
