@@ -196,7 +196,7 @@ export default function Home() {
   const [subStrand, setSubStrand] = useState("Whole numbers");
   const [docType, setDocType] = useState("Schemes of Work");
   const [term, setTerm] = useState("Term 1");
-  const [weeks, setWeeks] = useState("10");
+  const [weeks, setWeeks] = useState("13");
   const [teacher, setTeacher] = useState("Your name");
   const [school, setSchool] = useState("Your school");
   const [academicYear, setAcademicYear] = useState("2026");
