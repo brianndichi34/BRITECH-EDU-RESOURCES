@@ -33,7 +33,7 @@ async function sendTransactionalEmail(message: TransactionalEmail): Promise<void
   if (!apiKey || !from) {
     throw new Error("Email delivery is not configured. Set RESEND_API_KEY and EMAIL_FROM.");
   }
-  if (!/^[^\s<>]+\s*<[^\s<>]+@[^\s<>]+>$/.test(from) && !EMAIL_RE.test(from)) {
+  if (!/^.+<[^<>\s]+@[^<>\s]+>$/.test(from) && !EMAIL_RE.test(from)) {
     throw new Error("EMAIL_FROM must be a valid address or a display name followed by a valid email address.");
   }
   if (replyTo && !EMAIL_RE.test(replyTo)) {
