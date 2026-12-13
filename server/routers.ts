@@ -5,7 +5,7 @@ import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_
 import { clearDiagnostics, listDiagnostics } from "./_core/diagnostics";
 import { generateTeachingDocument, getAIProviderStatus } from "./_core/aiProviders";
 import { z } from "zod";
-import { createDocumentPurchase, getPricingForDocument, getPurchaseStatus, listPaymentSummary, listDocumentPrices, getSiteAppearance, saveSiteAppearance, upsertDocumentPrice, attachPurchaseCheckout } from "./db";
+import { attachMpesaTestCheckout, attachPurchaseCheckout, createDocumentPurchase, createMpesaTestTransaction, failMpesaTestInitiation, getMpesaTestTransaction, getPricingForDocument, getPurchaseStatus, listMpesaTestTransactions, listPaymentSummary, listDocumentPrices, getSiteAppearance, saveSiteAppearance, upsertDocumentPrice } from "./db";
 import { initiateTillStkPush, isMpesaConfigured } from "./_core/mpesa";
 
 export const appRouter = router({
@@ -93,6 +93,31 @@ export const appRouter = router({
     }),
     status: publicProcedure.input(z.object({ purchaseId: z.number().int().positive() })).query(({ input }) => getPurchaseStatus(input.purchaseId)),
     adminSummary: adminProcedure.query(() => listPaymentSummary()),
+    testSummary: adminProcedure.query(() => listMpesaTestTransactions()),
+    testStatus: adminProcedure.input(z.object({ testId: z.number().int().positive() })).query(({ input }) => getMpesaTestTransaction(input.testId)),
+    testInitiate: adminProcedure.input(z.object({
+      amountKes: z.string().regex(/^[1-9]\d*$/).refine(value => Number.isSafeInteger(Number(value)), "Enter a valid whole-shilling amount."),
+      phoneNumber: z.string().min(9).max(20),
+    })).mutation(async ({ input, ctx }) => {
+      if (!isMpesaConfigured()) throw new Error("M-Pesa Daraja credentials or callback URL are not configured.");
+      const test = await createMpesaTestTransaction({ adminUserId: ctx.user.id, amountKes: input.amountKes, phoneNumber: input.phoneNumber });
+      try {
+        const stk = await initiateTillStkPush({
+          purchaseId: test.id,
+          amountKes: input.amountKes,
+          phoneNumber: input.phoneNumber,
+          accountReference: `BRITEST${test.id}`,
+          transactionDesc: "BRITECH live payment test",
+        });
+        if (!stk.CheckoutRequestID) throw new Error("Safaricom did not return a checkout request ID.");
+        await attachMpesaTestCheckout({ testId: test.id, checkoutRequestId: stk.CheckoutRequestID, merchantRequestId: stk.MerchantRequestID });
+        return { ...test, checkoutRequestId: stk.CheckoutRequestID, message: stk.ResponseDescription ?? "Live test payment prompt sent." };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Unable to start the live test payment.";
+        await failMpesaTestInitiation(test.id, message);
+        throw new Error(message);
+      }
+    }),
     updatePrice: adminProcedure.input(z.object({ documentType: z.string().min(1).max(100), amountKes: z.string().regex(/^[1-9]\d*$/).refine(value => Number.isSafeInteger(Number(value)), "Enter a valid whole-shilling amount."), isActive: z.boolean() })).mutation(({ input }) => upsertDocumentPrice(input.documentType, input.amountKes, input.isActive)),
   }),
 
