@@ -44,7 +44,10 @@ export async function initiateTillStkPush(input: { purchaseId: number; amountKes
   const value = config();
   if (!isMpesaConfigured()) throw new Error("M-Pesa Till payment is not configured on the server.");
   const phoneNumber = normalizeKenyanPhone(input.phoneNumber);
-  const amount = Math.max(1, Math.round(Number(input.amountKes)));
+  const amount = Number(input.amountKes);
+  if (!Number.isSafeInteger(amount) || amount < 1) {
+    throw new Error("The configured M-Pesa price must be a whole number of at least KSh 1. Update the document price in the administrator dashboard.");
+  }
   const transactionTimestamp = timestamp();
   const token = await accessToken();
   const response = await fetch(`${value.baseUrl}/mpesa/stkpush/v1/processrequest`, {
