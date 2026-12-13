@@ -11,15 +11,18 @@ const inputSchema = z.object({
 export type TeachingDocumentInput = z.infer<typeof inputSchema>;
 
 const guidance: Record<string,string> = {
-  "Schemes of Work": "Create a week-by-week scheme table with Week, Lesson, Strand, Sub-strand, Specific Learning Outcomes, Learning Experiences, Key Inquiry Questions, Core Competencies, PCIs, Values, Resources, Assessment, and Teacher Reflection columns.",
+  "Schemes of Work": "Create a professional week-by-week AND lesson-by-lesson CBE scheme. Use a clear table with Week; Lesson number; Strand; Sub-strand/topic; specific learning outcome; key inquiry question; learner-centred learning experiences; core competencies; pertinent and contemporary issues (PCIs); values; learning resources; assessment methods/evidence; teacher reflection and follow-up. Distribute all stated curriculum scope across the actual teaching weeks and lessons, not one generic row per week. Include term particulars, lesson allocation, school calendar/breaks, curriculum coverage summary, inclusion/differentiation and end-of-term reflection.",
   "Lesson Plans": "Create a complete lesson plan with lesson details, specific learning outcomes, success criteria, resources, introduction, timed learning activities, differentiation, assessment for learning, closure, and teacher reflection.",
   "Lesson Notes": "Create structured teacher notes with key vocabulary, accurate explanations, worked examples, learner activities, misconceptions, checks for understanding, and a short assessment."
 };
 function buildPrompt(i: TeachingDocumentInput) {
-  return `Generate a classroom-ready ${i.docType} for BRITECH EDU RESOURCES.
-Context: Curriculum section ${i.level}; Grade ${i.grade}; Pathway ${i.pathway || "Not applicable"}; Subject ${i.subject}; Term ${i.term}; Teaching weeks ${i.weeks}; School ${i.school || "Not provided"}; Teacher ${i.teacher || "Not provided"}; Additional instructions ${i.additionalInstructions || "None"}.
+  return `Generate a classroom-ready ${i.docType} for BRITECH EDU RESOURCES, aligned to Kenya's current Competency-Based Education (CBE) implementation and CBC curriculum designs.
+Context: Curriculum section ${i.level}; Grade ${i.grade}; Pathway ${i.pathway || "Not applicable"}; Learning area ${i.subject}; Term ${i.term}; Teaching weeks ${i.weeks}; School ${i.school || "Not provided"}; Teacher ${i.teacher || "Not provided"}; Additional instructions and teacher-selected curriculum scope: ${i.additionalInstructions || "None"}.
+Official curriculum reference: KICD Junior School curriculum design library for Grades 7–9: https://kicd.ac.ke/cbc-materials/curriculum-designs/junior-school-designs/
+Assessment reference: KNEC official website and current CBE/KJSEA assessment guidance: https://knec.ac.ke/
 Requirements: ${guidance[i.docType] ?? `Create a professional ${i.docType} suitable for a Kenyan teacher.`}
-Use professional English and Kenyan classroom context. Use markdown headings and tables where useful. Do not invent official curriculum strands, outcomes, policies or requirements not supplied. Where uncertain, label "Teacher verification required" and provide an editable placeholder. Keep activities practical, learner-centred, inclusive and competency-focused. Return only document content.`;
+For Grades 7–9, use learning-area naming and grade availability shown in the current KICD Junior School library. For schemes, allocate each teaching week and lesson using the teacher's stated lesson count, term duration, selected strand/sub-strand and additional curriculum scope. Use exact KICD specific learning outcomes only when you can verify them; never fabricate an official quotation or pretend generic wording is official. Where precise design text is not available, label it "Teacher to verify exact specific learning outcome in the current KICD design" and provide an editable outcome-writing prompt.
+Include practical learner-centred experiences, key inquiry questions, core competencies, PCIs, values, relevant Community Service Learning where appropriate, locally available resources, inclusive adaptations/differentiation, assessment methods and evidence, feedback, teacher reflection and follow-up. Show lesson allocation and dates as supplied; do not invent school calendar dates. Use professional Kenyan English, structured Markdown headings and readable tables. Keep table columns concise for A4 landscape printing. Return only document content with a clear cover heading, planning summary, weekly/lesson table and teacher review section.`;
 }
 type Provider = { name:string; key:string; url:string; model:string; kind:"openai"|"gemini" };
 const providers: Provider[] = [
@@ -72,13 +75,59 @@ function localDocument(input: TeachingDocumentInput): string {
   const heading = `# ${docType}\n\n**Learning level:** ${level}  \n**Grade:** ${grade}  \n**Pathway:** ${pathway || "Not applicable"}  \n**Learning area/subject:** ${subject}  \n**Term:** ${term}  \n**Teaching weeks:** ${weeks}  \n**School:** ${school || "To be completed"}  \n**Teacher:** ${teacher || "To be completed"}\n`;
   const note = "\n> **Curriculum accuracy note:** This document was produced by BRITECH's built-in offline template generator because no external AI service was available. Confirm the exact curriculum strand, sub-strand and official learning outcomes against the current KICD curriculum design before use. Replace editable prompts where necessary.\n";
   const table = (headers: string[], rows: string[][]) => [`| ${headers.join(" | ")} |`, `| ${headers.map(() => "---").join(" | ")} |`, ...rows.map(row => `| ${row.map(x => x.replace(/\\|/g, "/").replace(/\\n/g, " ")).join(" | ")} |`)].join("\n");
-  const weeklyRows = Array.from({ length: weeks }, (_, index) => {
-    const w = index + 1;
-    return [String(w), "1", "Teacher to confirm", "Teacher to confirm", `By the end of the learning experience, learners should be able to explain, demonstrate or apply an aspect of ${subject} selected from the approved curriculum design.`, `Engage learners with a familiar local context; explore examples in pairs/groups; practise the skill; present findings; receive feedback.`, `How is this concept used in everyday life?`, "Communication; collaboration; critical thinking; creativity", "Inclusion; safety; environmental awareness where relevant", "Respect; responsibility; integrity", "Locally available materials; charts; textbooks; digital resources where available", "Observation; oral questions; learner tasks; exit ticket", ""];
+  const lessonsPerWeek = Math.max(1, Math.min(20, Number(additionalInstructions.match(/Lessons per week:\s*(\d+)/i)?.[1] || 5)));
+  const focus = additionalInstructions.match(/Curriculum focus: Strand ([^;]+); Sub-strand ([^.]+)\./i);
+  const strandFocus = focus?.[1]?.trim() || "Teacher to confirm from the KICD design";
+  const subStrandFocus = focus?.[2]?.trim() || "Teacher to confirm from the KICD design";
+  const scopeMatch = additionalInstructions.match(/Additional curriculum scope: ([^\n]+)/i);
+  const additionalScope = scopeMatch?.[1]?.trim();
+  const scopeItems = additionalScope && !additionalScope.startsWith("Teacher to confirm")
+    ? additionalScope.split(/[,\n;]+/).map(item => item.trim()).filter(Boolean)
+    : [];
+  const weeklyRows = Array.from({ length: weeks * lessonsPerWeek }, (_, index) => {
+    const week = Math.floor(index / lessonsPerWeek) + 1;
+    const lesson = (index % lessonsPerWeek) + 1;
+    const scopeLabel = scopeItems[(week - 1) % Math.max(1, scopeItems.length)] || subStrandFocus;
+    return [
+      String(week), String(lesson), strandFocus, scopeLabel,
+      \`Teacher to transcribe the exact specific learning outcome from the current KICD \${grade} \${subject} design. Planning focus: learners should be able to describe, demonstrate or apply the skill related to \${scopeLabel}.\`,
+      \`How can learners use or demonstrate \${scopeLabel.toLowerCase()} in a familiar home, school or community context?\`,
+      \`Connect to prior learning; explore a local example; model or demonstrate the skill; guide pair/group practice; allow learner application; share feedback and reflect.\`,
+      "Communication and collaboration; critical thinking and problem solving; creativity and imagination; digital literacy where relevant",
+      "Inclusion and diversity; environmental sustainability; health and safety; life skills where relevant",
+      "Respect; responsibility; integrity; unity; care",
+      "Current KICD design; approved learner's book; teacher-prepared charts; locally available and safe materials; digital resources where available",
+      "Observation checklist; oral questioning; learner task/product; practical or performance evidence; short written response; feedback and portfolio record",
+      "What was achieved? Who needs support or extension? What evidence informs the next lesson?",
+    ];
   });
   let body = "";
   if (docType === "Schemes of Work" || docType === "Annual Teaching Plans") {
-    body = `## Purpose and planning guidance\nPlan learning progressively using the approved ${subject} curriculum design for ${grade}. Allocate lesson time according to the school timetable and learners' demonstrated needs.\n\n## ${term} coverage plan\n\n${table(["Week","Lesson","Strand","Sub-strand","Specific learning outcomes (verify)","Learning experiences","Key inquiry question","Core competencies","PCIs","Values","Resources","Assessment","Teacher reflection"], weeklyRows)}\n\n## End-of-term reflection\n- Concepts and skills adequately covered:\n- Learners requiring additional support:\n- Evidence of competency development:\n- Adjustments for the next term:\n`;
+    body = \`## Scheme particulars and curriculum coverage
+- **Academic term:** \${term}; teaching weeks: \${weeks}
+- **Learning area:** \${subject} · **Grade:** \${grade}
+- **Curriculum focus:** \${strandFocus} — \${subStrandFocus}
+- **Lessons per week:** \${lessonsPerWeek}
+- **Additional scope:** \${additionalScope || "Teacher to confirm complete term coverage against the current KICD design"}
+- **School calendar:** Use dates, opening days, breaks and programmes supplied by the teacher. Confirm unsupplied dates against the approved school calendar.
+
+## Weekly and lesson-by-lesson scheme of work
+
+\${table(["Week","Lesson","Strand","Sub-strand / topic","Specific learning outcome (verify exact KICD wording)","Key inquiry question","Suggested learning experiences","Core competencies","PCIs","Values","Learning resources","Assessment evidence","Teacher reflection"], weeklyRows)}
+
+## CBE implementation and quality checks
+- Confirm the exact strand, sub-strand, lesson allocation and specific learning outcome against the current KICD curriculum design for this grade and learning area.
+- Use continuous formative assessment and retain authentic evidence: observation notes, learner work, practical/performance tasks, oral responses, rubrics and portfolio records as appropriate.
+- Plan accessible participation, adapted resources and differentiated support or enrichment for diverse learners.
+- Integrate relevant values, PCIs and Community Service Learning only where they naturally fit the learning outcome.
+
+## End-of-term reflection
+- Strands and sub-strands completed:
+- Learning outcomes achieved and evidence retained:
+- Learners requiring additional support or enrichment:
+- Curriculum content to carry forward:
+- Adjustments for the next term:
+\`;
   } else if (docType === "Lesson Plans") {
     body = `## Lesson preparation\n- **Strand/sub-strand:** To be selected from the approved curriculum design\n- **Specific learning outcome:** By the end of the lesson, learners should be able to demonstrate or explain a selected concept/skill in ${subject}. (Teacher to verify exact wording.)\n- ** Success criteria:** Learners can explain the idea, complete a relevant task and apply it to a familiar situation.\n- **Resources:** Textbook, locally available materials, board, charts and learner exercise books.\n\n## Lesson sequence\n\n| Stage | Suggested time | Teacher activities | Learner activities | Assessment |\n|---|---:|---|---|---|\n| Introduction | 5 min | Connect the topic to prior learning and a familiar experience. | Share ideas and ask questions. | Diagnostic oral questions. |\n| Exploration | 10 min | Demonstrate or present examples; guide safe investigation. | Observe, discuss and make predictions. | Targeted questions. |\n| Development | 15 min | Model the key process and facilitate guided practice. | Work individually or collaboratively on tasks. | Observation and feedback. |\n| Application | 7 min | Set a contextual problem or practical task. | Apply the learning and explain reasoning. | Task rubric/checklist. |\n| Closure | 3 min | Summarise and assign a short follow-up task. | State what they learned and identify questions. | Exit ticket. |\n\n## Differentiation and inclusion\n- Provide worked examples, visuals and guided steps for learners needing support.\n- Offer extension problems or independent investigation to learners ready for greater challenge.\n- Use accessible language, varied participation methods and locally available resources.\n\n## Teacher reflection\nWhat worked? What evidence showed learning? Who needs support? What will be adjusted next lesson?\n`;
   } else if (docType === "Lesson Notes") {
