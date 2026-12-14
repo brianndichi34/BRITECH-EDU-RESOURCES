@@ -42,9 +42,7 @@ The generator tries configured providers in order and automatically moves to the
 
 Every generated resource passes through a BRITECH quality layer. It applies a 19-point generation standard: correct document identity; correct grade/subject context; measurable outcomes; accurate age-appropriate explanations; logical progression; learner-centred activities; teacher and learner actions; inquiry questions; competencies; relevant PCIs and values; Kenyan/local examples; inclusive adaptations; aligned formative assessment; observable evidence/rubrics; differentiated support and extension; misconceptions/safety; realistic timing; teacher reflection/follow-up; and clean editable formatting without fabricated official details.
 
-A second generation pass is automatically requested when critical structure checks fail. The preview displays a quality score, individual checks and whether an automatic revision was attempted. These checks assess structure and completeness, not factual truth. Teachers must verify subject accuracy and exact curriculum wording against the current official KICD design; the system must not invent official learning outcomes, dates, textbook pages or quotations.
-
-Prompts instruct the model not to present uncertain curriculum details as official requirements. Teachers should verify generated strands, outcomes and curriculum references before purchase.
+A second generation pass is automatically requested when critical structure checks fail. The preview displays a quality score, individual checks and whether an automatic revision was attempted. These checks assess structure and completeness, not factual truth. Where an official curriculum outcome is supplied for the selected grade, learning area and sub-strand, the generator uses that outcome as the curriculum anchor and keeps teacher-written lesson focuses separate. It must not invent official outcomes, dates, textbook pages or quotations. Teachers can still review and edit the generated scheme before classroom use.
 
 ## M-Pesa Till payments and verified downloads
 
@@ -79,3 +77,8 @@ Curriculum references:
 - KNEC: https://www.knec.ac.ke/
 
 Teacher-generated resources remain editable planning aids. Verify the applicable grade/learning area, strands, sub-strands, specific learning outcomes, assessment requirements and school calendar against current official documents before classroom use.
+
+
+### Grade 8 Mathematics — Integers scheme refinement
+
+The scheme generator now includes the five KICD Grade 8 Mathematics outcomes for Strand 1.0 Numbers, Sub-strand 1.1 Integers. It keeps official outcomes distinct from lesson-sized success criteria and guides a six-lesson progression through identification, number-line representation, addition, subtraction, real-life application and reflection. The scheme prompt also applies 15 practical refinements covering curriculum mapping, sequencing, local examples, concrete number-line work, inclusion, misconceptions, assessment evidence, natural teacher language and separate post-lesson remarks/reflection fields. These refinements improve the planning instructions; generated resources remain editable and should be reviewed by the teacher.
