@@ -181,11 +181,12 @@ export async function handleMpesaCallback(payload: unknown) {
 export async function getDownloadContent(purchaseId: number) {
   const result = await getPurchaseDownload(purchaseId);
   if (!result) return undefined;
-  return { content: (result.draft.content as { markdown?: string })?.markdown ?? "", title: result.draft.title };
-}
-
-export function makeDownloadFile(content: string, title: string) {
-  const safeTitle = title.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase() || "britech-document";
-  const escape = (value: string) => value.replace(/[&<>]/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[character] ?? character);
-  return { fileName: `${safeTitle}.doc`, body: `<html><head><meta charset="utf-8"><title>${escape(title)}</title></head><body><pre style="white-space:pre-wrap;font:14px Arial">${escape(content)}</pre></body></html>` };
+  const raw = result.draft.content as { markdown?: string } | string;
+  return {
+    content: typeof raw === "string" ? raw : raw?.markdown ?? "",
+    title: result.draft.title,
+    documentType: result.draft.documentType,
+    grade: result.draft.grade,
+    subject: result.draft.subject,
+  };
 }
