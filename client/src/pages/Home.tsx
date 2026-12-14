@@ -307,6 +307,7 @@ export default function Home() {
   const [autoDownloadPending, setAutoDownloadPending] = useState(false);
   const [autoDownloadDone, setAutoDownloadDone] = useState(false);
   const [draftSaved, setDraftSaved] = useState(false);
+  const [generationQuality, setGenerationQuality] = useState<{ score: number; passed: number; total: number; repaired: boolean; note: string; checks: Array<{ label: string; passed: boolean; detail: string }> } | null>(null);
   const [favoriteTypes, setFavoriteTypes] = useState<string[]>(() => { try { const v = JSON.parse(localStorage.getItem("britech-favorite-types") || "[]"); return Array.isArray(v) ? v.filter(x => typeof x === "string") : []; } catch { return []; } });
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [recentQuery, setRecentQuery] = useState("");
@@ -335,6 +336,7 @@ export default function Home() {
   });
   const generateDocument = trpc.generation.generate.useMutation({
     onSuccess: result => {
+      setGenerationQuality(result.quality ?? null);
       setGeneratedContent(result.content);
       setOriginalGeneratedContent(result.content);
       setGenerated(true);
@@ -608,6 +610,7 @@ export default function Home() {
       for (let index = 0; index < types.length; index++) {
         const type = types[index]; setDocType(type); setBatchProgress(`Generating ${index + 1} of ${types.length}: ${type}`);
         const result = await generateDocument.mutateAsync({ level, grade, pathway, subject, docType: type, term, weeks: weekCount, teacher, school, additionalInstructions: `${planningDetails}\\n${additionalInstructions}` });
+        if (index === types.length - 1) setGenerationQuality(result.quality ?? null);
         const metadata = { ...currentDraftMetadata, docType: type };
         created.push({ id: `batch-${Date.now()}-${index}`, title: type, content: result.content, savedAt, meta: `${grade} · ${subject} · ${term}`, metadata });
         if (user) { try { await saveCloudDocument.mutateAsync({ documentType: type, level, grade, pathway, subject, title: `${type} - ${grade} - ${subject}`, content: result.content, metadata }); } catch { /* Keep generated local copy if cloud sync is unavailable. */ } }
@@ -791,6 +794,7 @@ export default function Home() {
             {!generated ? <div className="preview-empty"><div className="empty-illustration"><FileText size={34} /></div><h3>A clearer plan starts here.</h3><p>Choose your context and a resource type. We will shape a structured preview before you spend a shilling.</p><div className="empty-points"><span><Check size={13} /> Editable draft</span><span><Check size={13} /> Page-ready layout</span><span><Check size={13} /> Pay after review</span></div></div> : (
               <div className="paper-wrap">
                 <article className="paper"><div className="paper-topline"><span>BRITECH EDU RESOURCES</span><span>{term} · {new Date().getFullYear()}</span></div><div className="paper-title"><span className="paper-label">{level.toUpperCase()} · {grade.toUpperCase()}</span><h3>{docType}</h3><p>{subject} · {school} · {teacher}</p></div><div className="paper-meta"><span><b>Academic year</b> {academicYear}</span><span><b>Term</b> {term}</span><span><b>Weeks</b> {weeks}</span></div><div className="paper-rule" />
+                  {generationQuality && <div className="scheme-quality-panel" aria-live="polite"><div><strong>BRITECH automated quality review · {generationQuality.score}%</strong><small>{generationQuality.passed} of {generationQuality.total} checks passed{generationQuality.repaired ? " · document automatically revised once" : ""}. {generationQuality.note}</small></div><div className="scheme-quality-grid">{generationQuality.checks.map(item => <span key={item.label} className={item.passed ? "quality-pass" : "quality-missing"}>{item.passed ? "✓" : "!"} {item.label}</span>)}</div></div>
                   {isSchemeDocument && generatedContent && <div className="scheme-quality-panel"><div><strong>Scheme completeness check</strong><small>{schemeQualityChecks.filter(item => item.passed).length} of {schemeQualityChecks.length} planning elements detected. Review before purchase.</small></div><div className="scheme-quality-grid">{schemeQualityChecks.map(item => <span key={item.label} className={item.passed ? "quality-pass" : "quality-missing"}>{item.passed ? "✓" : "!"} {item.label}</span>)}</div></div>}
                   {generatedContent ? (editing ? <textarea aria-label="Edit generated document" className="document-editor" value={generatedContent} onChange={e => setGeneratedContent(e.target.value)} /> : <div className="ai-document-preview" style={{ fontSize: previewScale === "80%" ? "11px" : previewScale === "90%" ? "12px" : previewScale === "110%" ? "15px" : previewScale === "125%" ? "17px" : previewScale === "150%" ? "20px" : "13px" }}><Streamdown mode="static">{generatedContent}</Streamdown></div>) : isScheme ? <div className="table-scroll"><table><thead><tr>{["Week", "Lesson", "Strand / sub-strand", "Specific learning outcomes", "Suggested experiences", "Assessment"].map(label => <th key={label}>{label}</th>)}</tr></thead><tbody>{demoRows.map(row => <tr key={row[0] + row[1]}>{row.slice(0, 2).map(cell => <td key={cell}>{cell}</td>)}<td><strong>{row[2]}</strong><br />{row[3]}</td><td>{editing ? <textarea defaultValue={row[4]} /> : row[4]}</td><td>{row[11]}</td></tr>)}</tbody></table></div> : <div className="generic-preview"><h4>Learning intention</h4><p>Learners will connect the topic to a real classroom context and explain their thinking using appropriate subject language.</p><h4>Teacher preparation</h4><p>Prepare learner-friendly examples, locally available materials and a short check for understanding.</p><div className="note-box"><strong>Curriculum check</strong><span>{additionalInstructions || "Generate a preview to create editable content for this resource."}</span></div></div>}
                   <div className="paper-footer"><span>{paymentVerified ? "Payment verified · Download ready" : "Draft preview · Not yet purchased"}</span><span>{wordCount.toLocaleString()} words · Page preview</span></div>
