@@ -72,7 +72,7 @@ export async function generateQualityTeachingDocument(input: TeachingDocumentInp
   let repaired = false;
   const failures = criticalFailures(input, checks);
 
-  if (failures.length) {
+  if (failures.length && !first.provider.toLowerCase().includes("built-in")) {
     const repairInstructions = [
       "QUALITY-CONTROL REVISION REQUIRED: Rewrite and improve the complete document, not just a note about the problems.",
       `Correct these failed checks: ${failures.map(f => f.label).join(", ")}.`,
