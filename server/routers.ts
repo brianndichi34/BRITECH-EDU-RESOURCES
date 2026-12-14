@@ -90,7 +90,7 @@ export const appRouter = router({
         weeks: z.number().int().min(1).max(52),
         teacher: z.string().max(120).optional(),
         school: z.string().max(160).optional(),
-        additionalInstructions: z.string().max(4000).optional(),
+        additionalInstructions: z.string().max(20000).optional(),
       }))
       .mutation(({ input }) => generateQualityTeachingDocument(input)),
   }),
