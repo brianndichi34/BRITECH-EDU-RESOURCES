@@ -341,3 +341,16 @@ button:disabled{cursor:not-allowed;opacity:.55}
 .textbook-selection-preview ul{margin:7px 0;padding-left:19px}
 .textbook-selection-preview li,.textbook-selection-preview small{font-size:11px;line-height:1.5}
 .textbook-selection-preview small{display:block;color:#56748d}
+
+
+/* Make the two essential curriculum selectors immediately visible in the document generator */
+.essential-curriculum-fields{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;padding:15px;border:2px solid #28784f;border-radius:14px;background:linear-gradient(135deg,#f0fbf4 0%,#f7fbff 100%);box-shadow:0 4px 14px rgba(30,100,65,.10);position:relative}
+.essential-curriculum-fields:before{content:"START HERE — SELECT GRADE AND SUBJECT";grid-column:1/-1;color:#17643e;font-size:11px;font-weight:800;letter-spacing:.07em}
+.essential-select-field{padding:10px;background:#fff;border:1px solid #9bcbb0;border-radius:10px;box-shadow:0 1px 5px rgba(20,70,45,.07)}
+.essential-select-field>span{display:flex;align-items:center;gap:6px;flex-wrap:wrap;color:#174c33;font-size:12px;font-weight:800;margin-bottom:7px}
+.essential-select-field .required-field-star{font-size:9px;color:#d33b35}
+.essential-select-field .field-hint{display:block;width:100%;font-size:9px;font-weight:500;color:#657b6e;margin-top:1px}
+.essential-select-field .select-wrap select{height:48px;border:2px solid #36875b;border-radius:8px;background:#fff;color:#123d29;font-size:14px;font-weight:750;padding:0 36px 0 12px;box-shadow:0 0 0 2px rgba(54,135,91,.08)}
+.essential-select-field .select-wrap svg{top:16px;color:#17643e}
+.essential-select-field:focus-within{border-color:#17643e;box-shadow:0 0 0 3px rgba(45,130,82,.16)}
+@media(max-width:560px){.essential-curriculum-fields{grid-template-columns:1fr;padding:12px;gap:10px}.essential-curriculum-fields:before{font-size:10px}.essential-select-field .select-wrap select{height:50px;font-size:15px}}
