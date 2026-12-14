@@ -511,10 +511,18 @@ export async function failMpesaTestInitiation(testId: number, message: string) {
 
 export async function listMpesaTestTransactions() {
   await ensureMpesaTestSchema();
+  await ensureEmailAuthSchema();
   const activePool = getPool();
   if (!activePool) return [];
   const result = await activePool.query(
-    `SELECT "id", "phone_number" AS "phoneNumber", "amount_kes" AS "amountKes", "status", "checkout_request_id" AS "checkoutRequestId", "mpesa_receipt" AS "mpesaReceipt", "result_description" AS "resultDescription", "created_at" AS "createdAt", "verified_at" AS "verifiedAt" FROM "mpesa_test_transactions" ORDER BY "created_at" DESC LIMIT 30`
+    `SELECT t."id", t."phone_number" AS "phoneNumber", t."amount_kes" AS "amountKes", t."status",
+            t."checkout_request_id" AS "checkoutRequestId", t."mpesa_receipt" AS "mpesaReceipt",
+            t."result_description" AS "resultDescription", t."created_at" AS "createdAt",
+            t."verified_at" AS "verifiedAt", u."name" AS "initiatedByName",
+            u."email" AS "initiatedByEmail", u."phone" AS "initiatedByPhone"
+       FROM "mpesa_test_transactions" t
+       LEFT JOIN "users" u ON u."id" = t."admin_user_id"
+       ORDER BY t."created_at" DESC LIMIT 30`
   );
   return result.rows;
 }
