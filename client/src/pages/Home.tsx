@@ -464,7 +464,7 @@ export default function Home() {
     const savedAt = new Date().toISOString();
     const draft = { ...currentDraftMetadata, docType, content: generatedContent, savedAt };
     try { localStorage.setItem("britech-latest-draft", JSON.stringify(draft)); } catch { setGenerationError("Unable to save this draft. Check available storage on your device."); return; }
-    const item = { id: `${Date.now()}`, title: docType, content: generatedContent, savedAt, meta: `${grade} · ${subject} · ${term}`, metadata: currentDraftMetadata };
+    const item = { id: `${Date.now()}`, title: docType, content: generatedContent, savedAt, meta: `${grade} · ${subject} · ${term}`, cloudId: undefined, purchased: false, metadata: currentDraftMetadata };
     const next = [item, ...recentDocuments.filter(doc => !(doc.title === item.title && doc.meta === item.meta && !doc.cloudId))].slice(0, 100);
     try { localStorage.setItem("britech-document-library", JSON.stringify(next.filter(doc => !doc.cloudId))); } catch { /* Cloud copy can still be saved. */ }
     setRecentDocuments(next);
