@@ -323,3 +323,21 @@ button:disabled{cursor:not-allowed;opacity:.55}
 .admin-resource-list .admin-resource-row:last-child{border-bottom:0}
 .admin-resource-list .admin-resource-row>span{font-size:10px}
 @media(max-width:520px){.admin-resource-list .admin-resource-row{align-items:flex-start;flex-direction:column}.admin-resource-list .admin-price{align-self:flex-end}}
+
+
+/* Textbook catalogue and scheme reference preview */
+.textbook-picker{padding:14px;border:1px solid #d9e6f1;border-radius:12px;background:#f8fbfe}
+.textbook-picker>span{display:block;font-weight:800;color:#173d5e}
+.textbook-picker>small,.textbook-catalog-note{display:block;margin-top:5px;color:#647b8d;font-size:11px;line-height:1.5}
+.textbook-picker .multi-select-options{max-height:260px}
+.textbook-picker .multi-select-option{background:#fff}
+.textbook-picker .multi-select-option span{display:grid;gap:4px}
+.textbook-picker .multi-select-option strong{font-size:12px;color:#1b405f}
+.textbook-picker .multi-select-option small{font-size:10px;color:#72869a}
+.textbook-actions{margin:10px 0}
+.textbook-actions a{font-size:11px;font-weight:800;color:#1768ad;text-decoration:underline}
+.textbook-selection-preview{margin:0 0 14px;padding:12px 14px;border:1px solid #b9d7ef;border-radius:10px;background:#f1f8fe;color:#234967}
+.textbook-selection-preview strong{font-size:12px}
+.textbook-selection-preview ul{margin:7px 0;padding-left:19px}
+.textbook-selection-preview li,.textbook-selection-preview small{font-size:11px;line-height:1.5}
+.textbook-selection-preview small{display:block;color:#56748d}
