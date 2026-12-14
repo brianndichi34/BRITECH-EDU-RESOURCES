@@ -338,7 +338,7 @@ export default function Home() {
     if (!user) { setRecentDocuments(current => current.filter(item => !item.cloudId)); return; }
     if (cloudDocuments.isFetching) return;
     const rows = cloudDocuments.data ?? [];
-    const cloudItems = rows.map((row: any) => ({ id: `cloud-${row.id}`, cloudId: Number(row.id), title: row.documentType || row.title, content: typeof row.content === "string" ? row.content : row.content?.markdown || "", savedAt: row.updatedAt || row.createdAt || new Date().toISOString(), meta: `${row.grade} · ${row.subject} · ${row.content?.metadata?.term || "Saved"} · Cloud draft`, metadata: row.content?.metadata || {} }));
+    const cloudItems = rows.map((row: any) => ({ id: `cloud-${row.id}`, cloudId: Number(row.id), title: row.documentType || row.title, content: typeof row.content === "string" ? row.content : row.content?.markdown || "", savedAt: row.updatedAt || row.createdAt || new Date().toISOString(), meta: `${row.grade} · ${row.subject} · ${row.content?.metadata?.term || "Saved"} · ${row.status === "purchased" ? "Purchased resource" : "Cloud draft"}`, metadata: row.content?.metadata || {} }));
     setRecentDocuments(current => [...cloudItems, ...current.filter(item => !item.cloudId && !cloudItems.some(cloud => cloud.title === item.title && cloud.meta.startsWith(item.meta)))].slice(0, 100));
   }, [cloudDocuments.data, cloudDocuments.isFetching, user?.id]);
 
