@@ -805,9 +805,9 @@ export default function Home() {
   if (!files.length) return;
   if (files.some(file => file.size > 4 * 1024 * 1024)) { setTextbookTocMessage("Each PDF or picture must be 4 MB or smaller."); event.currentTarget.value = ""; return; }
   try {
-    const images = await Promise.all(files.map(file => new Promise<{ mimeType: string; data: string }>((resolve, reject) => {
+    const images = await Promise.all(files.map(file => new Promise<{ mimeType: "application/pdf" | "image/jpeg" | "image/png" | "image/webp"; data: string }>((resolve, reject) => {
       const reader = new FileReader();
-      reader.onload = () => { const value = String(reader.result || ""); const match = value.match(/^data:(application\/pdf|image\/(?:jpeg|png|webp));base64,(.+)$/); if (!match) reject(new Error("One picture could not be read.")); else resolve({ mimeType: match[1], data: match[2] }); };
+      reader.onload = () => { const value = String(reader.result || ""); const match = value.match(/^data:(application\/pdf|image\/(?:jpeg|png|webp));base64,(.+)$/); if (!match) reject(new Error("One picture could not be read.")); else resolve({ mimeType: match[1] as "application/pdf" | "image/jpeg" | "image/png" | "image/webp", data: match[2] }); };
       reader.onerror = () => reject(new Error("Could not read a selected picture."));
       reader.readAsDataURL(file);
     })));
