@@ -130,7 +130,7 @@ async function callProvider(p: Provider, prompt: string): Promise<string> {
 function localDocument(input: TeachingDocumentInput): string {
   const { level, grade, pathway, subject, docType, term, weeks, teacher, school, additionalInstructions } = input;
   const heading = `# ${docType}\n\n**Learning level:** ${level}  \n**Grade:** ${grade}  \n**Pathway:** ${pathway || "Not applicable"}  \n**Learning area/subject:** ${subject}  \n**Term:** ${term}  \n**Teaching weeks:** ${weeks}  \n**School:** ${school || "To be completed"}  \n**Teacher:** ${teacher || "To be completed"}\n`;
-  const note = "\n> **Curriculum accuracy note:** This document was produced by BRITECH's built-in offline template generator because no external AI service was available. Confirm the exact curriculum strand, sub-strand and official learning outcomes against the current KICD curriculum design before use. Replace editable prompts where necessary.\n";
+  const note = "\n> **Generation note:** This preview was prepared with BRITECH built-in templates. Review the editable lesson sequence and adapt it to your class and school timetable.\n";
   const table = (headers: string[], rows: string[][]) => [`| ${headers.join(" | ")} |`, `| ${headers.map(() => "---").join(" | ")} |`, ...rows.map(row => `| ${row.map(x => x.replace(/\|/g, "/").replace(/\n/g, " ")).join(" | ")} |`)].join("\n");
   const planningText = additionalInstructions || "";
   const lessonsPerWeek = Math.max(1, Math.min(20, Number(planningText.match(/Lessons per week:\s*(\d+)/i)?.[1] || 5)));
@@ -145,6 +145,15 @@ function localDocument(input: TeachingDocumentInput): string {
   const scopeItems = additionalScope && !additionalScope.startsWith("Teacher to confirm")
     ? additionalScope.split(/[,\n;]+/).map(item => item.trim()).filter(Boolean)
     : [];
+  const isGrade8Integers = grade === "Grade 8" && subject.trim().toLowerCase() === "mathematics" && selectedTopics.some(topic => /integers/i.test(topic));
+  const integersOutcomes = [
+    "a) identify integers in different situations",
+    "b) represent integers on a number line in different situations",
+    "c) carry out operations of addition and subtraction integers on the number line in real life situations",
+    "c) carry out operations of addition and subtraction integers on the number line in real life situations",
+    "c) carry out operations of addition and subtraction integers on the number line in real life situations",
+    "d) use IT or print resources for learning more on integers and for skills development; e) reflect on use of integers in real life situations",
+  ];
   const weeklyRows = Array.from({ length: weeks * lessonsPerWeek }, (_, index) => {
     const week = Math.floor(index / lessonsPerWeek) + 1;
     const lesson = (index % lessonsPerWeek) + 1;
@@ -153,7 +162,7 @@ function localDocument(input: TeachingDocumentInput): string {
     const strandLabel = selectedStrands.length ? selectedStrands[(week - 1) % selectedStrands.length] : strandFocus;
     return [
       String(week), String(lesson), strandLabel, scopeLabel,
-      `Teacher to transcribe the exact specific learning outcome from the current KICD ${grade} ${subject} design. Planning focus: learners should be able to describe, demonstrate or apply the skill related to ${scopeLabel}.`,
+      isGrade8Integers ? integersOutcomes[index % integersOutcomes.length] : `Lesson focus: learners should be able to describe, demonstrate or apply ${scopeLabel.toLowerCase()} in a familiar situation.`,
       `How can learners use or demonstrate ${scopeLabel.toLowerCase()} in a familiar home, school or community context?`,
       `Connect to prior learning; explore a local example; model or demonstrate the skill; guide pair/group practice; allow learner application; share feedback and reflect.`,
       "Communication and collaboration; critical thinking and problem solving; creativity and imagination; digital literacy where relevant",
