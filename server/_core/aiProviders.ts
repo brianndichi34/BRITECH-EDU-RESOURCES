@@ -80,6 +80,7 @@ function localDocument(input: TeachingDocumentInput): string {
   const focus = planningText.match(/Curriculum focus: Strand ([^;]+); Sub-strand ([^.]+)\./i);
   const selectedStrands = planningText.match(/Selected strands: ([^.]+)\./i)?.[1]?.split(/[;,]+/).map(item => item.trim()).filter(Boolean) || focus?.[1]?.split(/[;,]+/).map(item => item.trim()).filter(Boolean) || [];
   const selectedTopics = planningText.match(/Selected topics\/sub-strands: ([^.]+)\./i)?.[1]?.split(/[;,]+/).map(item => item.trim()).filter(Boolean) || focus?.[2]?.split(/[;,]+/).map(item => item.trim()).filter(Boolean) || [];
+  const targetEndTopic = planningText.match(/Final topic to cover up to: ([^.]+)\./i)?.[1]?.trim();
   const strandFocus = selectedStrands[0] || "Teacher to confirm from the KICD design";
   const subStrandFocus = selectedTopics[0] || "Teacher to confirm from the KICD design";
   const scopeMatch = planningText.match(/Additional curriculum scope: ([\s\S]*?)(?:\. Academic year:|$)/i);
@@ -90,7 +91,7 @@ function localDocument(input: TeachingDocumentInput): string {
   const weeklyRows = Array.from({ length: weeks * lessonsPerWeek }, (_, index) => {
     const week = Math.floor(index / lessonsPerWeek) + 1;
     const lesson = (index % lessonsPerWeek) + 1;
-    const topicSequence = [...selectedTopics, ...scopeItems].filter((item, itemIndex, all) => all.indexOf(item) === itemIndex);
+    const topicSequence = [...selectedTopics, ...scopeItems, ...(targetEndTopic ? [targetEndTopic] : [])].filter((item, itemIndex, all) => all.indexOf(item) === itemIndex);
     const scopeLabel = topicSequence[(week - 1) % Math.max(1, topicSequence.length)] || subStrandFocus;
     const strandLabel = selectedStrands.length ? selectedStrands[(week - 1) % selectedStrands.length] : strandFocus;
     return [
