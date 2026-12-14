@@ -263,14 +263,33 @@ export async function attachPurchaseCheckout(purchaseId: number, checkoutRequest
 
 export async function updatePurchaseFromCallback(input: { checkoutRequestId: string; status: "success" | "failed"; receipt?: string; merchantReference?: string }) {
   await ensureDocumentPaymentSchema();
-  const db = await getDb();
-  if (!db) throw new Error("Database is not available");
-  const [purchase] = await db.select().from(purchases).where(eq(purchases.checkoutRequestId, input.checkoutRequestId)).limit(1);
+  const activePool = getPool();
+  if (!activePool) throw new Error("Database is not available");
+
+  // Use explicitly typed PostgreSQL parameters. The previous Drizzle update
+  // could leave optional callback fields untyped (or infer conflicting types)
+  // when Safaricom sends a failure callback without receipt metadata.
+  const result = await activePool.query(
+    `UPDATE "purchases"
+       SET "status" = $2::varchar,
+           "mpesaReceipt" = COALESCE($3::varchar, "mpesaReceipt"),
+           "merchantReference" = COALESCE($4::varchar, "merchantReference"),
+           "verifiedAt" = CASE WHEN $2::varchar = 'success' THEN CURRENT_TIMESTAMP ELSE NULL END
+     WHERE "checkoutRequestId" = $1::varchar
+     RETURNING *`,
+    [input.checkoutRequestId, input.status, input.receipt ?? null, input.merchantReference ?? null]
+  );
+  const purchase = result.rows[0] as (typeof purchases.$inferSelect) | undefined;
   if (!purchase) return undefined;
   if (purchase.status === "success") return purchase;
-  await db.update(purchases).set({ status: input.status, mpesaReceipt: input.receipt, merchantReference: input.merchantReference, verifiedAt: input.status === "success" ? new Date() : null }).where(eq(purchases.id, purchase.id));
-  if (input.status === "success") await db.update(documentDrafts).set({ status: "purchased" }).where(eq(documentDrafts.id, purchase.draftId));
-  return { ...purchase, status: input.status, mpesaReceipt: input.receipt };
+
+  if (input.status === "success") {
+    await activePool.query(
+      `UPDATE "document_drafts" SET "status" = $2::varchar WHERE "id" = $1::integer`,
+      [purchase.draftId, "purchased"]
+    );
+  }
+  return { ...purchase, status: input.status, mpesaReceipt: input.receipt ?? purchase.mpesaReceipt };
 }
 
 export async function getPurchaseStatus(purchaseId: number) {
