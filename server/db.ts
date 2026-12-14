@@ -243,6 +243,47 @@ export async function createEmailUser(email: string, name: string, role: "user" 
   return created;
 }
 
+
+export async function saveTeacherDocumentDraft(input: {
+  userId: number; documentType: string; level: string; grade: string; pathway?: string;
+  subject: string; title: string; content: string; metadata?: Record<string, unknown>;
+}) {
+  await ensureDocumentPaymentSchema();
+  const activePool = getPool();
+  if (!activePool) throw new Error("Database is not available.");
+  const result = await activePool.query(
+    `INSERT INTO "document_drafts" ("userId","documentType","level","grade","pathway","subject","title","content","status","createdAt","updatedAt")
+     VALUES ($1::integer,$2::varchar,$3::varchar,$4::varchar,$5::varchar,$6::varchar,$7::varchar,$8::jsonb,'draft',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
+     RETURNING "id","documentType","level","grade","pathway","subject","title","content","createdAt","updatedAt"`,
+    [input.userId,input.documentType,input.level,input.grade,input.pathway ?? null,input.subject,input.title,JSON.stringify({markdown:input.content,metadata:input.metadata ?? {}})]
+  );
+  return result.rows[0];
+}
+
+export async function listTeacherDocumentDrafts(userId: number) {
+  await ensureDocumentPaymentSchema();
+  const activePool = getPool();
+  if (!activePool) return [];
+  const result = await activePool.query(
+    `SELECT "id","documentType","level","grade","pathway","subject","title","content","createdAt","updatedAt"
+       FROM "document_drafts" WHERE "userId" = $1::integer AND "status" <> 'purchased'
+       ORDER BY "updatedAt" DESC LIMIT 100`,
+    [userId]
+  );
+  return result.rows;
+}
+
+export async function deleteTeacherDocumentDraft(userId: number, draftId: number) {
+  await ensureDocumentPaymentSchema();
+  const activePool = getPool();
+  if (!activePool) throw new Error("Database is not available.");
+  const result = await activePool.query(
+    `DELETE FROM "document_drafts" WHERE "id" = $1::integer AND "userId" = $2::integer AND "status" <> 'purchased' RETURNING "id"`,
+    [draftId,userId]
+  );
+  return { success: result.rowCount === 1 };
+}
+
 export async function createDocumentPurchase(input: { userId?: number; documentType: string; level: string; grade: string; pathway?: string; subject: string; title: string; content: string; phoneNumber: string; amountKes: string }) {
   await ensureDocumentPaymentSchema();
   const db = await getDb();
