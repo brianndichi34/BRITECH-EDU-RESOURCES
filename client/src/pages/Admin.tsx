@@ -332,7 +332,7 @@ export default function Admin() {
             )}
             {pricingTab === "individual" && <div className="admin-resource-list">
               {resources.map(resource => (
-                <label key={resource}>
+                <div key={resource} className="admin-resource-row">
                   <span>
                     {resource}
                     <small>Published CBE resource · {activeResources.includes(resource) ? "Purchases enabled" : "Purchases paused"}</small>
@@ -354,7 +354,7 @@ export default function Admin() {
                       }}
                     />
                   </div>
-                </label>
+                </div>
               ))}
             </div>}
           </article>
