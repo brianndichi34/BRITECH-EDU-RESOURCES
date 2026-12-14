@@ -281,3 +281,12 @@ button:disabled{cursor:not-allowed;opacity:.55}
 .preview-actions button:disabled{opacity:.45;cursor:not-allowed;filter:grayscale(.35)}
 .preview-actions button.download-ready{background:#126b43;color:#fff;border-color:#126b43;font-weight:800}
 @media(max-width:720px){.payment-receipt-card{align-items:stretch;flex-direction:column}.receipt-actions{justify-content:flex-start}.receipt-actions button{flex:1 1 145px}}
+
+
+/* Multi-select curriculum controls: usable on touch screens and print-friendly. */
+.multi-select-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;margin-top:8px;max-height:230px;overflow:auto;padding:2px}
+.multi-select-option{display:flex;align-items:flex-start;gap:9px;padding:10px 12px;border:1px solid var(--border,#dbe3ec);border-radius:10px;background:var(--card,#fff);font-size:13px;line-height:1.35;cursor:pointer;transition:border-color .15s,background .15s}
+.multi-select-option:has(input:checked){border-color:var(--primary,#2563eb);background:color-mix(in srgb,var(--primary,#2563eb) 7%,white)}
+.multi-select-option input{width:17px;height:17px;flex:0 0 17px;margin:1px 0 0;accent-color:var(--primary,#2563eb)}
+.multi-select-option span{min-width:0;overflow-wrap:anywhere}
+@media(max-width:640px){.multi-select-options{grid-template-columns:1fr;max-height:260px}.multi-select-option{padding:12px;min-height:44px}}
