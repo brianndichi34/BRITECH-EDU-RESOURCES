@@ -92,7 +92,7 @@ function localDocument(input: TeachingDocumentInput): string {
     const week = Math.floor(index / lessonsPerWeek) + 1;
     const lesson = (index % lessonsPerWeek) + 1;
     const topicSequence = [...selectedTopics, ...scopeItems, ...(targetEndTopic ? [targetEndTopic] : [])].filter((item, itemIndex, all) => all.indexOf(item) === itemIndex);
-    const scopeLabel = topicSequence[(week - 1) % Math.max(1, topicSequence.length)] || subStrandFocus;
+    const scopeLabel = topicSequence[Math.min(week - 1, Math.max(0, topicSequence.length - 1))] || subStrandFocus;
     const strandLabel = selectedStrands.length ? selectedStrands[(week - 1) % selectedStrands.length] : strandFocus;
     return [
       String(week), String(lesson), strandLabel, scopeLabel,
