@@ -432,7 +432,14 @@ export async function updateMpesaTestResult(input: { checkoutRequestId: string; 
   const activePool = getPool();
   if (!activePool) throw new Error("Database is not available.");
   const result = await activePool.query(
-    `UPDATE "mpesa_test_transactions" SET "status" = $2, "mpesa_receipt" = $3, "result_description" = $4, "verified_at" = CASE WHEN $2 = 'success' THEN CURRENT_TIMESTAMP ELSE NULL END WHERE "checkout_request_id" = $1 AND "status" = 'pending' RETURNING "id"`,
+    `UPDATE "mpesa_test_transactions"
+       SET "status" = $2::varchar,
+           "mpesa_receipt" = COALESCE($3::varchar, "mpesa_receipt"),
+           "result_description" = COALESCE($4::text, "result_description"),
+           "verified_at" = CASE WHEN $2::varchar = 'success' THEN CURRENT_TIMESTAMP ELSE NULL END
+     WHERE "checkout_request_id" = $1::varchar
+       AND "status" = 'pending'
+     RETURNING "id"`,
     [input.checkoutRequestId, input.status, input.receipt ?? null, input.resultDescription ?? null]
   );
   return { updated: result.rowCount === 1 };
