@@ -32,6 +32,72 @@ export async function getDb() {
   return database;
 }
 
+let documentPaymentSchemaReady: Promise<void> | null = null;
+
+/**
+ * Payment tables are not part of the original users-only migration.
+ * Create/upgrade them lazily before any pricing, purchase, callback or download query.
+ */
+async function ensureDocumentPaymentSchema() {
+  if (!documentPaymentSchemaReady) {
+    documentPaymentSchemaReady = (async () => {
+      const activePool = getPool();
+      if (!activePool) throw new Error("DATABASE_URL is not configured.");
+
+      await activePool.query(`
+        CREATE TABLE IF NOT EXISTS "document_drafts" (
+          "id" SERIAL PRIMARY KEY,
+          "userId" INTEGER,
+          "documentType" VARCHAR(100) NOT NULL,
+          "level" VARCHAR(40) NOT NULL,
+          "grade" VARCHAR(20) NOT NULL,
+          "pathway" VARCHAR(50),
+          "subject" VARCHAR(100) NOT NULL,
+          "title" VARCHAR(255) NOT NULL,
+          "content" JSONB NOT NULL,
+          "status" VARCHAR(20) NOT NULL DEFAULT 'draft',
+          "createdAt" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          "updatedAt" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+      `);
+      await activePool.query(`
+        CREATE TABLE IF NOT EXISTS "pricing" (
+          "id" SERIAL PRIMARY KEY,
+          "documentType" VARCHAR(100) NOT NULL UNIQUE,
+          "amountKes" NUMERIC(10, 2) NOT NULL DEFAULT 2,
+          "isActive" BOOLEAN NOT NULL DEFAULT TRUE,
+          "updatedAt" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+      `);
+      await activePool.query(`
+        CREATE TABLE IF NOT EXISTS "purchases" (
+          "id" SERIAL PRIMARY KEY,
+          "userId" INTEGER,
+          "draftId" INTEGER NOT NULL,
+          "phoneNumber" VARCHAR(20) NOT NULL,
+          "amountKes" NUMERIC(10, 2) NOT NULL,
+          "status" VARCHAR(20) NOT NULL DEFAULT 'pending',
+          "merchantReference" VARCHAR(100),
+          "checkoutRequestId" VARCHAR(120),
+          "mpesaReceipt" VARCHAR(80),
+          "createdAt" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          "verifiedAt" TIMESTAMP
+        )
+      `);
+
+      await activePool.query(`CREATE INDEX IF NOT EXISTS "purchases_checkout_request_idx" ON "purchases" ("checkoutRequestId")`);
+      await activePool.query(`CREATE INDEX IF NOT EXISTS "purchases_created_at_idx" ON "purchases" ("createdAt" DESC)`);
+      await activePool.query(`CREATE INDEX IF NOT EXISTS "document_drafts_user_idx" ON "document_drafts" ("userId")`);
+      await activePool.query(`CREATE INDEX IF NOT EXISTS "pricing_document_type_idx" ON "pricing" ("documentType")`);
+    })().catch(error => {
+      documentPaymentSchemaReady = null;
+      console.error("[Database] Payment schema initialization failed:", error);
+      throw new Error("Payment database initialization failed. Check DATABASE_URL permissions and payment table schema.");
+    });
+  }
+  await documentPaymentSchemaReady;
+}
+
 async function ensureEmailAuthSchema() {
   if (schemaReady) return schemaReady;
   schemaReady = (async () => {
@@ -177,7 +243,8 @@ export async function createEmailUser(email: string, name: string, role: "user" 
   return created;
 }
 
-export async function createDocumentPurchase(input: { userId?: number; documentType: string; level: string; grade: string; pathway?: string; subject: string; title: string; content: string; phoneNumber: string; amountKes: string }) {
+export async function createDocumentPurchase(input: {
+  await ensureDocumentPaymentSchema(); userId?: number; documentType: string; level: string; grade: string; pathway?: string; subject: string; title: string; content: string; phoneNumber: string; amountKes: string }) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   const [draft] = await db.insert(documentDrafts).values({ userId: input.userId, documentType: input.documentType, level: input.level, grade: input.grade, pathway: input.pathway, subject: input.subject, title: input.title, content: { markdown: input.content }, status: "generated" }).returning({ id: documentDrafts.id });
@@ -188,12 +255,14 @@ export async function createDocumentPurchase(input: { userId?: number; documentT
 }
 
 export async function attachPurchaseCheckout(purchaseId: number, checkoutRequestId: string, merchantReference?: string) {
+  await ensureDocumentPaymentSchema();
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   await db.update(purchases).set({ checkoutRequestId, merchantReference }).where(eq(purchases.id, purchaseId));
 }
 
-export async function updatePurchaseFromCallback(input: { checkoutRequestId: string; status: "success" | "failed"; receipt?: string; merchantReference?: string }) {
+export async function updatePurchaseFromCallback(input: {
+  await ensureDocumentPaymentSchema(); checkoutRequestId: string; status: "success" | "failed"; receipt?: string; merchantReference?: string }) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   const [purchase] = await db.select().from(purchases).where(eq(purchases.checkoutRequestId, input.checkoutRequestId)).limit(1);
@@ -205,6 +274,7 @@ export async function updatePurchaseFromCallback(input: { checkoutRequestId: str
 }
 
 export async function getPurchaseStatus(purchaseId: number) {
+  await ensureDocumentPaymentSchema();
   const db = await getDb();
   if (!db) return undefined;
   const [purchase] = await db.select({ id: purchases.id, status: purchases.status, amountKes: purchases.amountKes, phoneNumber: purchases.phoneNumber, checkoutRequestId: purchases.checkoutRequestId, mpesaReceipt: purchases.mpesaReceipt, draftId: purchases.draftId, createdAt: purchases.createdAt, verifiedAt: purchases.verifiedAt }).from(purchases).where(eq(purchases.id, purchaseId)).limit(1);
@@ -212,6 +282,7 @@ export async function getPurchaseStatus(purchaseId: number) {
 }
 
 export async function getPurchaseByCheckout(checkoutRequestId: string) {
+  await ensureDocumentPaymentSchema();
   const db = await getDb();
   if (!db) return undefined;
   const [purchase] = await db.select().from(purchases).where(eq(purchases.checkoutRequestId, checkoutRequestId)).limit(1);
@@ -219,6 +290,7 @@ export async function getPurchaseByCheckout(checkoutRequestId: string) {
 }
 
 export async function getPurchaseDownload(purchaseId: number) {
+  await ensureDocumentPaymentSchema();
   const db = await getDb();
   if (!db) return undefined;
   const [row] = await db.select({ purchase: purchases, draft: documentDrafts }).from(purchases).innerJoin(documentDrafts, eq(purchases.draftId, documentDrafts.id)).where(eq(purchases.id, purchaseId)).limit(1);
@@ -229,6 +301,7 @@ let defaultPricingReady: Promise<void> | null = null;
 async function ensureDefaultPricing() {
   if (!defaultPricingReady) {
     defaultPricingReady = (async () => {
+      await ensureDocumentPaymentSchema();
       await ensureSiteSettingsSchema();
       const activePool = getPool();
       if (!activePool) return;
@@ -246,6 +319,7 @@ async function ensureDefaultPricing() {
 }
 
 export async function listDocumentPrices() {
+  await ensureDocumentPaymentSchema();
   const db = await getDb();
   if (!db) return [];
   await ensureDefaultPricing();
@@ -253,6 +327,7 @@ export async function listDocumentPrices() {
 }
 
 export async function getPricingForDocument(documentType: string) {
+  await ensureDocumentPaymentSchema();
   const db = await getDb();
   if (!db) return undefined;
   await ensureDefaultPricing();
@@ -262,6 +337,7 @@ export async function getPricingForDocument(documentType: string) {
 }
 
 export async function upsertDocumentPrice(documentType: string, amountKes: string, isActive = true) {
+  await ensureDocumentPaymentSchema();
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   await db.insert(pricing).values({ documentType, amountKes, isActive }).onConflictDoUpdate({ target: pricing.documentType, set: { amountKes, isActive, updatedAt: new Date() } });
@@ -269,6 +345,7 @@ export async function upsertDocumentPrice(documentType: string, amountKes: strin
 }
 
 export async function listPaymentSummary() {
+  await ensureDocumentPaymentSchema();
   const db = await getDb();
   if (!db) return { counts: { pending: 0, success: 0, failed: 0 }, payments: [] };
   const rows = await db.select().from(purchases).orderBy(desc(purchases.createdAt)).limit(100);
