@@ -31,6 +31,7 @@ const defaultAppearance: AuthAppearance = { tabMode: "specific", teacherColor: "
 
 export default function Admin() {
   const { user, loading, logout } = useAuth();
+  const [activeResources, setActiveResources] = useState<string[]>([...resources]);
   const [prices, setPrices] = useState<Record<string, string>>(() => {
     try {
       return JSON.parse(
@@ -47,6 +48,8 @@ export default function Admin() {
   const [settingsError, setSettingsError] = useState("");
   const [loginOpen, setLoginOpen] = useState(true);
   const [logCategory, setLogCategory] = useState("all");
+  const [paymentSearch, setPaymentSearch] = useState("");
+  const [paymentStatusFilter, setPaymentStatusFilter] = useState("all");
   const isAdmin = user?.role === "admin";
   const [appearance, setAppearance] = useState<AuthAppearance>(defaultAppearance);
   const appearanceQuery = trpc.appearance.get.useQuery(undefined, { enabled: isAdmin });
@@ -74,10 +77,11 @@ export default function Admin() {
   useEffect(() => {
     if (!pricingList.data) return;
     setPrices(current => ({ ...current, ...Object.fromEntries(pricingList.data.map(item => [item.documentType, String(item.amountKes)])) }));
+    setActiveResources(current => [...new Set([...current.filter(name => !pricingList.data.some(item => item.documentType === name)), ...pricingList.data.filter(item => item.isActive).map(item => item.documentType)])]);
   }, [pricingList.data]);
   const saveSettings = async () => {
     setSettingsError(""); setSaved(false);
-    const entries = resources.map(resource => ({ documentType: resource, amountKes: prices[resource] || "2", isActive: true }));
+    const entries = resources.map(resource => ({ documentType: resource, amountKes: prices[resource] || "2", isActive: activeResources.includes(resource) }));
     const invalid = entries.find(item => !/^\d+$/.test(item.amountKes) || !Number.isSafeInteger(Number(item.amountKes)) || Number(item.amountKes) < 1);
     if (invalid) { setSettingsError(`Enter a whole-number price of at least KSh 1 for ${invalid.documentType}. M-Pesa STK Push accepts whole shillings.`); return; }
     try {
@@ -89,6 +93,24 @@ export default function Admin() {
   const handleAdminLogout = async () => { await logout(); window.location.href = "/"; };
   const updateAppearance = (key: keyof AuthAppearance, value: string) => { setSaved(false); setAppearance(current => ({ ...current, [key]: value })); };
   const saveAppearance = () => appearanceUpdate.mutate(appearance);
+  const paymentRows = paymentSummary.data?.payments ?? [];
+  const filteredPaymentRows = paymentRows.filter(payment => {
+    const matchesStatus = paymentStatusFilter === "all" || payment.status === paymentStatusFilter;
+    const haystack = [payment.senderName, payment.senderEmail, payment.accountPhone, payment.phoneNumber, payment.documentTitle, payment.documentType, payment.subject, payment.grade, payment.mpesaReceipt, payment.checkoutRequestId, payment.merchantReference, payment.id].join(" ").toLowerCase();
+    return matchesStatus && haystack.includes(paymentSearch.trim().toLowerCase());
+  });
+  const exportPaymentsCsv = () => {
+    const cell = (value: unknown) => {
+      let text = String(value ?? "");
+      if (/^[=+@-]/.test(text)) text = "'" + text;
+      return '"' + text.replace(/"/g, '""') + '"';
+    };
+    const headers = ["Payment ID","Created at (EAT)","Sender name","Sender email","Account phone","M-Pesa payer phone","Document","Level","Grade","Subject","Pathway","Amount KES","Status","M-Pesa receipt","Checkout reference","Verified at (EAT)"];
+    const rows = filteredPaymentRows.map(payment => [payment.id,new Date(payment.createdAt).toLocaleString("en-KE",{timeZone:"Africa/Nairobi"}),payment.senderName,payment.senderEmail,payment.accountPhone,payment.phoneNumber,payment.documentTitle || payment.documentType,payment.level,payment.grade,payment.subject,payment.pathway,payment.amountKes,payment.status,payment.mpesaReceipt,payment.checkoutRequestId || payment.merchantReference,payment.verifiedAt ? new Date(payment.verifiedAt).toLocaleString("en-KE",{timeZone:"Africa/Nairobi"}) : ""]);
+    const csv = [headers,...rows].map(row => row.map(cell).join(",")).join("\r\n");
+    const url = URL.createObjectURL(new Blob(["\uFEFF",csv],{type:"text/csv;charset=utf-8"}));
+    const link = document.createElement("a"); link.href = url; link.download = "britech-payment-report-" + new Date().toISOString().slice(0,10) + ".csv"; link.click(); URL.revokeObjectURL(url);
+  };
   const startLivePaymentTest = () => {
     if (!/^[1-9]\d*$/.test(testAmount) || !Number.isSafeInteger(Number(testAmount))) {
       testPayment.reset();
@@ -313,7 +335,8 @@ export default function Admin() {
                 <label key={resource}>
                   <span>
                     {resource}
-                    <small>Published CBE resource</small>
+                    <small>Published CBE resource · {activeResources.includes(resource) ? "Purchases enabled" : "Purchases paused"}</small>
+                    <small className="pricing-active-toggle"><input type="checkbox" checked={activeResources.includes(resource)} onChange={event => { setSaved(false); setActiveResources(current => event.target.checked ? [...current, resource] : current.filter(item => item !== resource)); }} /> Allow new purchases</small>
                   </span>
                   <div className="admin-price">
                     <span>KSh</span>
@@ -447,7 +470,7 @@ export default function Admin() {
               <span><b>{paymentSummary.data?.counts.pending ?? 0}</b> pending</span>
               <span><b>{paymentSummary.data?.counts.failed ?? 0}</b> failed</span>
             </div>
-            {paymentSummary.data?.payments.length ? <div className="admin-log-table-wrap"><table className="admin-log-table"><thead><tr><th>Payment time</th><th>Sender / account details</th><th>M-Pesa payer phone</th><th>Document purchased</th><th>Amount</th><th>Status</th><th>M-Pesa receipt / reference</th><th>Verified at</th></tr></thead><tbody>{paymentSummary.data.payments.slice(0, 100).map(payment => <tr key={payment.id}><td>{new Date(payment.createdAt).toLocaleString("en-KE", { timeZone: "Africa/Nairobi" })}<small>Payment #{payment.id}</small></td><td><strong>{payment.senderName || "Guest checkout — name not provided"}</strong><small>{payment.senderEmail || "No registered email"}</small><small>Account phone: {payment.accountPhone || "Not provided"}</small><small>User ID: {payment.userId ?? "Guest"}</small></td><td><strong>{payment.phoneNumber || "Not recorded"}</strong></td><td><strong>{payment.documentTitle || payment.documentType || "Document"}</strong><small>{[payment.grade, payment.subject, payment.level, payment.pathway].filter(Boolean).join(" · ")}</small></td><td>KSh {payment.amountKes}</td><td><b className={`log-level log-${payment.status === "success" ? "info" : payment.status === "failed" ? "error" : "warning"}`}>{payment.status.toUpperCase()}</b></td><td><strong>{payment.mpesaReceipt || "Awaiting receipt"}</strong><small>{payment.checkoutRequestId || payment.merchantReference || "No transaction reference yet"}</small></td><td>{payment.verifiedAt ? new Date(payment.verifiedAt).toLocaleString("en-KE", { timeZone: "Africa/Nairobi" }) : "Not verified"}</td></tr>)}</tbody></table></div> : <p className="admin-log-empty">No payment records yet.</p>}
+            <div className="admin-log-actions payment-report-tools"><input value={paymentSearch} onChange={event => setPaymentSearch(event.target.value)} placeholder="Search sender, phone, receipt or document" aria-label="Search payments" /><select value={paymentStatusFilter} onChange={event => setPaymentStatusFilter(event.target.value)} aria-label="Filter payment status"><option value="all">All statuses</option><option value="success">Successful</option><option value="pending">Pending</option><option value="failed">Failed</option></select><Button size="sm" variant="outline" onClick={exportPaymentsCsv} disabled={!filteredPaymentRows.length}>Export CSV ({filteredPaymentRows.length})</Button><Button size="sm" variant="outline" onClick={() => paymentSummary.refetch()}>Refresh payments</Button></div>{filteredPaymentRows.length ? <div className="admin-log-table-wrap"><table className="admin-log-table"><thead><tr><th>Payment time</th><th>Sender / account details</th><th>M-Pesa payer phone</th><th>Document purchased</th><th>Amount</th><th>Status</th><th>M-Pesa receipt / reference</th><th>Verified at</th></tr></thead><tbody>{filteredPaymentRows.slice(0, 100).map(payment => <tr key={payment.id}><td>{new Date(payment.createdAt).toLocaleString("en-KE", { timeZone: "Africa/Nairobi" })}<small>Payment #{payment.id}</small></td><td><strong>{payment.senderName || "Guest checkout — name not provided"}</strong><small>{payment.senderEmail || "No registered email"}</small><small>Account phone: {payment.accountPhone || "Not provided"}</small><small>User ID: {payment.userId ?? "Guest"}</small></td><td><strong>{payment.phoneNumber || "Not recorded"}</strong></td><td><strong>{payment.documentTitle || payment.documentType || "Document"}</strong><small>{[payment.grade, payment.subject, payment.level, payment.pathway].filter(Boolean).join(" · ")}</small></td><td>KSh {payment.amountKes}</td><td><b className={`log-level log-${payment.status === "success" ? "info" : payment.status === "failed" ? "error" : "warning"}`}>{payment.status.toUpperCase()}</b></td><td><strong>{payment.mpesaReceipt || "Awaiting receipt"}</strong><small>{payment.checkoutRequestId || payment.merchantReference || "No transaction reference yet"}</small></td><td>{payment.verifiedAt ? new Date(payment.verifiedAt).toLocaleString("en-KE", { timeZone: "Africa/Nairobi" }) : "Not verified"}</td></tr>)}</tbody></table></div>  : <p className="admin-log-empty">{paymentRows.length ? "No payments match these filters." : "No payment records yet."}</p>}
           </article>
         </section>
       </main>
