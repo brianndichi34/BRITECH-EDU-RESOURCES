@@ -351,7 +351,13 @@ export default function Home() {
     onSuccess: result => { setPurchaseId(result.purchaseId); setCheckoutRequestId(result.checkoutRequestId || null); setPaymentStatus("STK Push sent. Enter your M-Pesa PIN on your phone; this page will unlock automatically after verification."); },
     onError: error => setPaymentStatus(error.message || "Unable to start the M-Pesa payment."),
   });
-  const paymentQuery = trpc.payments.status.useQuery({ purchaseId: purchaseId ?? 0, checkoutRequestId: checkoutRequestId ?? "" }, { enabled: Boolean(purchaseId && checkoutRequestId) && !paymentVerified, refetchInterval: 3000 });
+  const paymentQuery = trpc.payments.status.useQuery({ purchaseId: purchaseId ?? 0, checkoutRequestId: checkoutRequestId ?? "" }, {
+    enabled: Boolean(purchaseId && checkoutRequestId),
+    // Keep checking after payment success until the email result is recorded.
+    refetchInterval: query => query.state.data?.status === "success"
+      ? (query.state.data.receiptEmailSentAt || query.state.data.emailDeliveryError ? false : 3000)
+      : 3000,
+  });
   const priceQuery = trpc.payments.price.useQuery({ documentType: docType }, { enabled: Boolean(generated), staleTime: 30000 });
   const paymentConfiguration = trpc.payments.configuration.useQuery();
   const aiProviderStatus = trpc.generation.providerStatus.useQuery(undefined, { staleTime: 60000, refetchInterval: 60000 });
