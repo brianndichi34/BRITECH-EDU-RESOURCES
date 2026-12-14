@@ -26,6 +26,9 @@ const resources = [
   "Question Banks",
   "Assessment Rubrics", "Learner Progress Reports", "Individual Support Plans", "Remedial Teaching Plans", "Enrichment Activities", "Practical Activity Guides", "Project-Based Learning Guides", "CBE Assessment Records", "Teacher PD Plans", "Departmental Work Plans", "Termly Teaching Reports", "Annual Teaching Plans", "Timetables", "Homework & Revision", "Resource Lists", "Intervention Reports", "Co-curricular Plans", "Attendance Registers", "Reflection Journals", "Observation Forms", "Classroom Observation Reports", "Teacher Professional Portfolio",
 ];
+type AdminPaymentRow = { id: number; createdAt: string | Date; senderName?: string | null; senderEmail?: string | null; accountPhone?: string | null; phoneNumber?: string | null; documentTitle?: string | null; documentType?: string | null; level?: string | null; grade?: string | null; subject?: string | null; pathway?: string | null; amountKes: string | number; status: string; mpesaReceipt?: string | null; checkoutRequestId?: string | null; merchantReference?: string | null; userId?: number | null; verifiedAt?: string | Date | null };
+type AdminTestPaymentRow = { id: number; createdAt: string | Date; initiatedByName?: string | null; initiatedByEmail?: string | null; phoneNumber?: string | null; amountKes: string | number; status: string; mpesaReceipt?: string | null; resultDescription?: string | null };
+type AdminAccountRow = { id: number; name?: string | null; email?: string | null; phone?: string | null; role: string; loginMethod?: string | null; createdAt?: string | Date | null; lastSignedIn?: string | Date | null; mustChangePassword?: boolean };
 type AuthAppearance = { tabMode: "specific" | "rainbow" | "gradual" | "random"; teacherColor: string; adminColor: string; registerColor: string; signInColor: string; resetColor: string; backgroundMode: "gradient" | "solid" | "rainbow"; backgroundColor: string; backgroundAccent: string; cardColor: string; };
 const defaultAppearance: AuthAppearance = { tabMode: "specific", teacherColor: "#dc2626", adminColor: "#7c3aed", registerColor: "#059669", signInColor: "#2563eb", resetColor: "#d97706", backgroundMode: "gradient", backgroundColor: "#102d52", backgroundAccent: "#e11d48", cardColor: "#ffffff" };
 
@@ -95,7 +98,9 @@ export default function Admin() {
   const handleAdminLogout = async () => { await logout(); window.location.href = "/"; };
   const updateAppearance = (key: keyof AuthAppearance, value: string) => { setSaved(false); setAppearance(current => ({ ...current, [key]: value })); };
   const saveAppearance = () => appearanceUpdate.mutate(appearance);
-  const paymentRows = paymentSummary.data?.payments ?? [];
+  const paymentRows = (paymentSummary.data?.payments ?? []) as AdminPaymentRow[];
+  const testPaymentRows = (testPaymentSummary.data ?? []) as AdminTestPaymentRow[];
+  const accountRows = (accountsQuery.data ?? []) as AdminAccountRow[];
   const filteredPaymentRows = paymentRows.filter(payment => {
     const matchesStatus = paymentStatusFilter === "all" || payment.status === paymentStatusFilter;
     const haystack = [payment.senderName, payment.senderEmail, payment.accountPhone, payment.phoneNumber, payment.documentTitle, payment.documentType, payment.subject, payment.grade, payment.mpesaReceipt, payment.checkoutRequestId, payment.merchantReference, payment.id].join(" ").toLowerCase();
@@ -293,9 +298,9 @@ export default function Admin() {
         <section className="admin-grid">
           <article className="admin-card admin-wide admin-users-card">
             <div className="admin-card-heading"><span><Users size={17} /><strong>Teacher and member accounts</strong><small>Account directory · personal credentials and password hashes are never displayed.</small></span><Button size="sm" variant="outline" onClick={() => accountsQuery.refetch()}>Refresh accounts</Button></div>
-            <div className="admin-log-actions payment-report-tools"><input value={userSearch} onChange={event => setUserSearch(event.target.value)} placeholder="Search name, email, phone or role" aria-label="Search teacher accounts" /><span className="admin-note">{accountsQuery.data?.length ?? 0} latest accounts</span></div>
-            {accountsQuery.isLoading ? <p className="admin-log-empty">Loading accounts…</p> : accountsQuery.error ? <p className="admin-log-empty">Unable to load teacher accounts.</p> : <div className="admin-log-table-wrap"><table className="admin-log-table"><thead><tr><th>Teacher / member</th><th>Phone</th><th>Role</th><th>Sign-in method</th><th>Registered</th><th>Last sign-in</th><th>Password action</th></tr></thead><tbody>{(accountsQuery.data ?? []).filter(account => [account.name,account.email,account.phone,account.role,account.loginMethod].join(" ").toLowerCase().includes(userSearch.trim().toLowerCase())).map(account => <tr key={account.id}><td><strong>{account.name || "Name not provided"}</strong><small>{account.email || "No email recorded"} · ID #{account.id}</small></td><td>{account.phone || "Not provided"}</td><td><b className={account.role === "admin" ? "log-level log-info" : "log-level log-warning"}>{String(account.role).toUpperCase()}</b></td><td>{account.loginMethod || "Email / password"}</td><td>{account.createdAt ? new Date(account.createdAt).toLocaleDateString("en-KE") : "—"}</td><td>{account.lastSignedIn ? new Date(account.lastSignedIn).toLocaleString("en-KE") : "—"}</td><td>{account.mustChangePassword ? "Password reset required" : "Normal"}</td></tr>)}</tbody></table></div>}
-            {accountsQuery.data?.length === 0 && <p className="admin-log-empty">No teacher accounts found.</p>}
+            <div className="admin-log-actions payment-report-tools"><input value={userSearch} onChange={event => setUserSearch(event.target.value)} placeholder="Search name, email, phone or role" aria-label="Search teacher accounts" /><span className="admin-note">{accountRows.length} latest accounts</span></div>
+            {accountsQuery.isLoading ? <p className="admin-log-empty">Loading accounts…</p> : accountsQuery.error ? <p className="admin-log-empty">Unable to load teacher accounts.</p> : <div className="admin-log-table-wrap"><table className="admin-log-table"><thead><tr><th>Teacher / member</th><th>Phone</th><th>Role</th><th>Sign-in method</th><th>Registered</th><th>Last sign-in</th><th>Password action</th></tr></thead><tbody>{accountRows.filter(account => [account.name,account.email,account.phone,account.role,account.loginMethod].join(" ").toLowerCase().includes(userSearch.trim().toLowerCase())).map(account => <tr key={account.id}><td><strong>{account.name || "Name not provided"}</strong><small>{account.email || "No email recorded"} · ID #{account.id}</small></td><td>{account.phone || "Not provided"}</td><td><b className={account.role === "admin" ? "log-level log-info" : "log-level log-warning"}>{String(account.role).toUpperCase()}</b></td><td>{account.loginMethod || "Email / password"}</td><td>{account.createdAt ? new Date(account.createdAt).toLocaleDateString("en-KE") : "—"}</td><td>{account.lastSignedIn ? new Date(account.lastSignedIn).toLocaleString("en-KE") : "—"}</td><td>{account.mustChangePassword ? "Password reset required" : "Normal"}</td></tr>)}</tbody></table></div>}
+            {accountRows.length === 0 && <p className="admin-log-empty">No teacher accounts found.</p>}
           </article>
           <article className="admin-card admin-wide">
             <div className="admin-card-heading">
@@ -460,7 +465,7 @@ export default function Admin() {
                 <table className="admin-log-table">
                   <thead><tr><th>Time</th><th>Initiated by</th><th>Paying phone</th><th>Amount</th><th>Status</th><th>Receipt / result</th></tr></thead>
                   <tbody>
-                    {(testPaymentSummary.data ?? []).map(test => <tr key={test.id}>
+                    {testPaymentRows.map(test => <tr key={test.id}>
                       <td>{new Date(test.createdAt).toLocaleString()}</td>
                       <td><strong>{test.initiatedByName || "Administrator"}</strong><small>{test.initiatedByEmail || "Admin account"}</small></td>
                       <td>{test.phoneNumber}</td>
@@ -471,7 +476,7 @@ export default function Admin() {
                   </tbody>
                 </table>
               </div>
-              {!testPaymentSummary.data?.length && <p className="admin-log-empty">No live payment tests have been run yet.</p>}
+              {!testPaymentRows.length && <p className="admin-log-empty">No live payment tests have been run yet.</p>}
             </div>
             <div className="admin-log-summary">
               <span><b>{paymentSummary.data?.counts.success ?? 0}</b> successful</span>
