@@ -427,10 +427,11 @@ export default function Admin() {
               {testPaymentStatus.data?.resultDescription && <p className="admin-note">{testPaymentStatus.data.resultDescription}</p>}
               <div className="admin-log-table-wrap" style={{ marginTop: 14 }}>
                 <table className="admin-log-table">
-                  <thead><tr><th>Time</th><th>Phone</th><th>Amount</th><th>Status</th><th>Receipt / result</th></tr></thead>
+                  <thead><tr><th>Time</th><th>Initiated by</th><th>Paying phone</th><th>Amount</th><th>Status</th><th>Receipt / result</th></tr></thead>
                   <tbody>
                     {(testPaymentSummary.data ?? []).map(test => <tr key={test.id}>
                       <td>{new Date(test.createdAt).toLocaleString()}</td>
+                      <td><strong>{test.initiatedByName || "Administrator"}</strong><small>{test.initiatedByEmail || "Admin account"}</small></td>
                       <td>{test.phoneNumber}</td>
                       <td>KSh {test.amountKes}</td>
                       <td><b className={`log-level log-${test.status === "success" ? "info" : test.status === "failed" ? "error" : "warning"}`}>{String(test.status).toUpperCase()}</b></td>
@@ -446,7 +447,7 @@ export default function Admin() {
               <span><b>{paymentSummary.data?.counts.pending ?? 0}</b> pending</span>
               <span><b>{paymentSummary.data?.counts.failed ?? 0}</b> failed</span>
             </div>
-            {paymentSummary.data?.payments.length ? <div className="admin-log-table-wrap"><table className="admin-log-table"><thead><tr><th>Created</th><th>Phone</th><th>Amount</th><th>Status</th><th>Receipt</th></tr></thead><tbody>{paymentSummary.data.payments.slice(0, 12).map(payment => <tr key={payment.id}><td>{new Date(payment.createdAt).toLocaleString()}</td><td>{payment.phoneNumber}</td><td>KSh {payment.amountKes}</td><td><b className={`log-level log-${payment.status === "success" ? "info" : payment.status === "failed" ? "error" : "warning"}`}>{payment.status.toUpperCase()}</b></td><td>{payment.mpesaReceipt || "—"}</td></tr>)}</tbody></table></div> : <p className="admin-log-empty">No payment records yet.</p>}
+            {paymentSummary.data?.payments.length ? <div className="admin-log-table-wrap"><table className="admin-log-table"><thead><tr><th>Payment time</th><th>Sender / account details</th><th>M-Pesa payer phone</th><th>Document purchased</th><th>Amount</th><th>Status</th><th>M-Pesa receipt / reference</th><th>Verified at</th></tr></thead><tbody>{paymentSummary.data.payments.slice(0, 100).map(payment => <tr key={payment.id}><td>{new Date(payment.createdAt).toLocaleString("en-KE", { timeZone: "Africa/Nairobi" })}<small>Payment #{payment.id}</small></td><td><strong>{payment.senderName || "Guest checkout — name not provided"}</strong><small>{payment.senderEmail || "No registered email"}</small><small>Account phone: {payment.accountPhone || "Not provided"}</small><small>User ID: {payment.userId ?? "Guest"}</small></td><td><strong>{payment.phoneNumber || "Not recorded"}</strong></td><td><strong>{payment.documentTitle || payment.documentType || "Document"}</strong><small>{[payment.grade, payment.subject, payment.level, payment.pathway].filter(Boolean).join(" · ")}</small></td><td>KSh {payment.amountKes}</td><td><b className={`log-level log-${payment.status === "success" ? "info" : payment.status === "failed" ? "error" : "warning"}`}>{payment.status.toUpperCase()}</b></td><td><strong>{payment.mpesaReceipt || "Awaiting receipt"}</strong><small>{payment.checkoutRequestId || payment.merchantReference || "No transaction reference yet"}</small></td><td>{payment.verifiedAt ? new Date(payment.verifiedAt).toLocaleString("en-KE", { timeZone: "Africa/Nairobi" }) : "Not verified"}</td></tr>)}</tbody></table></div> : <p className="admin-log-empty">No payment records yet.</p>}
           </article>
         </section>
       </main>
