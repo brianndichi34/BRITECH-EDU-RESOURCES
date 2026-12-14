@@ -235,7 +235,7 @@ export default function Home() {
   const [lastAutoSaved, setLastAutoSaved] = useState<Date | null>(null);
   const [previewScale, setPreviewScale] = useState("100%");
   const [preferencesMessage, setPreferencesMessage] = useState("");
-  const [recentDocuments, setRecentDocuments] = useState<Array<{ id: string; title: string; content: string; savedAt: string; meta: string }>>(() => {
+  const [recentDocuments, setRecentDocuments] = useState<Array<{ id: string; title: string; content: string; savedAt: string; meta: string; cloudId?: number; metadata?: Record<string, unknown> }>>(() => {
     try { const saved = JSON.parse(localStorage.getItem("britech-document-library") || "[]"); return Array.isArray(saved) ? saved : []; } catch { return []; }
   });
   const [loginOpen, setLoginOpen] = useState(false);
@@ -243,6 +243,9 @@ export default function Home() {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [accountMessage, setAccountMessage] = useState("");
+  const cloudDocuments = trpc.documents.list.useQuery(undefined, { enabled: Boolean(user), staleTime: 15000 });
+  const saveCloudDocument = trpc.documents.save.useMutation({ onSuccess: () => cloudDocuments.refetch() });
+  const deleteCloudDocument = trpc.documents.delete.useMutation({ onSuccess: () => cloudDocuments.refetch() });
   const changePasswordMutation = trpc.auth.changePassword.useMutation({
     onSuccess: () => {
       setCurrentPassword("");
@@ -298,6 +301,20 @@ export default function Home() {
       if (typeof draft.subject === "string") setSubject(draft.subject);
       if (typeof draft.strand === "string") setStrand(draft.strand);
       if (typeof draft.subStrand === "string") setSubStrand(draft.subStrand);
+      if (Array.isArray(draft.selectedStrands)) setSelectedStrands(draft.selectedStrands.filter((item: unknown): item is string => typeof item === "string"));
+      if (Array.isArray(draft.selectedSubStrands)) setSelectedSubStrands(draft.selectedSubStrands.filter((item: unknown): item is string => typeof item === "string"));
+      if (typeof draft.targetEndTopic === "string") setTargetEndTopic(draft.targetEndTopic);
+      if (typeof draft.academicYear === "string") setAcademicYear(draft.academicYear);
+      if (typeof draft.lessonsPerWeek === "string") setLessonsPerWeek(draft.lessonsPerWeek);
+      if (typeof draft.lessonDuration === "string") setLessonDuration(draft.lessonDuration);
+      if (typeof draft.startWeek === "string") setStartWeek(draft.startWeek);
+      if (typeof draft.calendarDates === "string") setCalendarDates(draft.calendarDates);
+      if (typeof draft.availableResources === "string") setAvailableResources(draft.availableResources);
+      if (typeof draft.methodology === "string") setMethodology(draft.methodology);
+      if (typeof draft.assessmentApproach === "string") setAssessmentApproach(draft.assessmentApproach);
+      if (typeof draft.competencies === "string") setCompetencies(draft.competencies);
+      if (typeof draft.pciValues === "string") setPciValues(draft.pciValues);
+      if (typeof draft.documentLayout === "string") setDocumentLayout(draft.documentLayout);
       if (typeof draft.docType === "string") setDocType(draft.docType);
       if (typeof draft.term === "string") setTerm(draft.term);
       if (typeof draft.weeks === "string") setWeeks(draft.weeks);
@@ -311,6 +328,13 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    const rows = cloudDocuments.data ?? [];
+    if (!rows.length) return;
+    const cloudItems = rows.map((row: any) => ({ id: `cloud-${row.id}`, cloudId: Number(row.id), title: row.documentType || row.title, content: typeof row.content === "string" ? row.content : row.content?.markdown || "", savedAt: row.updatedAt || row.createdAt || new Date().toISOString(), meta: `${row.grade} · ${row.subject} · Cloud draft`, metadata: row.content?.metadata || {} }));
+    setRecentDocuments(current => [...cloudItems, ...current.filter(item => !cloudItems.some(cloud => cloud.cloudId === item.cloudId))].slice(0, 100));
+  }, [cloudDocuments.data]);
+
+  useEffect(() => {
     try { localStorage.setItem("britech-favorite-types", JSON.stringify(favoriteTypes)); } catch { /* Storage may be disabled. */ }
   }, [favoriteTypes]);
 
@@ -318,12 +342,12 @@ export default function Home() {
     if (!generated || !generatedContent.trim()) return;
     const timer = window.setTimeout(() => {
       try {
-        localStorage.setItem("britech-latest-draft", JSON.stringify({ level, grade, pathway, subject, strand, subStrand, docType, term, weeks, teacher, school, additionalInstructions, curriculumScope, content: generatedContent, savedAt: new Date().toISOString() }));
+        localStorage.setItem("britech-latest-draft", JSON.stringify({ level, grade, pathway, subject, strand, subStrand, selectedStrands, selectedSubStrands, targetEndTopic, docType, term, weeks, teacher, school, academicYear, lessonsPerWeek, lessonDuration, startWeek, calendarDates, availableResources, methodology, assessmentApproach, competencies, pciValues, documentLayout, additionalInstructions, curriculumScope, content: generatedContent, savedAt: new Date().toISOString() }));
         setLastAutoSaved(new Date());
       } catch { /* Keep the editor usable when device storage is unavailable. */ }
     }, 900);
     return () => window.clearTimeout(timer);
-  }, [generated, generatedContent, level, grade, pathway, subject, strand, subStrand, docType, term, weeks, teacher, school, additionalInstructions, curriculumScope]);
+  }, [generated, generatedContent, level, grade, pathway, subject, strand, subStrand, selectedStrands, selectedSubStrands, targetEndTopic, docType, term, weeks, teacher, school, academicYear, lessonsPerWeek, lessonDuration, startWeek, calendarDates, availableResources, methodology, assessmentApproach, competencies, pciValues, documentLayout, additionalInstructions, curriculumScope]);
 
   useEffect(() => {
     const onShortcut = (event: KeyboardEvent) => {
@@ -373,7 +397,7 @@ export default function Home() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
   const savePreferences = () => {
-    try { localStorage.setItem("britech-teacher-preferences", JSON.stringify({ level, grade, pathway, subject, strand, subStrand, term, weeks, teacher, school, academicYear, lessonsPerWeek, lessonDuration, methodology, assessmentApproach, competencies, pciValues, documentLayout })); setPreferencesMessage("Your teaching preferences have been saved on this device."); }
+    try { localStorage.setItem("britech-teacher-preferences", JSON.stringify({ level, grade, pathway, subject, strand, subStrand, selectedStrands, selectedSubStrands, targetEndTopic, term, weeks, teacher, school, academicYear, lessonsPerWeek, lessonDuration, startWeek, calendarDates, availableResources, methodology, assessmentApproach, competencies, pciValues, documentLayout, curriculumScope, additionalInstructions })); setPreferencesMessage("Your teaching preferences have been saved on this device."); }
     catch { setPreferencesMessage("This browser does not allow local storage. Your current selections remain active until you leave."); }
   };
   const applyPreferences = () => {
@@ -386,6 +410,14 @@ export default function Home() {
       if (typeof p.subject === "string") setSubject(p.subject);
       if (typeof p.strand === "string") setStrand(p.strand);
       if (typeof p.subStrand === "string") setSubStrand(p.subStrand);
+      if (Array.isArray(p.selectedStrands)) setSelectedStrands(p.selectedStrands.filter((item: unknown): item is string => typeof item === "string"));
+      if (Array.isArray(p.selectedSubStrands)) setSelectedSubStrands(p.selectedSubStrands.filter((item: unknown): item is string => typeof item === "string"));
+      if (typeof p.targetEndTopic === "string") setTargetEndTopic(p.targetEndTopic);
+      if (typeof p.startWeek === "string") setStartWeek(p.startWeek);
+      if (typeof p.calendarDates === "string") setCalendarDates(p.calendarDates);
+      if (typeof p.availableResources === "string") setAvailableResources(p.availableResources);
+      if (typeof p.curriculumScope === "string") setCurriculumScope(p.curriculumScope);
+      if (typeof p.additionalInstructions === "string") setAdditionalInstructions(p.additionalInstructions);
       if (typeof p.term === "string") setTerm(p.term);
       if (typeof p.weeks === "string") setWeeks(p.weeks);
       if (typeof p.teacher === "string") setTeacher(p.teacher);
@@ -402,18 +434,33 @@ export default function Home() {
     } catch { setPreferencesMessage("Saved preferences could not be read."); }
   };
   const toggleFavorite = (title: string) => setFavoriteTypes(current => current.includes(title) ? current.filter(item => item !== title) : [...current, title]);
-  const saveDraft = () => {
+  const currentDraftMetadata = { level, grade, pathway, subject, strand, subStrand, selectedStrands, selectedSubStrands, targetEndTopic, term, weeks, teacher, school, academicYear, lessonsPerWeek, lessonDuration, startWeek, calendarDates, availableResources, methodology, assessmentApproach, competencies, pciValues, documentLayout, additionalInstructions, curriculumScope };
+  const saveDraft = async () => {
+    if (!generatedContent.trim()) { setGenerationError("Generate or enter document content before saving."); return; }
     const savedAt = new Date().toISOString();
-    const draft = { level, grade, pathway, subject, strand, subStrand, docType, term, weeks, teacher, school, additionalInstructions, curriculumScope, content: generatedContent, savedAt };
+    const draft = { ...currentDraftMetadata, docType, content: generatedContent, savedAt };
     try { localStorage.setItem("britech-latest-draft", JSON.stringify(draft)); } catch { setGenerationError("Unable to save this draft. Check available storage on your device."); return; }
-    const item = { id: `${Date.now()}`, title: docType, content: generatedContent, savedAt, meta: `${grade} · ${subject} · ${term}` };
-    const next = [item, ...recentDocuments.filter(doc => !(doc.title === item.title && doc.meta === item.meta))].slice(0, 50);
-    localStorage.setItem("britech-document-library", JSON.stringify(next));
-    setRecentDocuments(next); setDraftSaved(true);
+    const item = { id: `${Date.now()}`, title: docType, content: generatedContent, savedAt, meta: `${grade} · ${subject} · ${term}`, metadata: currentDraftMetadata };
+    const next = [item, ...recentDocuments.filter(doc => !(doc.title === item.title && doc.meta === item.meta && !doc.cloudId))].slice(0, 100);
+    try { localStorage.setItem("britech-document-library", JSON.stringify(next.filter(doc => !doc.cloudId))); } catch { /* Cloud copy can still be saved. */ }
+    setRecentDocuments(next);
+    if (user) {
+      try {
+        await saveCloudDocument.mutateAsync({ documentType: docType, level, grade, pathway, subject, title: `${docType} - ${grade} - ${subject}`, content: generatedContent, metadata: currentDraftMetadata });
+        setPaymentStatus("Draft saved on this device and synced to your BRITECH account.");
+      } catch { setPaymentStatus("Draft saved on this device. Cloud sync failed; check your connection and retry."); }
+    } else setPaymentStatus("Draft saved on this device. Sign in to sync it across devices.");
+    setDraftSaved(true);
   };
-  const deleteSavedDocument = (id: string) => {
+  const deleteSavedDocument = async (id: string) => {
+    const item = recentDocuments.find(entry => entry.id === id);
+    if (item?.cloudId) {
+      try { await deleteCloudDocument.mutateAsync({ draftId: item.cloudId }); }
+      catch { setGenerationError("Unable to delete the account copy. Please retry."); return; }
+    }
     const next = recentDocuments.filter(item => item.id !== id);
-    localStorage.setItem("britech-document-library", JSON.stringify(next)); setRecentDocuments(next);
+    try { localStorage.setItem("britech-document-library", JSON.stringify(next.filter(item => !item.cloudId))); } catch { /* Keep the current view usable. */ }
+    setRecentDocuments(next);
   };
   const copyDocument = async () => {
     if (!generatedContent.trim()) return;
@@ -544,7 +591,7 @@ export default function Home() {
         <section className="dashboard-overview">
           <div className="dashboard-heading"><div><span className="eyebrow"><span className="eyebrow-line" /> TEACHER DASHBOARD</span><h2>{dashboardView === "home" ? "Plan your next great lesson." : dashboardView === "schemes" ? "Your teaching schemes." : dashboardView === "plans" ? "Choose a plan that fits your school." : "Your BRITECH profile."}</h2><p>Pick up where you left off or start a new classroom-ready resource.</p></div><Button size="sm" onClick={() => openGenerator("Schemes of Work")}><Plus size={15} /> Create scheme</Button></div>
           <div className="quick-actions"><button onClick={() => openGenerator("Schemes of Work")}><span className="quick-icon"><Table2 size={18} /></span><span><strong>Create a scheme</strong><small>Plan weeks, lessons and assessment</small></span><ArrowRight size={15} /></button><button onClick={() => openGenerator("Lesson Plans")}><span className="quick-icon"><FileText size={18} /></span><span><strong>Create a lesson plan</strong><small>Build a timed classroom flow</small></span><ArrowRight size={15} /></button><button onClick={() => openGenerator(docType)}><span className="quick-icon"><BookOpen size={18} /></span><span><strong>Choose documents</strong><small>Choose from 30 CBE document types</small></span><ArrowRight size={15} /></button></div>
-          {dashboardView === "home" && <div className="dashboard-lower"><div className="recent-card"><div className="section-title"><span><strong>Recent work</strong><small>Your latest drafts and purchased resources</small></span><button onClick={() => setDashboardView("schemes")}>View all</button></div>{recentDocuments.length ? <><label className="recent-search"><Search size={14} /><input value={recentQuery} onChange={e => setRecentQuery(e.target.value)} placeholder="Search saved documents" /><span>{filteredRecentDocuments.length} found</span></label><div className="recent-list">{filteredRecentDocuments.slice(0, 6).map(item => <div className="recent-empty" key={item.id}><button onClick={() => { setDocType(item.title); setGeneratedContent(item.content); setGenerated(Boolean(item.content)); setDashboardView("home"); setActiveStep(3); }}><FileText size={18} /><span><strong>{item.title}</strong><small>{item.meta} · {new Date(item.savedAt).toLocaleDateString()}</small></span></button><button aria-label={`Delete ${item.title}`} onClick={() => deleteSavedDocument(item.id)}>×</button></div>)}</div>{filteredRecentDocuments.length === 0 && <p className="recent-no-results">No saved documents match that search.</p>}</> : <div className="recent-empty"><Clock3 size={18} /><span><strong>No documents yet</strong><small>Your generated schemes and lesson plans will appear here.</small></span><button onClick={() => openGenerator()}>Start creating <ArrowRight size={13} /></button></div>}</div><div className="balance-card"><WalletCards size={20} /><span><small>RESOURCE CREDITS</small><strong>Free previews</strong><em>Preview before you pay</em></span></div></div>}
+          {dashboardView === "home" && <div className="dashboard-lower"><div className="recent-card"><div className="section-title"><span><strong>Recent work</strong><small>Your latest drafts and purchased resources</small></span><button onClick={() => setDashboardView("schemes")}>View all</button></div>{recentDocuments.length ? <><label className="recent-search"><Search size={14} /><input value={recentQuery} onChange={e => setRecentQuery(e.target.value)} placeholder="Search saved documents" /><span>{filteredRecentDocuments.length} found</span></label><div className="recent-list">{filteredRecentDocuments.slice(0, 6).map(item => <div className="recent-empty" key={item.id}><button onClick={() => { setDocType(item.title); setGeneratedContent(item.content); setGenerated(Boolean(item.content)); if (item.metadata) { const m = item.metadata as any; if (m.level && m.level in gradeOptions) setLevel(m.level); if (typeof m.grade === "string") setGrade(m.grade); if (typeof m.pathway === "string") setPathway(m.pathway); if (typeof m.subject === "string") setSubject(m.subject); if (typeof m.strand === "string") setStrand(m.strand); if (typeof m.subStrand === "string") setSubStrand(m.subStrand); if (Array.isArray(m.selectedStrands)) setSelectedStrands(m.selectedStrands); if (Array.isArray(m.selectedSubStrands)) setSelectedSubStrands(m.selectedSubStrands); if (typeof m.targetEndTopic === "string") setTargetEndTopic(m.targetEndTopic); if (typeof m.term === "string") setTerm(m.term); if (typeof m.weeks === "string") setWeeks(m.weeks); if (typeof m.academicYear === "string") setAcademicYear(m.academicYear); if (typeof m.lessonsPerWeek === "string") setLessonsPerWeek(m.lessonsPerWeek); if (typeof m.lessonDuration === "string") setLessonDuration(m.lessonDuration); if (typeof m.startWeek === "string") setStartWeek(m.startWeek); if (typeof m.calendarDates === "string") setCalendarDates(m.calendarDates); if (typeof m.availableResources === "string") setAvailableResources(m.availableResources); if (typeof m.methodology === "string") setMethodology(m.methodology); if (typeof m.assessmentApproach === "string") setAssessmentApproach(m.assessmentApproach); if (typeof m.competencies === "string") setCompetencies(m.competencies); if (typeof m.pciValues === "string") setPciValues(m.pciValues); if (typeof m.documentLayout === "string") setDocumentLayout(m.documentLayout); if (typeof m.additionalInstructions === "string") setAdditionalInstructions(m.additionalInstructions); if (typeof m.curriculumScope === "string") setCurriculumScope(m.curriculumScope); } setDashboardView("home"); setActiveStep(3); }}><FileText size={18} /><span><strong>{item.title}</strong><small>{item.meta} · {new Date(item.savedAt).toLocaleDateString()}</small></span></button><button aria-label={`Delete ${item.title}`} onClick={() => deleteSavedDocument(item.id)}>×</button></div>)}</div>{filteredRecentDocuments.length === 0 && <p className="recent-no-results">No saved documents match that search.</p>}</> : <div className="recent-empty"><Clock3 size={18} /><span><strong>No documents yet</strong><small>Your generated schemes and lesson plans will appear here.</small></span><button onClick={() => openGenerator()}>Start creating <ArrowRight size={13} /></button></div>}</div><div className="balance-card"><WalletCards size={20} /><span><small>RESOURCE CREDITS</small><strong>Free previews</strong><em>Preview before you pay</em></span></div></div>}
           {dashboardView === "schemes" && <div className="dashboard-panel"><div className="section-title"><span><strong>Schemes of Work</strong><small>Keep your term planning together in one place.</small></span><Button size="sm" onClick={() => openGenerator("Schemes of Work")}><Plus size={14} /> New scheme</Button></div>{recentDocuments.filter(item => item.title === "Schemes of Work").length ? recentDocuments.filter(item => item.title === "Schemes of Work").map(item => <div className="recent-empty" key={item.id}><button onClick={() => { setDocType(item.title); setGeneratedContent(item.content); setGenerated(Boolean(item.content)); setDashboardView("home"); setActiveStep(3); }}><Table2 size={18} /><span><strong>{item.title}</strong><small>{item.meta}</small></span></button><button aria-label="Delete saved scheme" onClick={() => deleteSavedDocument(item.id)}>×</button></div>) : <div className="recent-empty"><Table2 size={18} /><span><strong>No saved schemes yet</strong><small>Create your first scheme with the CBE-aware generator below.</small></span><button onClick={() => openGenerator("Schemes of Work")}>Create scheme <ArrowRight size={13} /></button></div>}</div>}
           {dashboardView === "plans" && <div className="dashboard-panel plan-options"><div><strong>Preview first, purchase when ready.</strong><p>BRITECH keeps generation open to everyone. Create and review a draft before choosing a paid download.</p></div><div className="plan-badge">PAY AS YOU GO<br /><b>From KSh 150</b></div></div>}
           {dashboardView === "profile" && <div className="dashboard-panel account-settings-panel">
