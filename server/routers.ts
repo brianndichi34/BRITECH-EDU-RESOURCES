@@ -8,7 +8,8 @@ import { generateTeachingDocument, getAIProviderStatus } from "./_core/aiProvide
 import { generateQualityTeachingDocument } from "./_core/documentQuality";
 import { z } from "zod";
 import { attachMpesaTestCheckout, attachPurchaseCheckout, createDocumentPurchase, createMpesaTestTransaction, failMpesaTestInitiation, getMpesaTestTransaction, getPricingForDocument, getPurchaseStatus, listMpesaTestTransactions, listPaymentSummary, listDocumentPrices, getSiteAppearance, saveSiteAppearance, upsertDocumentPrice, getPurchaseEmailPreferences, savePurchaseEmailPreferences } from "./db";
-import { getMpesaConfigurationStatus, initiateTillStkPush, isMpesaConfigured } from "./_core/mpesa";
+import { getDownloadContent, getMpesaConfigurationStatus, initiateTillStkPush, isMpesaConfigured } from "./_core/mpesa";
+import { createPdfBuffer, safePdfFileName } from "./_core/pdf";
 import { deleteTeacherDocumentDraft, listAdminTeacherAccounts, listTeacherDocumentDrafts, saveTeacherDocumentDraft } from "./db";
 
 export const appRouter = router({
@@ -129,6 +130,23 @@ export const appRouter = router({
       }
     }),
     status: publicProcedure.input(z.object({ purchaseId: z.number().int().positive(), checkoutRequestId: z.string().min(10).max(120) })).query(({ input }) => getPurchaseStatus(input.purchaseId, input.checkoutRequestId)),
+    downloadPdf: publicProcedure.input(z.object({
+      purchaseId: z.number().int().positive(),
+      checkoutRequestId: z.string().min(10).max(120),
+    })).mutation(async ({ input }) => {
+      const payment = await getPurchaseStatus(input.purchaseId, input.checkoutRequestId);
+      if (!payment || payment.status !== "success") throw new Error("The document becomes available after M-Pesa payment is verified.");
+      const document = await getDownloadContent(input.purchaseId);
+      if (!document?.content) throw new Error("The purchased document could not be found. Contact BRITECH support.");
+      const isScheme = /scheme|annual teaching plan/i.test(String(document.documentType ?? document.title));
+      const pdf = createPdfBuffer({
+        title: document.title,
+        subtitle: [document.grade, document.subject, "BRITECH EDU RESOURCES"].filter(Boolean).join(" · "),
+        content: document.content,
+        orientation: isScheme ? "landscape" : "portrait",
+      });
+      return { fileName: safePdfFileName(document.title), contentBase64: pdf.toString("base64"), mimeType: "application/pdf" as const };
+    }),
     adminSummary: adminProcedure.query(() => listPaymentSummary()),
     testSummary: adminProcedure.query(() => listMpesaTestTransactions()),
     testStatus: adminProcedure.input(z.object({ testId: z.number().int().positive() })).query(({ input }) => getMpesaTestTransaction(input.testId)),
