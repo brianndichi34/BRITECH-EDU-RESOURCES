@@ -7,6 +7,7 @@ import { generateTeachingDocument, getAIProviderStatus } from "./_core/aiProvide
 import { z } from "zod";
 import { attachMpesaTestCheckout, attachPurchaseCheckout, createDocumentPurchase, createMpesaTestTransaction, failMpesaTestInitiation, getMpesaTestTransaction, getPricingForDocument, getPurchaseStatus, listMpesaTestTransactions, listPaymentSummary, listDocumentPrices, getSiteAppearance, saveSiteAppearance, upsertDocumentPrice } from "./db";
 import { getMpesaConfigurationStatus, initiateTillStkPush, isMpesaConfigured } from "./_core/mpesa";
+import { deleteTeacherDocumentDraft, listTeacherDocumentDrafts, saveTeacherDocumentDraft } from "./db";
 
 export const appRouter = router({
     // if you need to use socket.io, read and register route in server/_core/index.ts, all api should start with '/api/' so that the gateway can route correctly
@@ -73,6 +74,22 @@ export const appRouter = router({
         additionalInstructions: z.string().max(4000).optional(),
       }))
       .mutation(({ input }) => generateTeachingDocument(input)),
+  }),
+
+  documents: router({
+    list: protectedProcedure.query(({ ctx }) => listTeacherDocumentDrafts(ctx.user.id)),
+    save: protectedProcedure.input(z.object({
+      documentType: z.string().min(1).max(100),
+      level: z.string().min(1).max(40),
+      grade: z.string().min(1).max(20),
+      pathway: z.string().max(50).optional(),
+      subject: z.string().min(1).max(100),
+      title: z.string().min(1).max(255),
+      content: z.string().min(1).max(100000),
+      metadata: z.record(z.string(), z.unknown()).optional(),
+    })).mutation(({ ctx, input }) => saveTeacherDocumentDraft({ ...input, userId: ctx.user.id })),
+    delete: protectedProcedure.input(z.object({ draftId: z.number().int().positive() }))
+      .mutation(({ ctx, input }) => deleteTeacherDocumentDraft(ctx.user.id, input.draftId)),
   }),
 
   payments: router({
