@@ -243,8 +243,8 @@ export async function createEmailUser(email: string, name: string, role: "user" 
   return created;
 }
 
-export async function createDocumentPurchase(input: {
-  await ensureDocumentPaymentSchema(); userId?: number; documentType: string; level: string; grade: string; pathway?: string; subject: string; title: string; content: string; phoneNumber: string; amountKes: string }) {
+export async function createDocumentPurchase(input: { userId?: number; documentType: string; level: string; grade: string; pathway?: string; subject: string; title: string; content: string; phoneNumber: string; amountKes: string }) {
+  await ensureDocumentPaymentSchema();
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   const [draft] = await db.insert(documentDrafts).values({ userId: input.userId, documentType: input.documentType, level: input.level, grade: input.grade, pathway: input.pathway, subject: input.subject, title: input.title, content: { markdown: input.content }, status: "generated" }).returning({ id: documentDrafts.id });
@@ -261,8 +261,8 @@ export async function attachPurchaseCheckout(purchaseId: number, checkoutRequest
   await db.update(purchases).set({ checkoutRequestId, merchantReference }).where(eq(purchases.id, purchaseId));
 }
 
-export async function updatePurchaseFromCallback(input: {
-  await ensureDocumentPaymentSchema(); checkoutRequestId: string; status: "success" | "failed"; receipt?: string; merchantReference?: string }) {
+export async function updatePurchaseFromCallback(input: { checkoutRequestId: string; status: "success" | "failed"; receipt?: string; merchantReference?: string }) {
+  await ensureDocumentPaymentSchema();
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   const [purchase] = await db.select().from(purchases).where(eq(purchases.checkoutRequestId, input.checkoutRequestId)).limit(1);
