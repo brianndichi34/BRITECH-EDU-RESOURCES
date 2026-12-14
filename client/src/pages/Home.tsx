@@ -151,6 +151,8 @@ const approvedBookCatalog: ApprovedBook[] = [
   { grade: "Grade 7", subject: "Christian Religious Education", title: "Love Your Neighbor Christian Religious Education Learner’s Book Grade 7", publisher: "Moran", source: "KICD Orange Book addendum, October 2025", sourceUrl: "https://kicd.ac.ke/wp-content/uploads/2025/10/ADDENDUM-TO-ORANGE-BOOK-13th-October-2025.pdf" },
   { grade: "Grade 7", subject: "Pre-Technical Studies", title: "Oxford Pre-Technical Studies Today Learner’s Book Grade 7", publisher: "Oxford University Press", source: "KICD Orange Book addendum, October 2025", sourceUrl: "https://kicd.ac.ke/wp-content/uploads/2025/10/ADDENDUM-TO-ORANGE-BOOK-13th-October-2025.pdf" },
   { grade: "Grade 7", subject: "Pre-Technical Studies", title: "Smart Minds Pre-Technical Studies Learner’s Book Grade 7", publisher: "EAEP", source: "KICD Orange Book addendum, October 2025", sourceUrl: "https://kicd.ac.ke/wp-content/uploads/2025/10/ADDENDUM-TO-ORANGE-BOOK-13th-October-2025.pdf" },
+];
+
 const KICD_BOOKS_URL = "https://kicd.ac.ke/cbc-materials/approved-cbc-course-materials/";
 
 const learningResourceOptions = ["Textbooks and curriculum designs", "Charts and diagrams", "Locally available materials", "Real objects and models", "Laboratory apparatus", "Digital devices and simulations", "Audio-visual materials", "Printed worksheets and flashcards", "School garden / field resources", "Community resource persons", "Library and reference books", "Assistive and inclusive learning materials"];
@@ -247,8 +249,7 @@ function markdownToExportHtml(markdown: string): string {
 function SelectField({ label, value, onChange, options }: { label: string; value: string; onChange: (value: string) => void; options: string[] }) {
   return <label className="field"><span>{label}</span><div className="select-wrap"><select value={value} onChange={e => onChange(e.target.value)}>{options.map(option => <option key={option}>{option}</option>)}</select><ChevronDown size={16} /></div></label>;
 }function SectionIcon({ level }: { level: Level }) {
-  if (level === "Primary School") return <BookOpen size={21} />;
-  if (level === "Junior School") return <FlaskConical size={21} />;
+  if (level === "Primary School") return <BookOpen size={21} />;  if (level === "Junior School") return <FlaskConical size={21} />;
   return <GraduationCap size={21} />;
 }
 
@@ -497,8 +498,7 @@ export default function Home() {
   const changeGrade = (next: string) => { setGrade(next); resetCurriculumFocus(level === "Senior School" ? pathwaySubjects[pathway][0] : subjects[level][next][0]); };  const changePathway = (next: Pathway) => { setPathway(next); resetCurriculumFocus(pathwaySubjects[next][0]); };
   const openGenerator = (nextDocType?: string) => {    if (nextDocType) { setDocType(nextDocType); setSelectedDocumentTypes([nextDocType]); }
     setDashboardView("home");
-    setActiveStep(nextDocType ? 3 : 1);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    setActiveStep(nextDocType ? 3 : 1);    window.scrollTo({ top: 0, behavior: "smooth" });
   };
   const savePreferences = () => {
     try { localStorage.setItem("britech-teacher-preferences", JSON.stringify({ level, grade, pathway, subject, strand, subStrand, selectedStrands, selectedSubStrands, targetEndTopic, term, weeks, teacher, school, academicYear, lessonsPerWeek, lessonDuration, startWeek, calendarDates, availableResources, selectedResources, selectedTextbooks, textbookPages, additionalTextbooks, methodology, assessmentApproach, competencies, pciValues, documentLayout, curriculumScope, additionalInstructions })); setPreferencesMessage("Your teaching preferences have been saved on this device."); }
@@ -757,8 +757,7 @@ export default function Home() {
               <label className="field"><span>New password</span><input type="password" autoComplete="new-password" minLength={8} value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="At least 8 characters" /></label>              <label className="field"><span>Confirm new password</span><input type="password" autoComplete="new-password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="Re-enter new password" /></label>
               <div className="account-settings-actions"><Button onClick={submitPasswordChange} disabled={changePasswordMutation.isPending || !currentPassword || !newPassword || !confirmPassword}>{changePasswordMutation.isPending ? "Updating password…" : "Update password"}</Button><Button variant="outline" onClick={handleLogout}><LogOut size={15} /> Log Out</Button></div>
               {accountMessage && <p className="account-message" role="status">{accountMessage}</p>}
-              <small className="account-security-note">Passwords are securely hashed. Your new password is never sent by email.</small>
-            </div> : <Button onClick={() => setLoginOpen(true)}>Sign in to manage your account</Button>}
+              <small className="account-security-note">Passwords are securely hashed. Your new password is never sent by email.</small>            </div> : <Button onClick={() => setLoginOpen(true)}>Sign in to manage your account</Button>}
           </div>}
         </section>
         <section className="welcome-row"><div><div className="eyebrow"><span className="eyebrow-line" /> TEACHING DOCUMENT STUDIO</div><h1>From curriculum<br /><em>to classroom-ready.</em></h1><p className="lede">Build thoughtful, structured teaching documents for your class in minutes — shaped around Kenya's Competency-Based Education curriculum.</p></div><div className="welcome-note"><Sparkles size={18} /><span><strong>Preview first.</strong><br />Pay only when it is ready.</span></div></section>
