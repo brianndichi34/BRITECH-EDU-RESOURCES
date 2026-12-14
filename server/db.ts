@@ -265,8 +265,8 @@ export async function listTeacherDocumentDrafts(userId: number) {
   const activePool = getPool();
   if (!activePool) return [];
   const result = await activePool.query(
-    `SELECT "id","documentType","level","grade","pathway","subject","title","content","createdAt","updatedAt"
-       FROM "document_drafts" WHERE "userId" = $1::integer AND "status" <> 'purchased'
+    `SELECT "id","documentType","level","grade","pathway","subject","title","content","status","createdAt","updatedAt"
+       FROM "document_drafts" WHERE "userId" = $1::integer
        ORDER BY "updatedAt" DESC LIMIT 100`,
     [userId]
   );
