@@ -290,3 +290,15 @@ button:disabled{cursor:not-allowed;opacity:.55}
 .multi-select-option input{width:17px;height:17px;flex:0 0 17px;margin:1px 0 0;accent-color:var(--primary,#2563eb)}
 .multi-select-option span{min-width:0;overflow-wrap:anywhere}
 @media(max-width:640px){.multi-select-options{grid-template-columns:1fr;max-height:260px}.multi-select-option{padding:12px;min-height:44px}}
+
+/* BRITECH phase-two teacher workspace enhancements */
+.document-multi-check{display:flex;align-items:center;justify-content:center;flex:0 0 34px;min-height:48px;padding:6px}
+.document-multi-check input{width:18px;height:18px;accent-color:#1768ad;cursor:pointer}
+.official-resources-panel{display:grid;gap:16px}
+.official-resource-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.official-resource-card{display:flex;flex-direction:column;gap:9px;padding:17px;border:1px solid var(--border,#dbe3ec);border-radius:14px;background:var(--card,#fff);color:inherit;text-decoration:none;min-height:150px;transition:transform .16s,border-color .16s,box-shadow .16s}
+.official-resource-card:hover,.official-resource-card:focus-visible{border-color:#3184c5;transform:translateY(-2px);box-shadow:0 8px 24px rgba(24,74,120,.09);outline-offset:3px}
+.official-resource-card strong{font-size:15px;color:var(--foreground,#142b42)}
+.official-resource-card span{font-size:13px;line-height:1.5;color:var(--muted-foreground,#64748b);flex:1}
+.official-resource-card small{font-size:11px;font-weight:700;color:#1768ad}
+@media(max-width:640px){.official-resource-grid{grid-template-columns:1fr}.official-resource-card{min-height:unset}.document-multi-check{flex-basis:30px}}
