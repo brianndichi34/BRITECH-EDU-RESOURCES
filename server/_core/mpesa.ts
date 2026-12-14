@@ -1,4 +1,4 @@
-import { getMpesaTestByCheckout, getPurchaseByCheckout, getPurchaseDownload, getPurchaseStatus, updateMpesaTestResult, updatePurchaseFromCallback } from "../db";
+import { getMpesaTestByCheckout, getPurchaseByCheckout, getPurchaseDownload, getPurchaseStatus, getPurchaseEmailDetails, getPurchaseEmailPreferences, markPurchaseEmailResult, updateMpesaTestResult, updatePurchaseFromCallback } from "../db";
 
 function config() {
   // The production project uses DARAJA_* keys. Keep MPESA_* aliases for compatibility.
@@ -124,7 +124,36 @@ export async function handleMpesaCallback(payload: unknown) {
       await updatePurchaseFromCallback({ checkoutRequestId: callback.CheckoutRequestID, status: "failed" });
       return { accepted: true, status: "failed" };
     }
-    await updatePurchaseFromCallback({ checkoutRequestId: callback.CheckoutRequestID, status: "success", receipt });
+    const updatedPurchase = await updatePurchaseFromCallback({ checkoutRequestId: callback.CheckoutRequestID, status: "success", receipt });
+    // Payment verification must remain successful even if the email provider is temporarily unavailable.
+    if (updatedPurchase) {
+      try {
+        const details = await getPurchaseEmailDetails(updatedPurchase.id);
+        const preferences = await getPurchaseEmailPreferences();
+        if (!details?.customerEmail) throw new Error("No account email is available for this purchase.");
+        const documentContent = (details.documentContent as { markdown?: string } | string | null);
+        const markdown = typeof documentContent === "string" ? documentContent : documentContent?.markdown ?? "";
+        const { sendPurchaseReceiptEmail } = await import("./emailAuth");
+        await sendPurchaseReceiptEmail({
+          to: String(details.customerEmail),
+          customerName: String(details.customerName ?? "Teacher"),
+          purchaseId: Number(details.id),
+          amountKes: String(details.amountKes),
+          mpesaReceipt: receipt,
+          phoneNumber: String(details.phoneNumber),
+          verifiedAt: details.verifiedAt as Date | string | null,
+          documentTitle: String(details.documentTitle),
+          grade: String(details.grade),
+          subject: String(details.subject),
+          documentContent: markdown,
+          attachDocument: preferences.autoSendDocument,
+        });
+        await markPurchaseEmailResult(Number(details.id), { receiptSent: true, documentSent: preferences.autoSendDocument });
+      } catch (emailError) {
+        const message = emailError instanceof Error ? emailError.message : "Email delivery failed.";
+        await markPurchaseEmailResult(Number(updatedPurchase.id), { error: message }).catch(() => undefined);
+      }
+    }
     return { accepted: true, status: "success" };
   }
 
