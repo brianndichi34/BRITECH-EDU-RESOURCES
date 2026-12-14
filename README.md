@@ -100,3 +100,19 @@ The PDF workflow includes these nine improvements:
 9. Readable export of Markdown headings, paragraphs, lists and scheme table rows, with wrapping and page breaks.
 
 The browser's text export remains an optional fallback. PDF is the primary supported document format. The PDF renderer uses standard fonts; characters outside the basic printable set are converted to safe readable substitutes. Very wide scheme tables are laid out as wrapped text rows to keep their content visible on mobile PDF readers.
+
+### PDF downloads and email attachments
+
+Paid teaching resources are exported as genuine PDF 1.4 files rather than HTML files renamed with a Word extension. The PDF exporter provides nine document-quality refinements:
+
+1. Standard A4 page dimensions for broad compatibility with Android PDF readers, browsers and print services.
+2. Landscape page layout for schemes of work and annual teaching plans.
+3. Portrait layout for lesson plans, notes, records and payment receipts.
+4. Wrapped long lines and conservative page breaks to reduce clipped or overflowing content.
+5. Styled document titles and section headings.
+6. Readable paragraph, list and Markdown table-row rendering.
+7. BRITECH branding in the page header and page numbering in the footer.
+8. Embedded PDF title, author, subject and creator metadata.
+9. Sanitised, descriptive .pdf filenames.
+
+The paid download endpoint checks the purchase and checkout request before returning PDF bytes. The browser downloads the file with the application/pdf MIME type; successful payment continues to trigger the automatic download flow. Purchase emails attach the verified receipt as PDF and, when the administrator has enabled document delivery, attach the purchased teaching resource as PDF too. The preview no longer offers a misleading TXT export as the main download option.
