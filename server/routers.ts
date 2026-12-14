@@ -108,7 +108,7 @@ export const appRouter = router({
         throw new Error(error instanceof Error ? error.message : "Unable to start the M-Pesa payment.");
       }
     }),
-    status: publicProcedure.input(z.object({ purchaseId: z.number().int().positive() })).query(({ input }) => getPurchaseStatus(input.purchaseId)),
+    status: publicProcedure.input(z.object({ purchaseId: z.number().int().positive(), checkoutRequestId: z.string().min(10).max(120) })).query(({ input }) => getPurchaseStatus(input.purchaseId, input.checkoutRequestId)),
     adminSummary: adminProcedure.query(() => listPaymentSummary()),
     testSummary: adminProcedure.query(() => listMpesaTestTransactions()),
     testStatus: adminProcedure.input(z.object({ testId: z.number().int().positive() })).query(({ input }) => getMpesaTestTransaction(input.testId)),
