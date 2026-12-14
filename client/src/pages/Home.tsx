@@ -249,7 +249,7 @@ export default function Home() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [accountMessage, setAccountMessage] = useState("");
   const cloudDocuments = trpc.documents.list.useQuery(undefined, { enabled: Boolean(user), staleTime: 15000 });
-  const saveCloudDocument = trpc.documents.save.useMutation({ onSuccess: () => cloudDocuments.refetch() });
+  const saveCloudDocument = trpc.documents.save.useMutation();
   const deleteCloudDocument = trpc.documents.delete.useMutation({ onSuccess: () => cloudDocuments.refetch() });
   const changePasswordMutation = trpc.auth.changePassword.useMutation({
     onSuccess: () => {
@@ -471,6 +471,7 @@ export default function Home() {
     if (user) {
       try {
         await saveCloudDocument.mutateAsync({ documentType: docType, level, grade, pathway, subject, title: `${docType} - ${grade} - ${subject}`, content: generatedContent, metadata: currentDraftMetadata });
+        await cloudDocuments.refetch();
         setPaymentStatus("Draft saved on this device and synced to your BRITECH account.");
       } catch { setPaymentStatus("Draft saved on this device. Cloud sync failed; check your connection and retry."); }
     } else setPaymentStatus("Draft saved on this device. Sign in to sync it across devices.");
@@ -518,6 +519,7 @@ export default function Home() {
         created.push({ id: `batch-${Date.now()}-${index}`, title: type, content: result.content, savedAt, meta: `${grade} · ${subject} · ${term}`, metadata });
         if (user) { try { await saveCloudDocument.mutateAsync({ documentType: type, level, grade, pathway, subject, title: `${type} - ${grade} - ${subject}`, content: result.content, metadata }); } catch { /* Keep generated local copy if cloud sync is unavailable. */ } }
       }
+      if (user) await cloudDocuments.refetch();
       const next = [...created, ...recentDocuments].slice(0, 100); setRecentDocuments(next);
       try { localStorage.setItem("britech-document-library", JSON.stringify(next.filter(item => !item.cloudId))); } catch { /* Preview remains in memory. */ }
       const last = created[created.length - 1]; if (last) { setDocType(last.title); setGeneratedContent(last.content); setOriginalGeneratedContent(last.content); setGenerated(true); setActiveStep(3); }
