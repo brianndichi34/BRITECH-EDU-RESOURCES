@@ -4,6 +4,7 @@ import { systemRouter } from "./_core/systemRouter";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { clearDiagnostics, listDiagnostics } from "./_core/diagnostics";
 import { generateTeachingDocument, getAIProviderStatus } from "./_core/aiProviders";
+import { generateQualityTeachingDocument } from "./_core/documentQuality";
 import { z } from "zod";
 import { attachMpesaTestCheckout, attachPurchaseCheckout, createDocumentPurchase, createMpesaTestTransaction, failMpesaTestInitiation, getMpesaTestTransaction, getPricingForDocument, getPurchaseStatus, listMpesaTestTransactions, listPaymentSummary, listDocumentPrices, getSiteAppearance, saveSiteAppearance, upsertDocumentPrice, getPurchaseEmailPreferences, savePurchaseEmailPreferences } from "./db";
 import { getMpesaConfigurationStatus, initiateTillStkPush, isMpesaConfigured } from "./_core/mpesa";
@@ -81,7 +82,7 @@ export const appRouter = router({
         school: z.string().max(160).optional(),
         additionalInstructions: z.string().max(4000).optional(),
       }))
-      .mutation(({ input }) => generateTeachingDocument(input)),
+      .mutation(({ input }) => generateQualityTeachingDocument(input)),
   }),
 
   documents: router({
