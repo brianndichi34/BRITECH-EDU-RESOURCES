@@ -229,6 +229,7 @@ export default function Home() {
   const [paymentPhone, setPaymentPhone] = useState("");
   const [paymentStatus, setPaymentStatus] = useState("");
   const [purchaseId, setPurchaseId] = useState<number | null>(null);
+  const [checkoutRequestId, setCheckoutRequestId] = useState<string | null>(null);
   const [paymentVerified, setPaymentVerified] = useState(false);
   const [autoDownloadPending, setAutoDownloadPending] = useState(false);
   const [autoDownloadDone, setAutoDownloadDone] = useState(false);
@@ -274,10 +275,10 @@ export default function Home() {
     },
   });
   const initiatePayment = trpc.payments.initiate.useMutation({
-    onSuccess: result => { setPurchaseId(result.purchaseId); setPaymentStatus("STK Push sent. Enter your M-Pesa PIN on your phone; this page will unlock automatically after verification."); },
+    onSuccess: result => { setPurchaseId(result.purchaseId); setCheckoutRequestId(result.checkoutRequestId || null); setPaymentStatus("STK Push sent. Enter your M-Pesa PIN on your phone; this page will unlock automatically after verification."); },
     onError: error => setPaymentStatus(error.message || "Unable to start the M-Pesa payment."),
   });
-  const paymentQuery = trpc.payments.status.useQuery({ purchaseId: purchaseId ?? 0 }, { enabled: Boolean(purchaseId) && !paymentVerified, refetchInterval: 3000 });
+  const paymentQuery = trpc.payments.status.useQuery({ purchaseId: purchaseId ?? 0, checkoutRequestId: checkoutRequestId ?? "" }, { enabled: Boolean(purchaseId && checkoutRequestId) && !paymentVerified, refetchInterval: 3000 });
   const priceQuery = trpc.payments.price.useQuery({ documentType: docType }, { enabled: Boolean(generated), staleTime: 30000 });
   const paymentConfiguration = trpc.payments.configuration.useQuery();
   const aiProviderStatus = trpc.generation.providerStatus.useQuery(undefined, { staleTime: 60000, refetchInterval: 60000 });
@@ -571,10 +572,10 @@ export default function Home() {
     const esc = (value: unknown) => String(value ?? "—").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     const receiptNumber = payment.mpesaReceipt || `BRITECH-${payment.id}-VERIFIED`;
     const paidAt = payment.verifiedAt ? new Date(String(payment.verifiedAt)).toLocaleString("en-KE", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Nairobi" }) : new Date().toLocaleString("en-KE", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Nairobi" });
-    const rawPhone = String(payment.phoneNumber || paymentPhone || "");
+    const rawPhone = String(paymentPhone || "");
     const maskedPhone = rawPhone.length >= 9 ? `${rawPhone.slice(0, 3)}••••${rawPhone.slice(-3)}` : rawPhone;
     const receiptId = `BR-${new Date(String(payment.createdAt || Date.now())).getFullYear()}-${payment.id}`;
-    return `<!doctype html><html><head><meta charset="utf-8"><title>BRITECH Payment Receipt</title><style>@page{size:A4 portrait;margin:18mm}*{box-sizing:border-box}body{font:14px Arial,sans-serif;color:#172b43;background:#f4f7fb;margin:0;padding:28px}.receipt{max-width:720px;margin:0 auto;background:#fff;border:1px solid #dce5ef;border-radius:18px;padding:34px}.brand{color:#1264b2;font-weight:800;letter-spacing:2px;font-size:13px}.sub{color:#64748b;margin-top:5px}.paid{display:inline-block;background:#e8f8ef;color:#137547;border-radius:30px;padding:8px 14px;font-weight:700;margin:24px 0 8px}.amount{font-size:34px;font-weight:800;color:#102f50;margin:12px 0 24px}.rule{border-top:1px dashed #cbd5e1;margin:20px 0}.row{display:flex;justify-content:space-between;gap:24px;padding:10px 0;border-bottom:1px solid #edf1f5}.row span:first-child{color:#64748b}.row strong{text-align:right;overflow-wrap:anywhere}.footer{text-align:center;color:#718096;font-size:12px;margin-top:28px;line-height:1.6}@media print{body{background:#fff;padding:0}.receipt{border:0;border-radius:0}}</style></head><body><main class="receipt"><div class="brand">BRITECH EDU RESOURCES</div><div class="sub">BRIAN TECH EDUCATION · OFFICIAL PAYMENT RECEIPT</div><div class="paid">✓ PAYMENT SUCCESSFUL · VERIFIED</div><div class="amount">KSh ${esc(Number(payment.amountKes).toLocaleString("en-KE"))}</div><div class="sub">Receipt reference: ${esc(receiptId)}</div><div class="rule"></div><div class="row"><span>Document purchased</span><strong>${esc(docType)} – ${esc(grade)} – ${esc(subject)}</strong></div><div class="row"><span>M-Pesa receipt code</span><strong>${esc(receiptNumber)}</strong></div><div class="row"><span>Checkout reference</span><strong>${esc(payment.checkoutRequestId)}</strong></div><div class="row"><span>Payment phone</span><strong>${esc(maskedPhone)}</strong></div><div class="row"><span>Payment method</span><strong>M-Pesa STK Push</strong></div><div class="row"><span>Payment date</span><strong>${esc(paidAt)} (EAT)</strong></div><div class="row"><span>Payment status</span><strong>Verified and completed</strong></div><div class="row"><span>Customer</span><strong>${esc(user?.name || user?.email || "BRITECH customer")}</strong></div><div class="footer">Thank you for choosing BRITECH EDU RESOURCES.<br/>Keep this receipt as proof of purchase. Generated from a verified payment record.</div></main></body></html>`;
+    return `<!doctype html><html><head><meta charset="utf-8"><title>BRITECH Payment Receipt</title><style>@page{size:A4 portrait;margin:18mm}*{box-sizing:border-box}body{font:14px Arial,sans-serif;color:#172b43;background:#f4f7fb;margin:0;padding:28px}.receipt{max-width:720px;margin:0 auto;background:#fff;border:1px solid #dce5ef;border-radius:18px;padding:34px}.brand{color:#1264b2;font-weight:800;letter-spacing:2px;font-size:13px}.sub{color:#64748b;margin-top:5px}.paid{display:inline-block;background:#e8f8ef;color:#137547;border-radius:30px;padding:8px 14px;font-weight:700;margin:24px 0 8px}.amount{font-size:34px;font-weight:800;color:#102f50;margin:12px 0 24px}.rule{border-top:1px dashed #cbd5e1;margin:20px 0}.row{display:flex;justify-content:space-between;gap:24px;padding:10px 0;border-bottom:1px solid #edf1f5}.row span:first-child{color:#64748b}.row strong{text-align:right;overflow-wrap:anywhere}.footer{text-align:center;color:#718096;font-size:12px;margin-top:28px;line-height:1.6}@media print{body{background:#fff;padding:0}.receipt{border:0;border-radius:0}}</style></head><body><main class="receipt"><div class="brand">BRITECH EDU RESOURCES</div><div class="sub">BRIAN TECH EDUCATION · OFFICIAL PAYMENT RECEIPT</div><div class="paid">✓ PAYMENT SUCCESSFUL · VERIFIED</div><div class="amount">KSh ${esc(Number(payment.amountKes).toLocaleString("en-KE"))}</div><div class="sub">Receipt reference: ${esc(receiptId)}</div><div class="rule"></div><div class="row"><span>Document purchased</span><strong>${esc(docType)} – ${esc(grade)} – ${esc(subject)}</strong></div><div class="row"><span>M-Pesa receipt code</span><strong>${esc(receiptNumber)}</strong></div><div class="row"><span>Checkout reference</span><strong>${esc(checkoutRequestId || "—")}</strong></div><div class="row"><span>Payment phone</span><strong>${esc(maskedPhone)}</strong></div><div class="row"><span>Payment method</span><strong>M-Pesa STK Push</strong></div><div class="row"><span>Payment date</span><strong>${esc(paidAt)} (EAT)</strong></div><div class="row"><span>Payment status</span><strong>Verified and completed</strong></div><div class="row"><span>Customer</span><strong>${esc(user?.name || user?.email || "BRITECH customer")}</strong></div><div class="footer">Thank you for choosing BRITECH EDU RESOURCES.<br/>Keep this receipt as proof of purchase. Generated from a verified payment record.</div></main></body></html>`;
   };
   const downloadReceipt = () => {
     const html = buildReceiptHtml();
@@ -616,6 +617,8 @@ export default function Home() {
     if (!priceQuery.data?.isActive) { setPaymentStatus("The administrator has not activated pricing for this document type yet."); return; }
     if (!/^((\+?254)|(0))[17]\d{8}$/.test(paymentPhone.replace(/[\s-]/g, ""))) { setPaymentStatus("Enter a valid Kenyan M-Pesa number, for example 0712345678."); return; }
     setPaymentVerified(false);
+    setPurchaseId(null);
+    setCheckoutRequestId(null);
     initiatePayment.mutate({ documentType: docType, level, grade, pathway, subject, title: `${docType} - ${grade} - ${subject}`, content: generatedContent, phoneNumber: paymentPhone });
   };
 
