@@ -1,4 +1,5 @@
 import { COOKIE_NAME } from "@shared/const";
+import { extractTextbookContents } from "./_core/aiProviders";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
@@ -69,6 +70,15 @@ export const appRouter = router({
     providerStatus: publicProcedure.query(() => ({
       ...getAIProviderStatus(),
     })),
+    extractTextbookToc: publicProcedure
+      .input(z.object({
+        bookTitle: z.string().max(240).optional(),
+        images: z.array(z.object({
+          mimeType: z.enum(["image/jpeg", "image/png", "image/webp"]),
+          data: z.string().min(100).max(6_000_000),
+        })).min(1).max(5),
+      }))
+      .mutation(({ input }) => extractTextbookContents(input)),
     generate: publicProcedure
       .input(z.object({
         level: z.string().min(1).max(50),
