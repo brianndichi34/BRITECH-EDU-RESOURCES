@@ -338,8 +338,8 @@ export default function Home() {
     if (!user) { setRecentDocuments(current => current.filter(item => !item.cloudId)); return; }
     if (cloudDocuments.isFetching) return;
     const rows = cloudDocuments.data ?? [];
-    const cloudItems = rows.map((row: any) => ({ id: `cloud-${row.id}`, cloudId: Number(row.id), title: row.documentType || row.title, content: typeof row.content === "string" ? row.content : row.content?.markdown || "", savedAt: row.updatedAt || row.createdAt || new Date().toISOString(), meta: `${row.grade} · ${row.subject} · Cloud draft`, metadata: row.content?.metadata || {} }));
-    setRecentDocuments(current => [...cloudItems, ...current.filter(item => !item.cloudId)].slice(0, 100));
+    const cloudItems = rows.map((row: any) => ({ id: `cloud-${row.id}`, cloudId: Number(row.id), title: row.documentType || row.title, content: typeof row.content === "string" ? row.content : row.content?.markdown || "", savedAt: row.updatedAt || row.createdAt || new Date().toISOString(), meta: `${row.grade} · ${row.subject} · ${row.content?.metadata?.term || "Saved"} · Cloud draft`, metadata: row.content?.metadata || {} }));
+    setRecentDocuments(current => [...cloudItems, ...current.filter(item => !item.cloudId && !cloudItems.some(cloud => cloud.title === item.title && cloud.meta.startsWith(item.meta)))].slice(0, 100));
   }, [cloudDocuments.data, cloudDocuments.isFetching, user?.id]);
 
   useEffect(() => {
@@ -415,7 +415,7 @@ export default function Home() {
   const changeGrade = (next: string) => { setGrade(next); resetCurriculumFocus(level === "Senior School" ? pathwaySubjects[pathway][0] : subjects[level][next][0]); };
   const changePathway = (next: Pathway) => { setPathway(next); resetCurriculumFocus(pathwaySubjects[next][0]); };
   const openGenerator = (nextDocType?: string) => {
-    if (nextDocType) setDocType(nextDocType);
+    if (nextDocType) { setDocType(nextDocType); setSelectedDocumentTypes([nextDocType]); }
     setDashboardView("home");
     setActiveStep(nextDocType ? 3 : 1);
     window.scrollTo({ top: 0, behavior: "smooth" });
