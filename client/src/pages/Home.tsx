@@ -483,7 +483,7 @@ export default function Home() {
   const isScheme = docType === "Schemes of Work";
 
   const resetCurriculumFocus = (nextSubject: string) => { setSubject(nextSubject); const nextStrand = (strandOptions[nextSubject] ?? strandOptions.default)[0]; const nextSubStrand = (subStrandOptions[nextStrand] ?? subStrandOptions.default)[0]; setStrand(nextStrand); setSubStrand(nextSubStrand); setSelectedStrands([nextStrand]); setSelectedSubStrands([nextSubStrand]); };
-  const changeLevel = (next: Level) => { setLevel(next); const nextGrade = gradeOptions[next][0]; setGrade(nextGrade); resetCurriculumFocus(next === "Senior School" ? pathwaySubjects[pathway][0] : subjects[next][nextGrade][0]); setActiveStep(2); };
+  const changeLevel = (next: Level) => { setLevel(next); const nextGrade = gradeOptions[next][0]; setGrade(nextGrade); resetCurriculumFocus(next === "Senior School" ? pathwaySubjects[pathway][0] : subjects[next][nextGrade][0]); setActiveStep(1); };
   useEffect(() => {
     if (subjectList.length && !subjectList.includes(subject)) {
       const nextSubject = subjectList[0];
@@ -499,7 +499,8 @@ export default function Home() {
   const changeGrade = (next: string) => { setGrade(next); resetCurriculumFocus(level === "Senior School" ? pathwaySubjects[pathway][0] : subjects[level][next][0]); };  const changePathway = (next: Pathway) => { setPathway(next); resetCurriculumFocus(pathwaySubjects[next][0]); };
   const openGenerator = (nextDocType?: string) => {    if (nextDocType) { setDocType(nextDocType); setSelectedDocumentTypes([nextDocType]); }
     setDashboardView("home");
-    setActiveStep(nextDocType ? 3 : 1);    window.scrollTo({ top: 0, behavior: "smooth" });
+    // Always begin with curriculum selection so grade and learning area are never skipped.
+    setActiveStep(1);    window.scrollTo({ top: 0, behavior: "smooth" });
   };
   const savePreferences = () => {
     try { localStorage.setItem("britech-teacher-preferences", JSON.stringify({ level, grade, pathway, subject, strand, subStrand, selectedStrands, selectedSubStrands, targetEndTopic, term, weeks, teacher, school, academicYear, lessonsPerWeek, lessonDuration, startWeek, calendarDates, availableResources, selectedResources, selectedTextbooks, textbookPages, additionalTextbooks, methodology, assessmentApproach, competencies, pciValues, documentLayout, curriculumScope, additionalInstructions })); setPreferencesMessage("Your teaching preferences have been saved on this device."); }
