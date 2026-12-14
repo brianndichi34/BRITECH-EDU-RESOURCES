@@ -115,7 +115,6 @@ const approvedBookCatalog: ApprovedBook[] = [
   { grade: "Grade 7", subject: "Integrated Science", title: "Bookmark Integrated Science Learner’s Book Grade 7", publisher: "Bookmark", source: "KICD addendum to Orange Book, October 2025", sourceUrl: "https://kicd.ac.ke/wp-content/uploads/2025/10/ADDENDUM-TO-ORANGE-BOOK-13th-October-2025.pdf" },
   { grade: "Grade 7", subject: "Integrated Science", title: "Oxford Active Integrated Science Learner’s Book Grade 7", publisher: "Oxford University Press", source: "KICD addendum to Orange Book, October 2025", sourceUrl: "https://kicd.ac.ke/wp-content/uploads/2025/10/ADDENDUM-TO-ORANGE-BOOK-13th-October-2025.pdf" },
   { grade: "Grade 7", subject: "Integrated Science", title: "Innovators Integrated Science Learner’s Book Grade 7", publisher: "Publisher shown in KICD list", source: "KICD addendum to Orange Book, October 2025", sourceUrl: "https://kicd.ac.ke/wp-content/uploads/2025/10/ADDENDUM-TO-ORANGE-BOOK-13th-October-2025.pdf" },
-];
   { grade: "Grade 7", subject: "Mathematics", title: "StoryMoja Spark Mathematics Learner’s Book Grade 7", publisher: "StoryMoja", source: "KICD addendum to Orange Book, October 2025", sourceUrl: "https://kicd.ac.ke/wp-content/uploads/2025/10/ADDENDUM-TO-ORANGE-BOOK-13th-October-2025.pdf" },
   { grade: "Grade 7", subject: "Mathematics", title: "Booklyst Master Mathematics Learner’s Book Grade 7", publisher: "Booklyst", source: "KICD addendum to Orange Book, October 2025", sourceUrl: "https://kicd.ac.ke/wp-content/uploads/2025/10/ADDENDUM-TO-ORANGE-BOOK-13th-October-2025.pdf" },
   { grade: "Grade 7", subject: "Mathematics", title: "Choice Mathematics Learner’s Book Grade 7", publisher: "Moran", source: "KICD addendum to Orange Book, October 2025", sourceUrl: "https://kicd.ac.ke/wp-content/uploads/2025/10/ADDENDUM-TO-ORANGE-BOOK-13th-October-2025.pdf" },
@@ -247,8 +246,7 @@ function markdownToExportHtml(markdown: string): string {
 
 function SelectField({ label, value, onChange, options }: { label: string; value: string; onChange: (value: string) => void; options: string[] }) {
   return <label className="field"><span>{label}</span><div className="select-wrap"><select value={value} onChange={e => onChange(e.target.value)}>{options.map(option => <option key={option}>{option}</option>)}</select><ChevronDown size={16} /></div></label>;
-}
-function SectionIcon({ level }: { level: Level }) {
+}function SectionIcon({ level }: { level: Level }) {
   if (level === "Primary School") return <BookOpen size={21} />;
   if (level === "Junior School") return <FlaskConical size={21} />;
   return <GraduationCap size={21} />;
@@ -497,8 +495,7 @@ export default function Home() {
     }
   }, [subjectList, subject]);
   const changeGrade = (next: string) => { setGrade(next); resetCurriculumFocus(level === "Senior School" ? pathwaySubjects[pathway][0] : subjects[level][next][0]); };  const changePathway = (next: Pathway) => { setPathway(next); resetCurriculumFocus(pathwaySubjects[next][0]); };
-  const openGenerator = (nextDocType?: string) => {
-    if (nextDocType) { setDocType(nextDocType); setSelectedDocumentTypes([nextDocType]); }
+  const openGenerator = (nextDocType?: string) => {    if (nextDocType) { setDocType(nextDocType); setSelectedDocumentTypes([nextDocType]); }
     setDashboardView("home");
     setActiveStep(nextDocType ? 3 : 1);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -757,8 +754,7 @@ export default function Home() {
             {user ? <div className="password-change-form">
               <h3>Change password</h3>              <p>Use your current password to set a new password for future sign-ins.</p>
               <label className="field"><span>Current password</span><input type="password" autoComplete="current-password" value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} placeholder="Enter current password" /></label>
-              <label className="field"><span>New password</span><input type="password" autoComplete="new-password" minLength={8} value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="At least 8 characters" /></label>
-              <label className="field"><span>Confirm new password</span><input type="password" autoComplete="new-password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="Re-enter new password" /></label>
+              <label className="field"><span>New password</span><input type="password" autoComplete="new-password" minLength={8} value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="At least 8 characters" /></label>              <label className="field"><span>Confirm new password</span><input type="password" autoComplete="new-password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="Re-enter new password" /></label>
               <div className="account-settings-actions"><Button onClick={submitPasswordChange} disabled={changePasswordMutation.isPending || !currentPassword || !newPassword || !confirmPassword}>{changePasswordMutation.isPending ? "Updating password…" : "Update password"}</Button><Button variant="outline" onClick={handleLogout}><LogOut size={15} /> Log Out</Button></div>
               {accountMessage && <p className="account-message" role="status">{accountMessage}</p>}
               <small className="account-security-note">Passwords are securely hashed. Your new password is never sent by email.</small>
