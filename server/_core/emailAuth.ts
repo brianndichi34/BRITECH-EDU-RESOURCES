@@ -16,7 +16,8 @@ type TransactionalEmail = {
   subject: string;
   text: string;
   html: string;
-  category: "account-security";
+  category: "account-security" | "purchase-receipt";
+  attachments?: Array<{ filename: string; content: string; content_type: string }>;
 };
 
 /**
@@ -49,6 +50,7 @@ async function sendTransactionalEmail(message: TransactionalEmail): Promise<void
     tags: [{ name: "category", value: message.category }],
   };
   if (replyTo) payload.reply_to = replyTo;
+  if (message.attachments?.length) payload.attachments = message.attachments;
 
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
@@ -81,6 +83,40 @@ async function sendTransactionalEmail(message: TransactionalEmail): Promise<void
   }
 }
 
+
+export async function sendPurchaseReceiptEmail(input: {
+  to: string; customerName?: string; purchaseId: number; amountKes: string;
+  mpesaReceipt: string; phoneNumber: string; verifiedAt?: Date | string | null;
+  documentTitle: string; grade: string; subject: string; documentContent: string;
+  attachDocument: boolean;
+}) {
+  const email = normalizeEmail(input.to);
+  if (!EMAIL_RE.test(email)) throw new Error("The account does not have a valid email address.");
+  const esc = (value: unknown) => String(value ?? "—").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const paidAt = input.verifiedAt ? new Date(input.verifiedAt).toLocaleString("en-KE", { timeZone: "Africa/Nairobi", dateStyle: "medium", timeStyle: "short" }) : new Date().toLocaleString("en-KE", { timeZone: "Africa/Nairobi", dateStyle: "medium", timeStyle: "short" });
+  const receiptHtml = `<!doctype html><html><head><meta charset="utf-8"><title>BRITECH Payment Receipt</title></head><body style="font-family:Arial,sans-serif;color:#17324d"><h1>BRITECH EDU RESOURCES</h1><h2>Payment receipt · PAID</h2><p>Thank you, ${esc(input.customerName || "Teacher")}.</p><p><b>Receipt:</b> BR-${input.purchaseId}</p><p><b>Amount:</b> KSh ${esc(input.amountKes)}</p><p><b>M-Pesa receipt:</b> ${esc(input.mpesaReceipt)}</p><p><b>Phone:</b> ${esc(input.phoneNumber)}</p><p><b>Document:</b> ${esc(input.documentTitle)} · ${esc(input.grade)} · ${esc(input.subject)}</p><p><b>Paid on:</b> ${esc(paidAt)} (EAT)</p><p>Payment verified successfully.</p></body></html>`;
+  const attachments = [{
+    filename: `BRITECH-receipt-${input.purchaseId}.html`,
+    content: Buffer.from(receiptHtml, "utf8").toString("base64"),
+    content_type: "text/html",
+  }];
+  if (input.attachDocument) {
+    const docHtml = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(input.documentTitle)}</title></head><body><h1>${esc(input.documentTitle)}</h1><p>${esc(input.grade)} · ${esc(input.subject)}</p><pre style="white-space:pre-wrap;font:14px Arial">${esc(input.documentContent)}</pre></body></html>`;
+    attachments.push({
+      filename: `${input.documentTitle.replace(/[^a-z0-9]+/gi, "-").toLowerCase() || "britech-document"}.doc`,
+      content: Buffer.from(docHtml, "utf8").toString("base64"),
+      content_type: "application/msword",
+    });
+  }
+  await sendTransactionalEmail({
+    to: email,
+    subject: `BRITECH receipt for purchase #${input.purchaseId}`,
+    category: "purchase-receipt",
+    text: `Your M-Pesa payment of KSh ${input.amountKes} was verified. M-Pesa receipt: ${input.mpesaReceipt}. Document: ${input.documentTitle}. ${input.attachDocument ? "Your purchased document is attached." : "Your document is available in your BRITECH account."}`,
+    html: `<p>Hello ${esc(input.customerName || "Teacher")},</p><p>Your M-Pesa payment of <strong>KSh ${esc(input.amountKes)}</strong> has been verified.</p><p>Receipt: <strong>BR-${input.purchaseId}</strong> · M-Pesa code: <strong>${esc(input.mpesaReceipt)}</strong></p><p>Document: ${esc(input.documentTitle)} — ${esc(input.grade)} — ${esc(input.subject)}.</p><p>${input.attachDocument ? "Your purchased document is attached to this email." : "Your document is available in your BRITECH account."}</p><p>Thank you for choosing BRITECH EDU RESOURCES.</p>`,
+    attachments,
+  });
+}
 
 type Role = "user" | "admin";
 
