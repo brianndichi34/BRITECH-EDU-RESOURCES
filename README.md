@@ -54,3 +54,22 @@ Configure these server-only Vercel environment variables:
 - `MPESA_ENVIRONMENT`, set to `sandbox` for testing or `production` for a live Till/Buy Goods account
 
 The callback endpoint is `POST /api/mpesa/callback`. A purchase is unlocked only after the checkout request, amount, receipt and phone number are checked. Duplicate successful callbacks are ignored safely. The protected route `GET /api/payments/download/:purchaseId` serves a document only for a verified purchase. Pricing is stored per document type in the PostgreSQL `pricing` table and is editable from the administrator dashboard; payment records expose pending, successful and failed states for operational review.
+
+
+## Teacher workspace and curriculum updates (December 2026)
+
+- Teachers can select multiple strands and sub-strands/topics, specify a final topic to cover, and generate several resource types in a sequential batch. Each preview is saved separately and each paid download remains an individual verified purchase.
+- Schemes of Work require separate Teacher Remarks and Teacher Reflection fields/columns, with planning elements for lesson allocation, outcomes, inquiry questions, learning experiences, competencies, PCIs, values, resources and assessment evidence.
+- Generated scheme previews include a completeness checklist. It checks for planning sections in the returned text; it is a prompt for teacher review, not a curriculum approval or factual verification.
+- Signed-in teachers can save, list and delete their own cloud drafts through protected account-owned endpoints. Guest drafts and preferences remain on the current device. Draft content is not shared with other accounts.
+- Teacher autosave and saved preferences include curriculum selection, selected strands/topics, final topic, school calendar, lesson allocation, resources, methodology, assessment approach, competencies, PCIs/values and document layout.
+- The Official Resources dashboard links directly to KICD curriculum designs (including regular and SNE designs), KICD-approved/complementary materials, Kenya Education Cloud, KNEC, Ministry of Education and TSC. Official sources take precedence over generated examples.
+- Payment status lookups require the unpredictable Daraja CheckoutRequestID in addition to the purchase ID. The public status response omits the payer phone, draft ID and checkout reference; do not remove this capability check.
+- Administrators can search/filter payment history, export the filtered rows to CSV and pause new purchases for individual resource categories while retaining their prices and historical payments.
+
+Curriculum references:
+- KICD curriculum designs: https://kicd.ac.ke/cbc-materials/curriculum-designs/
+- Kenya Education Cloud: https://kec.ac.ke/course/index.php
+- KNEC: https://www.knec.ac.ke/
+
+Teacher-generated resources remain editable planning aids. Verify the applicable grade/learning area, strands, sub-strands, specific learning outcomes, assessment requirements and school calendar against current official documents before classroom use.
