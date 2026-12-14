@@ -9,6 +9,7 @@ function config() {
     consumerSecret: (process.env.DARAJA_CONSUMER_SECRET ?? process.env.MPESA_CONSUMER_SECRET ?? "").trim(),
     passkey: (process.env.DARAJA_PASSKEY ?? process.env.MPESA_PASSKEY ?? "").trim(),
     shortcode: (process.env.DARAJA_SHORTCODE ?? process.env.MPESA_SHORTCODE ?? process.env.MPESA_TILL_NUMBER ?? "").trim(),
+    tillNumber: (process.env.MPESA_TILL_NUMBER ?? "").trim(),
     callbackUrl: (process.env.DARAJA_CALLBACK_URL ?? process.env.MPESA_CALLBACK_URL ?? "").trim(),
     transactionType: (process.env.DARAJA_TRANSACTION_TYPE ?? "CustomerBuyGoodsOnline").trim(),
   };
@@ -23,17 +24,33 @@ export function normalizeKenyanPhone(value: string) {
 }
 
 function timestamp() {
-  const date = new Date();
-  return `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, "0")}${String(date.getDate()).padStart(2, "0")}${String(date.getHours()).padStart(2, "0")}${String(date.getMinutes()).padStart(2, "0")}${String(date.getSeconds()).padStart(2, "0")}`;
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Africa/Nairobi",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date());
+  const part = (type: string) => parts.find(item => item.type === type)?.value ?? "";
+  return `${part("year")}${part("month")}${part("day")}${part("hour")}${part("minute")}${part("second")}`;
 }
 
 export function getMpesaConfigurationStatus() {
   const value = config();
   const callbackIsValid = /^https:\/\//i.test(value.callbackUrl);
+  const isProduction = !value.baseUrl.includes("sandbox");
+  const isBuyGoods = value.transactionType === "CustomerBuyGoodsOnline";
+  const shortcodeIsValid = Boolean(value.shortcode) && !(isProduction && value.shortcode === "174379");
+  const tillIsValid = !isProduction || !isBuyGoods || Boolean(value.tillNumber);
   return {
-    configured: Boolean(value.consumerKey && value.consumerSecret && value.passkey && value.shortcode && callbackIsValid),
+    configured: Boolean(value.consumerKey && value.consumerSecret && value.passkey && shortcodeIsValid && tillIsValid && callbackIsValid),
     callbackConfigured: callbackIsValid,
-    environment: value.baseUrl.includes("sandbox") ? "sandbox" : "production",
+    environment: isProduction ? "production" : "sandbox",
+    shortcodeConfigured: shortcodeIsValid,
+    tillConfigured: tillIsValid,
   };
 }
 
@@ -71,7 +88,12 @@ export async function initiateTillStkPush(input: { purchaseId: number; amountKes
       TransactionType: value.transactionType,
       Amount: amount,
       PartyA: phoneNumber,
-      PartyB: value.shortcode,
+      // For a production Buy Goods Till, Safaricom authenticates against the
+      // head-office shortcode and routes the credit to the configured Till.
+      // Sandbox and PayBill flows use the shortcode for PartyB.
+      PartyB: value.transactionType === "CustomerBuyGoodsOnline" && !value.baseUrl.includes("sandbox") && value.tillNumber
+        ? value.tillNumber
+        : value.shortcode,
       PhoneNumber: phoneNumber,
       CallBackURL: value.callbackUrl,
       AccountReference: input.accountReference ?? `BRITECH-${input.purchaseId}`,
