@@ -82,3 +82,21 @@ Teacher-generated resources remain editable planning aids. Verify the applicable
 ### Grade 8 Mathematics — Integers scheme refinement
 
 The scheme generator now includes the five KICD Grade 8 Mathematics outcomes for Strand 1.0 Numbers, Sub-strand 1.1 Integers. It keeps official outcomes distinct from lesson-sized success criteria and guides a six-lesson progression through identification, number-line representation, addition, subtraction, real-life application and reflection. The scheme prompt also applies 15 practical refinements covering curriculum mapping, sequencing, local examples, concrete number-line work, inclusion, misconceptions, assessment evidence, natural teacher language and separate post-lesson remarks/reflection fields. These refinements improve the planning instructions; generated resources remain editable and should be reviewed by the teacher.
+
+
+## Reliable PDF downloads and email attachments
+
+BRITECH now generates actual PDF files (PDF 1.4) rather than HTML content renamed with a Word `.doc` extension. The PDF export uses standard embedded-by-reference Helvetica fonts and does not require a third-party conversion API.
+
+The PDF workflow includes these nine improvements:
+1. Genuine `.pdf` file signatures and the `application/pdf` MIME type for downloads and email attachments.
+2. A server-side download endpoint that only releases the file after the matching M-Pesa checkout reference is verified as successful.
+3. Automatic PDF download after successful payment verification.
+4. PDF document attachments in the purchase email when automatic document delivery is enabled.
+5. A separate downloadable PDF payment receipt, with the same verified purchase details as the email receipt.
+6. A branded BRITECH header, document title and grade/subject metadata.
+7. A4 landscape layout for schemes and annual teaching plans; portrait layout for other resources.
+8. Multi-page output with page numbering and safe, consistent PDF filenames.
+9. Readable export of Markdown headings, paragraphs, lists and scheme table rows, with wrapping and page breaks.
+
+The browser's text export remains an optional fallback. PDF is the primary supported document format. The PDF renderer uses standard fonts; characters outside the basic printable set are converted to safe readable substitutes. Very wide scheme tables are laid out as wrapped text rows to keep their content visible on mobile PDF readers.
