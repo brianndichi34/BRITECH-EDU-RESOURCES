@@ -77,7 +77,7 @@ export async function generateQualityTeachingDocument(input: TeachingDocumentInp
       "QUALITY-CONTROL REVISION REQUIRED: Rewrite and improve the complete document, not just a note about the problems.",
       `Correct these failed checks: ${failures.map(f => f.label).join(", ")}.`,
       "Produce a complete, classroom-usable document with the selected grade and learning area clearly stated.",
-      "Do not invent official KICD wording, dates, textbook pages, assessment rules or curriculum facts. Mark exact official wording for teacher verification where source text is unavailable.",
+      "Preserve any official curriculum outcomes supplied in the generation instructions. Keep teacher-developed lesson focuses separate from official outcomes. If an official outcome is not supplied, use a clearly labelled practical lesson focus; do not insert a generic verification warning into the finished scheme. Never invent dates, textbook pages or assessment rules.",
       "Avoid empty placeholders. Give concrete, editable examples and practical learner tasks. Preserve the teacher's selected curriculum scope and constraints.",
     ].join("\n");
     const second = await generateBase({
