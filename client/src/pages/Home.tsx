@@ -331,11 +331,12 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    if (!user) { setRecentDocuments(current => current.filter(item => !item.cloudId)); return; }
+    if (cloudDocuments.isFetching) return;
     const rows = cloudDocuments.data ?? [];
-    if (!rows.length) return;
     const cloudItems = rows.map((row: any) => ({ id: `cloud-${row.id}`, cloudId: Number(row.id), title: row.documentType || row.title, content: typeof row.content === "string" ? row.content : row.content?.markdown || "", savedAt: row.updatedAt || row.createdAt || new Date().toISOString(), meta: `${row.grade} · ${row.subject} · Cloud draft`, metadata: row.content?.metadata || {} }));
-    setRecentDocuments(current => [...cloudItems, ...current.filter(item => !cloudItems.some(cloud => cloud.cloudId === item.cloudId))].slice(0, 100));
-  }, [cloudDocuments.data]);
+    setRecentDocuments(current => [...cloudItems, ...current.filter(item => !item.cloudId)].slice(0, 100));
+  }, [cloudDocuments.data, cloudDocuments.isFetching, user?.id]);
 
   useEffect(() => {
     try { localStorage.setItem("britech-favorite-types", JSON.stringify(favoriteTypes)); } catch { /* Storage may be disabled. */ }
@@ -480,6 +481,7 @@ export default function Home() {
   const generateSelectedDocuments = async () => {
     const types = [...new Set(selectedDocumentTypes.length ? selectedDocumentTypes : [docType])];
     if (types.length < 2) { requestGeneration(); return; }
+    if (!window.confirm(`Generate ${types.length} separate teaching resources? Each will be saved as a preview. You will pay separately for each download.`)) return;
     const weekCount = Number(weeks);
     if (!Number.isInteger(weekCount) || weekCount < 1 || weekCount > 52 || !Number.isInteger(Number(lessonsPerWeek)) || Number(lessonsPerWeek) < 1 || Number(lessonsPerWeek) > 20) { setGenerationError("Check the teaching weeks and lessons per week before generating."); return; }
     const strandsForPlan = selectedStrands.length ? selectedStrands : [strand];
