@@ -244,6 +244,17 @@ export async function createEmailUser(email: string, name: string, role: "user" 
 }
 
 
+export async function listAdminTeacherAccounts() {
+  await ensureEmailAuthSchema();
+  const activePool = getPool();
+  if (!activePool) return [];
+  const result = await activePool.query(
+    `SELECT "id","name","email","phone","role","loginMethod","createdAt","lastSignedIn","mustChangePassword"
+       FROM "users" ORDER BY "lastSignedIn" DESC NULLS LAST LIMIT 200`
+  );
+  return result.rows;
+}
+
 export async function saveTeacherDocumentDraft(input: {
   userId: number; documentType: string; level: string; grade: string; pathway?: string;
   subject: string; title: string; content: string; metadata?: Record<string, unknown>;
