@@ -38,6 +38,12 @@ Document previews use a server-side automatic fallback chain. Add one or more pr
 
 The generator tries configured providers in order and automatically moves to the next when a provider errors, times out, or returns an empty response. Provider free tiers and quotas are controlled by each provider and may change; at least one valid key is required. Optional model overrides: `GROQ_MODEL`, `GEMINI_MODEL`, `CEREBRAS_MODEL`, `SAMBANOVA_MODEL`, `OPENROUTER_MODEL`, and `HUGGINGFACE_MODEL`.
 
+### Automated document quality and generation workflow
+
+Every generated resource passes through a BRITECH quality layer. It applies a 19-point generation standard: correct document identity; correct grade/subject context; measurable outcomes; accurate age-appropriate explanations; logical progression; learner-centred activities; teacher and learner actions; inquiry questions; competencies; relevant PCIs and values; Kenyan/local examples; inclusive adaptations; aligned formative assessment; observable evidence/rubrics; differentiated support and extension; misconceptions/safety; realistic timing; teacher reflection/follow-up; and clean editable formatting without fabricated official details.
+
+A second generation pass is automatically requested when critical structure checks fail. The preview displays a quality score, individual checks and whether an automatic revision was attempted. These checks assess structure and completeness, not factual truth. Teachers must verify subject accuracy and exact curriculum wording against the current official KICD design; the system must not invent official learning outcomes, dates, textbook pages or quotations.
+
 Prompts instruct the model not to present uncertain curriculum details as official requirements. Teachers should verify generated strands, outcomes and curriculum references before purchase.
 
 ## M-Pesa Till payments and verified downloads
