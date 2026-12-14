@@ -43,7 +43,9 @@ export function createApp() {
       res.json({ ResultCode: 0, ResultDesc: result.accepted ? "Accepted" : "Ignored" });
     } catch (error) {
       recordDiagnostic({ level: "error", category: "payment", event: "M-Pesa callback processing failed", message: error instanceof Error ? error.message : "Unknown callback error", path: req.path });
-      res.json({ ResultCode: 0, ResultDesc: "Accepted" });
+      // Do not acknowledge a callback that could not be persisted; the purchase
+      // must remain pending until a verified callback is successfully recorded.
+      res.status(500).json({ ResultCode: 1, ResultDesc: "Callback processing failed. Please retry." });
     }
   };
   // Support the configured public callback URL and the original legacy endpoint.
