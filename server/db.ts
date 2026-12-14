@@ -339,12 +339,20 @@ export async function updatePurchaseFromCallback(input: { checkoutRequestId: str
   return updatedPurchase;
 }
 
-export async function getPurchaseStatus(purchaseId: number) {
+export async function getPurchaseStatus(purchaseId: number, checkoutRequestId: string) {
   await ensureDocumentPaymentSchema();
-  const db = await getDb();
-  if (!db) return undefined;
-  const [purchase] = await db.select({ id: purchases.id, status: purchases.status, amountKes: purchases.amountKes, phoneNumber: purchases.phoneNumber, checkoutRequestId: purchases.checkoutRequestId, mpesaReceipt: purchases.mpesaReceipt, draftId: purchases.draftId, createdAt: purchases.createdAt, verifiedAt: purchases.verifiedAt }).from(purchases).where(eq(purchases.id, purchaseId)).limit(1);
-  return purchase;
+  const activePool = getPool();
+  if (!activePool) return undefined;
+  // The unpredictable Daraja CheckoutRequestID acts as a capability token for
+  // guest checkouts; sequential purchase IDs alone must never reveal payment data.
+  const result = await activePool.query(
+    `SELECT "id","status","amountKes","mpesaReceipt","createdAt","verifiedAt"
+       FROM "purchases"
+       WHERE "id" = $1::integer AND "checkoutRequestId" = $2::varchar
+       LIMIT 1`,
+    [purchaseId, checkoutRequestId]
+  );
+  return result.rows[0];
 }
 
 export async function getPurchaseByCheckout(checkoutRequestId: string) {
