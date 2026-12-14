@@ -80,11 +80,17 @@ async function ensureDocumentPaymentSchema() {
           "merchantReference" VARCHAR(100),
           "checkoutRequestId" VARCHAR(120),
           "mpesaReceipt" VARCHAR(80),
+          "receiptEmailSentAt" TIMESTAMP,
+          "documentEmailSentAt" TIMESTAMP,
+          "emailDeliveryError" TEXT,
           "createdAt" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
           "verifiedAt" TIMESTAMP
         )
       `);
 
+      await activePool.query(`ALTER TABLE "purchases" ADD COLUMN IF NOT EXISTS "receiptEmailSentAt" TIMESTAMP`);
+      await activePool.query(`ALTER TABLE "purchases" ADD COLUMN IF NOT EXISTS "documentEmailSentAt" TIMESTAMP`);
+      await activePool.query(`ALTER TABLE "purchases" ADD COLUMN IF NOT EXISTS "emailDeliveryError" TEXT`);
       await activePool.query(`CREATE INDEX IF NOT EXISTS "purchases_checkout_request_idx" ON "purchases" ("checkoutRequestId")`);
       await activePool.query(`CREATE INDEX IF NOT EXISTS "purchases_created_at_idx" ON "purchases" ("createdAt" DESC)`);
       await activePool.query(`CREATE INDEX IF NOT EXISTS "document_drafts_user_idx" ON "document_drafts" ("userId")`);
@@ -357,7 +363,7 @@ export async function getPurchaseStatus(purchaseId: number, checkoutRequestId: s
   // The unpredictable Daraja CheckoutRequestID acts as a capability token for
   // guest checkouts; sequential purchase IDs alone must never reveal payment data.
   const result = await activePool.query(
-    `SELECT "id","status","amountKes","mpesaReceipt","createdAt","verifiedAt"
+    `SELECT "id","status","amountKes","mpesaReceipt","createdAt","verifiedAt","receiptEmailSentAt","documentEmailSentAt","emailDeliveryError"
        FROM "purchases"
        WHERE "id" = $1::integer AND "checkoutRequestId" = $2::varchar
        LIMIT 1`,
@@ -372,6 +378,62 @@ export async function getPurchaseByCheckout(checkoutRequestId: string) {
   if (!db) return undefined;
   const [purchase] = await db.select().from(purchases).where(eq(purchases.checkoutRequestId, checkoutRequestId)).limit(1);
   return purchase;
+}
+
+export async function getPurchaseEmailDetails(purchaseId: number) {
+  await ensureDocumentPaymentSchema();
+  await ensureEmailAuthSchema();
+  const activePool = getPool();
+  if (!activePool) return undefined;
+  const result = await activePool.query(
+    `SELECT p."id", p."amountKes", p."phoneNumber", p."mpesaReceipt", p."verifiedAt",
+            p."receiptEmailSentAt", p."documentEmailSentAt", p."emailDeliveryError",
+            u."name" AS "customerName", u."email" AS "customerEmail",
+            d."title" AS "documentTitle", d."content" AS "documentContent",
+            d."grade", d."subject", d."documentType"
+       FROM "purchases" p
+       LEFT JOIN "users" u ON u."id" = p."userId"
+       INNER JOIN "document_drafts" d ON d."id" = p."draftId"
+       WHERE p."id" = $1::integer AND p."status" = 'success'
+       LIMIT 1`,
+    [purchaseId],
+  );
+  return result.rows[0] as (Record<string, unknown> | undefined);
+}
+
+export async function getPurchaseEmailPreferences() {
+  await ensureSiteSettingsSchema();
+  const activePool = getPool();
+  if (!activePool) return { autoSendDocument: false };
+  const result = await activePool.query(`SELECT "value" FROM "site_settings" WHERE "key" = $1 LIMIT 1`, ["purchase_email_preferences"]);
+  const value = result.rows[0]?.value as { autoSendDocument?: boolean } | undefined;
+  return { autoSendDocument: value?.autoSendDocument === true };
+}
+
+export async function savePurchaseEmailPreferences(value: { autoSendDocument: boolean }) {
+  await ensureSiteSettingsSchema();
+  const activePool = getPool();
+  if (!activePool) throw new Error("Database is not available.");
+  await activePool.query(
+    `INSERT INTO "site_settings" ("key", "value", "updated_at") VALUES ($1, $2::jsonb, CURRENT_TIMESTAMP)
+     ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value", "updated_at" = CURRENT_TIMESTAMP`,
+    ["purchase_email_preferences", JSON.stringify(value)],
+  );
+  return { success: true, ...value };
+}
+
+export async function markPurchaseEmailResult(purchaseId: number, input: { receiptSent?: boolean; documentSent?: boolean; error?: string }) {
+  await ensureDocumentPaymentSchema();
+  const activePool = getPool();
+  if (!activePool) throw new Error("Database is not available.");
+  await activePool.query(
+    `UPDATE "purchases"
+       SET "receiptEmailSentAt" = CASE WHEN $2::boolean THEN CURRENT_TIMESTAMP ELSE "receiptEmailSentAt" END,
+           "documentEmailSentAt" = CASE WHEN $3::boolean THEN CURRENT_TIMESTAMP ELSE "documentEmailSentAt" END,
+           "emailDeliveryError" = $4::text
+     WHERE "id" = $1::integer`,
+    [purchaseId, Boolean(input.receiptSent), Boolean(input.documentSent), input.error ?? null],
+  );
 }
 
 export async function getPurchaseDownload(purchaseId: number) {
