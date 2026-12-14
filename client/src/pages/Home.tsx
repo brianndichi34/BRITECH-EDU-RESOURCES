@@ -27,9 +27,9 @@ const subjects: Record<Level, Record<string, string[]>> = {
   "Primary School": {
     PP1: ["Language Activities", "Mathematical Activities", "Environmental Activities", "Creative Activities"],
     PP2: ["Language Activities", "Mathematical Activities", "Environmental Activities", "Creative Activities"],
-    "Grade 1": ["English", "Kiswahili", "Mathematics", "Environmental Activities", "Creative Activities", "Christian Religious Education", "Hindu Religious Education", "Islamic Religious Education", "Indigenous Language"],
-    "Grade 2": ["English", "Kiswahili", "Mathematics", "Environmental Activities", "Creative Activities", "Christian Religious Education", "Hindu Religious Education", "Islamic Religious Education", "Indigenous Language"],
-    "Grade 3": ["English", "Kiswahili", "Mathematics", "Environmental Activities", "Creative Activities", "Christian Religious Education", "Hindu Religious Education", "Islamic Religious Education", "Indigenous Language"],
+    "Grade 1": ["English", "Kiswahili", "Mathematical Activities", "Environmental Activities", "Creative Activities", "Christian Religious Education", "Hindu Religious Education", "Islamic Religious Education", "Indigenous Languages"],
+    "Grade 2": ["English", "Kiswahili", "Mathematical Activities", "Environmental Activities", "Creative Activities", "Christian Religious Education", "Hindu Religious Education", "Islamic Religious Education", "Indigenous Languages"],
+    "Grade 3": ["English", "Kiswahili", "Mathematical Activities", "Environmental Activities", "Creative Activities", "Christian Religious Education", "Hindu Religious Education", "Islamic Religious Education", "Indigenous Languages"],
     "Grade 4": ["English", "Kiswahili", "Mathematics", "Agriculture", "Science & Technology", "Social Studies", "Creative Arts", "Christian Religious Education", "Hindu Religious Education", "Islamic Religious Education", "Indigenous Language", "Arabic", "French", "German", "Mandarin"],
     "Grade 5": ["English", "Kiswahili", "Mathematics", "Agriculture", "Science & Technology", "Social Studies", "Creative Arts", "Christian Religious Education", "Hindu Religious Education", "Islamic Religious Education", "Indigenous Language", "Arabic", "French", "German", "Mandarin"],
     "Grade 6": ["English", "Kiswahili", "Mathematics", "Agriculture", "Science & Technology", "Social Studies", "Creative Arts", "Christian Religious Education", "Hindu Religious Education", "Islamic Religious Education", "Indigenous Language", "Arabic", "French", "German", "Mandarin"],
