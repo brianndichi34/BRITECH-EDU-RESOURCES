@@ -6,7 +6,7 @@ const inputSchema = z.object({
   pathway: z.string().max(60).optional(), subject: z.string().min(1).max(120),
   docType: z.string().min(1).max(100), term: z.string().min(1).max(30),
   weeks: z.coerce.number().int().min(1).max(52), teacher: z.string().max(120).optional(),
-  school: z.string().max(160).optional(), additionalInstructions: z.string().max(4000).optional(),
+  school: z.string().max(160).optional(), additionalInstructions: z.string().max(20000).optional(),
 });
 export type TeachingDocumentInput = z.infer<typeof inputSchema>;
 
@@ -176,7 +176,7 @@ ${table(["Week","Lesson","Strand","Sub-strand / topic","Specific learning outcom
 export async function extractTextbookContents(input: { bookTitle?: string; images: Array<{ mimeType: string; data: string }> }) {
   const key = process.env.GEMINI_API_KEY?.trim();
   if (!key) throw new Error("Textbook contents photo reading requires GEMINI_API_KEY to be configured by the administrator.");
-  if (!input.images.length || input.images.length > 5) throw new Error("Upload between 1 and 5 clear table-of-contents pictures.");
+  if (!input.images.length || input.images.length > 5) throw new Error("Upload one textbook PDF or between 1 and 5 clear table-of-contents pictures.");
   const parts: any[] = [{
     text: `Read these textbook table-of-contents photographs for ${input.bookTitle || "the selected textbook"}.
 Transcribe only the visible table-of-contents entries. Preserve chapter/unit titles, strand/topic/subtopic headings and printed page numbers exactly as shown. Keep page numbers attached to their matching entries. If a number is unclear, write [unclear] rather than guessing. Do not infer missing page numbers. Return a clean structured list with one entry per line in this format:
