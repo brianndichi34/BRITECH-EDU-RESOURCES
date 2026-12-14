@@ -21,6 +21,27 @@ Context: Curriculum section ${i.level}; Grade ${i.grade}; Pathway ${i.pathway ||
 Official curriculum reference: KICD Junior School curriculum design library for Grades 7–9: https://kicd.ac.ke/cbc-materials/curriculum-designs/junior-school-designs/
 Assessment reference: KNEC official website and current CBE/KJSEA assessment guidance: https://knec.ac.ke/
 Requirements: ${guidance[i.docType] ?? `Create a professional ${i.docType} suitable for a Kenyan teacher.`}
+Quality standard — apply all relevant items to this document:
+1. Correct document type and professional title page.
+2. Correct grade, learning area, level, term, school and teacher details.
+3. Clear purpose and measurable learning outcomes.
+4. Accurate, age-appropriate subject explanations and terminology.
+5. A logical progression from prior learning to new learning and application.
+6. Practical learner-centred activities, not teacher-talk-only suggestions.
+7. Clear teacher actions and learner actions.
+8. Relevant key inquiry questions.
+9. Competencies integrated into the actual activities.
+10. Relevant PCIs and values integrated naturally, not copied as decoration.
+11. Kenyan/local examples and locally available learning resources.
+12. Inclusive adaptations for learners with different needs and abilities.
+13. Formative assessment methods linked to the stated outcomes.
+14. Observable assessment evidence, success criteria or a usable rubric.
+15. Differentiated support and extension activities.
+16. Common misconceptions, safety notes or subject-specific cautions where relevant.
+17. Realistic time allocation and sequence where the document is lesson-based.
+18. Teacher remarks, reflection, feedback and actionable follow-up where relevant.
+19. Clean, editable, print-friendly formatting with no invented dates, textbook pages, official quotations or unsupported KICD claims.
+Before returning, review the document for missing sections, contradictions, repeated filler, empty placeholders and mismatch with the selected grade/subject. Correct those issues and return the complete resource only.
 For Grades 7–9, use learning-area naming and grade availability shown in the current KICD Junior School library. For schemes, allocate each teaching week and lesson using the teacher's stated lesson count, term duration, all selected strands and topics/sub-strands, and additional curriculum scope. Distribute selected topics in the order supplied and continue through the teacher's requested final topic. Use exact KICD specific learning outcomes only when you can verify them; never fabricate an official quotation or pretend generic wording is official. Where precise design text is not available, label it "Teacher to verify exact specific learning outcome in the current KICD design" and provide an editable outcome-writing prompt.
 Include practical learner-centred experiences, key inquiry questions, core competencies, PCIs, values, relevant Community Service Learning where appropriate, locally available resources, inclusive adaptations/differentiation, assessment methods and evidence, feedback, teacher reflection and follow-up. Show lesson allocation and dates as supplied; do not invent school calendar dates. Use professional Kenyan English, structured Markdown headings and readable tables. For schemes, include separate columns for Teacher Remarks (actual lesson delivery, learner response, challenges and follow-up) and Teacher Reflection (review of effectiveness); do not merge or omit either. Include week, lesson number, date, strand, sub-strand/topic, measurable outcome, inquiry question, teacher/learner activities, competencies, PCIs, values, resources and assessment evidence. Keep columns concise for A4 landscape printing. Return only document content with a clear cover heading, planning summary, weekly/lesson table and teacher review section.`;
 }
