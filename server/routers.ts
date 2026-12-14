@@ -74,7 +74,7 @@ export const appRouter = router({
       .input(z.object({
         bookTitle: z.string().max(240).optional(),
         images: z.array(z.object({
-          mimeType: z.enum(["image/jpeg", "image/png", "image/webp"]),
+          mimeType: z.enum(["application/pdf", "image/jpeg", "image/png", "image/webp"]),
           data: z.string().min(100).max(6_000_000),
         })).min(1).max(5),
       }))
