@@ -172,6 +172,36 @@ ${table(["Week","Lesson","Strand","Sub-strand / topic","Specific learning outcom
   return heading + "\n" + body + note + (additionalInstructions ? `\n## Additional teacher instructions\n${additionalInstructions}\n` : "");
 }
 
+
+export async function extractTextbookContents(input: { bookTitle?: string; images: Array<{ mimeType: string; data: string }> }) {
+  const key = process.env.GEMINI_API_KEY?.trim();
+  if (!key) throw new Error("Textbook contents photo reading requires GEMINI_API_KEY to be configured by the administrator.");
+  if (!input.images.length || input.images.length > 5) throw new Error("Upload between 1 and 5 clear table-of-contents pictures.");
+  const parts: any[] = [{
+    text: `Read these textbook table-of-contents photographs for ${input.bookTitle || "the selected textbook"}.
+Transcribe only the visible table-of-contents entries. Preserve chapter/unit titles, strand/topic/subtopic headings and printed page numbers exactly as shown. Keep page numbers attached to their matching entries. If a number is unclear, write [unclear] rather than guessing. Do not infer missing page numbers. Return a clean structured list with one entry per line in this format:
+Chapter/Unit | Topic or subtopic | printed page or page range
+Include a short note for any cropped, blurred or unreadable portion. Do not reproduce explanatory textbook content outside the contents pages.`
+  }];
+  for (const image of input.images) {
+    parts.push({ inline_data: { mime_type: image.mimeType, data: image.data } });
+  }
+  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${process.env.GEMINI_MODEL || "gemini-2.0-flash"}:generateContent?key=${encodeURIComponent(key)}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(45000),
+    body: JSON.stringify({ contents: [{ role: "user", parts }], generationConfig: { temperature: 0.1, maxOutputTokens: 3000 } })
+  });
+  if (!response.ok) {
+    const body = await response.text().catch(() => "");
+    throw new Error(`Textbook contents reading failed (HTTP ${response.status}). ${body.slice(0, 250)}`);
+  }
+  const result: any = await response.json();
+  const text = result?.candidates?.[0]?.content?.parts?.map((part: any) => part.text || "").join("\n").trim();
+  if (!text) throw new Error("No readable table-of-contents text was found. Try clearer, well-lit pictures.");
+  return { text };
+}
+
 export async function generateTeachingDocument(raw: TeachingDocumentInput) {
   const input=inputSchema.parse(raw), ready=configured();
   if (!ready.length) {
