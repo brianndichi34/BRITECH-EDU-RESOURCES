@@ -511,7 +511,7 @@ export default function Home() {
     const planningDetails = `Curriculum focus: Strand ${strandsForPlan.join(", ")}; Sub-strand ${topicsForPlan.join(", ")}. Selected strands: ${strandsForPlan.join("; ")}. Selected topics/sub-strands: ${topicsForPlan.join("; ")}. Final topic to cover up to: ${targetEndTopic || topicsForPlan[topicsForPlan.length - 1] || "Teacher to specify"}. Additional curriculum scope: ${curriculumScope || "Teacher to confirm the complete term coverage from the current KICD design"}. Academic year: ${academicYear}. Lessons per week: ${lessonsPerWeek}. Lesson duration: ${lessonDuration} minutes. Starting week: ${startWeek}. Calendar dates: ${calendarDates || "Teacher to confirm"}. Available resources: ${availableResources || "Teacher to confirm"}. Preferred methodology: ${methodology}. Assessment approach: ${assessmentApproach}. Core competencies: ${competencies}. PCIs and values: ${pciValues}. Layout: ${documentLayout}.`;
     setBatchGenerating(true); setGenerationError(""); setBatchProgress(`Preparing 0 of ${types.length} resources…`);
     const savedAt = new Date().toISOString();
-    const created: Array<{ id: string; title: string; content: string; savedAt: string; meta: string; metadata?: Record<string, unknown> }> = [];
+    const created: Array<{ id: string; title: string; content: string; savedAt: string; meta: string; cloudId?: number; purchased?: boolean; metadata?: Record<string, unknown> }> = [];
     try {
       for (let index = 0; index < types.length; index++) {
         const type = types[index]; setDocType(type); setBatchProgress(`Generating ${index + 1} of ${types.length}: ${type}`);
