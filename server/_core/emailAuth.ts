@@ -1,3 +1,4 @@
+import { createPdfBuffer, safePdfFileName } from "./pdf";
 import { randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import type { Request, Response } from "express";
@@ -94,18 +95,36 @@ export async function sendPurchaseReceiptEmail(input: {
   if (!EMAIL_RE.test(email)) throw new Error("The account does not have a valid email address.");
   const esc = (value: unknown) => String(value ?? "—").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const paidAt = input.verifiedAt ? new Date(input.verifiedAt).toLocaleString("en-KE", { timeZone: "Africa/Nairobi", dateStyle: "medium", timeStyle: "short" }) : new Date().toLocaleString("en-KE", { timeZone: "Africa/Nairobi", dateStyle: "medium", timeStyle: "short" });
-  const receiptHtml = `<!doctype html><html><head><meta charset="utf-8"><title>BRITECH Payment Receipt</title></head><body style="font-family:Arial,sans-serif;color:#17324d"><h1>BRITECH EDU RESOURCES</h1><h2>Payment receipt · PAID</h2><p>Thank you, ${esc(input.customerName || "Teacher")}.</p><p><b>Receipt:</b> BR-${input.purchaseId}</p><p><b>Amount:</b> KSh ${esc(input.amountKes)}</p><p><b>M-Pesa receipt:</b> ${esc(input.mpesaReceipt)}</p><p><b>Phone:</b> ${esc(input.phoneNumber)}</p><p><b>Document:</b> ${esc(input.documentTitle)} · ${esc(input.grade)} · ${esc(input.subject)}</p><p><b>Paid on:</b> ${esc(paidAt)} (EAT)</p><p>Payment verified successfully.</p></body></html>`;
-  const attachments = [{
-    filename: `BRITECH-receipt-${input.purchaseId}.html`,
-    content: Buffer.from(receiptHtml, "utf8").toString("base64"),
-    content_type: "text/html",
+  const receiptText = [
+    "PAYMENT RECEIPT - PAID",
+    "Customer: " + (input.customerName || "Teacher"),
+    "Receipt number: BR-" + input.purchaseId,
+    "Amount paid: KSh " + input.amountKes,
+    "M-Pesa receipt: " + input.mpesaReceipt,
+    "Phone number: " + input.phoneNumber,
+    "Purchased document: " + input.documentTitle,
+    "Grade: " + input.grade,
+    "Learning area: " + input.subject,
+    "Paid on: " + paidAt + " (EAT)",
+    "Payment verified successfully.",
+    "Thank you for choosing BRITECH EDU RESOURCES."
+  ].join("\n");
+  const attachments: Array<{ filename: string; content: string; content_type: string }> = [{
+    filename: "BRITECH-receipt-" + input.purchaseId + ".pdf",
+    content: createPdfBuffer({ title: "BRITECH Payment Receipt", subtitle: "Verified M-Pesa payment · BR-" + input.purchaseId, content: receiptText, orientation: "portrait" }).toString("base64"),
+    content_type: "application/pdf",
   }];
   if (input.attachDocument) {
-    const docHtml = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(input.documentTitle)}</title></head><body><h1>${esc(input.documentTitle)}</h1><p>${esc(input.grade)} · ${esc(input.subject)}</p><pre style="white-space:pre-wrap;font:14px Arial">${esc(input.documentContent)}</pre></body></html>`;
+    const isScheme = /scheme|annual teaching plan/i.test(input.documentTitle);
     attachments.push({
-      filename: `${input.documentTitle.replace(/[^a-z0-9]+/gi, "-").toLowerCase() || "britech-document"}.doc`,
-      content: Buffer.from(docHtml, "utf8").toString("base64"),
-      content_type: "application/msword",
+      filename: safePdfFileName(input.documentTitle),
+      content: createPdfBuffer({
+        title: input.documentTitle,
+        subtitle: input.grade + " · " + input.subject + " · BRITECH EDU RESOURCES",
+        content: input.documentContent,
+        orientation: isScheme ? "landscape" : "portrait",
+      }).toString("base64"),
+      content_type: "application/pdf",
     });
   }
   await sendTransactionalEmail({
