@@ -7,7 +7,7 @@ import { clearDiagnostics, listDiagnostics } from "./_core/diagnostics";
 import { generateTeachingDocument, getAIProviderStatus } from "./_core/aiProviders";
 import { generateQualityTeachingDocument } from "./_core/documentQuality";
 import { z } from "zod";
-import { attachMpesaTestCheckout, attachPurchaseCheckout, createDocumentPurchase, createMpesaTestTransaction, failMpesaTestInitiation, getMpesaTestTransaction, getPricingForDocument, getPurchaseStatus, listMpesaTestTransactions, listPaymentSummary, listDocumentPrices, getSiteAppearance, saveSiteAppearance, upsertDocumentPrice, getPurchaseEmailPreferences, savePurchaseEmailPreferences } from "./db";
+import { attachMpesaTestCheckout, attachPurchaseCheckout, createDocumentPurchase, createMpesaTestTransaction, failMpesaTestInitiation, getMpesaTestTransaction, getPricingForDocument, getPurchaseStatus, getPurchaseEmailDetails, listMpesaTestTransactions, listPaymentSummary, listDocumentPrices, getSiteAppearance, saveSiteAppearance, upsertDocumentPrice, getPurchaseEmailPreferences, savePurchaseEmailPreferences } from "./db";
 import { getDownloadContent, getMpesaConfigurationStatus, initiateTillStkPush, isMpesaConfigured } from "./_core/mpesa";
 import { createPdfBuffer, safePdfFileName } from "./_core/pdf";
 import { deleteTeacherDocumentDraft, listAdminTeacherAccounts, listTeacherDocumentDrafts, saveTeacherDocumentDraft } from "./db";
@@ -146,6 +146,16 @@ export const appRouter = router({
         orientation: isScheme ? "landscape" : "portrait",
       });
       return { fileName: safePdfFileName(document.title), contentBase64: pdf.toString("base64"), mimeType: "application/pdf" as const };
+    }),
+    downloadReceiptPdf: publicProcedure.input(z.object({ purchaseId: z.number().int().positive(), checkoutRequestId: z.string().min(10).max(120) })).mutation(async ({ input }) => {
+      const payment = await getPurchaseStatus(input.purchaseId, input.checkoutRequestId);
+      if (!payment || payment.status !== "success") throw new Error("Your receipt is available after M-Pesa payment verification.");
+      const details = await getPurchaseEmailDetails(input.purchaseId);
+      if (!details) throw new Error("The verified payment receipt could not be found.");
+      const paidAt = details.verifiedAt ? new Date(details.verifiedAt as string | Date).toLocaleString("en-KE", { timeZone: "Africa/Nairobi", dateStyle: "medium", timeStyle: "short" }) : "Verified";
+      const receiptText = ["PAYMENT RECEIPT - PAID", "Customer: " + String(details.customerName || "Teacher"), "Receipt number: BR-" + input.purchaseId, "Amount paid: KSh " + String(details.amountKes), "M-Pesa receipt: " + String(details.mpesaReceipt || "Verified"), "Phone number: " + String(details.phoneNumber || "—"), "Purchased document: " + String(details.documentTitle || "Teaching resource"), "Grade: " + String(details.grade || "—"), "Learning area: " + String(details.subject || "—"), "Paid on: " + paidAt + " (EAT)", "Payment verified successfully.", "Thank you for choosing BRITECH EDU RESOURCES."].join("\n");
+      const pdf = createPdfBuffer({ title: "BRITECH Payment Receipt", subtitle: "Verified M-Pesa payment · BR-" + input.purchaseId, content: receiptText, orientation: "portrait" });
+      return { fileName: "BRITECH-receipt-" + input.purchaseId + ".pdf", contentBase64: pdf.toString("base64"), mimeType: "application/pdf" as const };
     }),
     adminSummary: adminProcedure.query(() => listPaymentSummary()),
     testSummary: adminProcedure.query(() => listMpesaTestTransactions()),
