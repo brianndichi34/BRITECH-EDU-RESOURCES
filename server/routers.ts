@@ -105,6 +105,7 @@ export const appRouter = router({
     listPrices: adminProcedure.query(() => listDocumentPrices()),
     configuration: publicProcedure.query(() => getMpesaConfigurationStatus()),
     initiate: protectedProcedure.input(z.object({ documentType: z.string().min(1).max(100), level: z.string().min(1).max(40), grade: z.string().min(1).max(20), pathway: z.string().max(50).optional(), subject: z.string().min(1).max(100), title: z.string().min(1).max(255), content: z.string().min(1), phoneNumber: z.string().min(9).max(20) })).mutation(async ({ input, ctx }) => {
+      if (!ctx.user.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ctx.user.email)) throw new Error("Add a valid email address to your teacher account before paying. Your receipt will be sent there.");
       const configuredPrice = await getPricingForDocument(input.documentType);
       if (!configuredPrice?.isActive) throw new Error("This document type is not currently available for purchase.");
       const purchase = await createDocumentPurchase({ ...input, userId: ctx.user?.id, amountKes: configuredPrice.amountKes });
