@@ -266,22 +266,28 @@ export async function updatePurchaseFromCallback(input: { checkoutRequestId: str
   const activePool = getPool();
   if (!activePool) throw new Error("Database is not available");
 
-  // Use explicitly typed PostgreSQL parameters. The previous Drizzle update
-  // could leave optional callback fields untyped (or infer conflicting types)
-  // when Safaricom sends a failure callback without receipt metadata.
+  const existing = await activePool.query(
+    `SELECT * FROM "purchases" WHERE "checkoutRequestId" = $1::varchar LIMIT 1`,
+    [input.checkoutRequestId]
+  );
+  const purchase = existing.rows[0] as (typeof purchases.$inferSelect) | undefined;
+  if (!purchase) return undefined;
+  if (purchase.status === "success") return purchase;
+
+  // Explicit parameter casts avoid PostgreSQL's "inconsistent types deduced"
+  // error when optional callback metadata is absent on a failure callback.
   const result = await activePool.query(
     `UPDATE "purchases"
        SET "status" = $2::varchar,
            "mpesaReceipt" = COALESCE($3::varchar, "mpesaReceipt"),
            "merchantReference" = COALESCE($4::varchar, "merchantReference"),
            "verifiedAt" = CASE WHEN $2::varchar = 'success' THEN CURRENT_TIMESTAMP ELSE NULL END
-     WHERE "checkoutRequestId" = $1::varchar
+     WHERE "id" = $1::integer
      RETURNING *`,
-    [input.checkoutRequestId, input.status, input.receipt ?? null, input.merchantReference ?? null]
+    [purchase.id, input.status, input.receipt ?? null, input.merchantReference ?? null]
   );
-  const purchase = result.rows[0] as (typeof purchases.$inferSelect) | undefined;
-  if (!purchase) return undefined;
-  if (purchase.status === "success") return purchase;
+  const updatedPurchase = result.rows[0] as (typeof purchases.$inferSelect) | undefined;
+  if (!updatedPurchase) return undefined;
 
   if (input.status === "success") {
     await activePool.query(
@@ -289,7 +295,7 @@ export async function updatePurchaseFromCallback(input: { checkoutRequestId: str
       [purchase.draftId, "purchased"]
     );
   }
-  return { ...purchase, status: input.status, mpesaReceipt: input.receipt ?? purchase.mpesaReceipt };
+  return updatedPurchase;
 }
 
 export async function getPurchaseStatus(purchaseId: number) {
