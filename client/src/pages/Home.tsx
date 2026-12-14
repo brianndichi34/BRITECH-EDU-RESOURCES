@@ -450,6 +450,10 @@ export default function Home() {
   useEffect(() => {
     if (targetEndTopic && targetEndTopic !== "Final topic for this term" && !subStrands.includes(targetEndTopic)) setTargetEndTopic("");
   }, [subStrands, targetEndTopic]);
+  useEffect(() => {
+    const validTitles = new Set(approvedBookCatalog.filter(book => book.grade === grade && book.subject.toLowerCase() === subject.toLowerCase()).map(book => book.title));
+    setSelectedTextbooks(current => current.filter(title => validTitles.has(title)));
+  }, [grade, subject]);
   const visibleDocumentTypes = useMemo(() => documentTypes.filter(([title, description]) => (!favoritesOnly || favoriteTypes.includes(title)) && `${title} ${description}`.toLowerCase().includes(resourceQuery.toLowerCase())), [resourceQuery, favoritesOnly, favoriteTypes]);
   const filteredRecentDocuments = useMemo(() => recentDocuments.filter(item => `${item.title} ${item.meta}`.toLowerCase().includes(recentQuery.toLowerCase())), [recentDocuments, recentQuery]);
   const isScheme = docType === "Schemes of Work";
