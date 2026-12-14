@@ -58,6 +58,13 @@ export default function Admin() {
   const [appearance, setAppearance] = useState<AuthAppearance>(defaultAppearance);
   const appearanceQuery = trpc.appearance.get.useQuery(undefined, { enabled: isAdmin });
   const appearanceUpdate = trpc.appearance.update.useMutation({ onSuccess: () => { setSaved(true); appearanceQuery.refetch(); } });
+  const purchaseEmailQuery = trpc.administration.purchaseEmailPreferences.useQuery(undefined, { enabled: isAdmin });
+  const [autoSendDocument, setAutoSendDocument] = useState(false);
+  const updatePurchaseEmail = trpc.administration.updatePurchaseEmailPreferences.useMutation({
+    onSuccess: () => { setSaved(true); purchaseEmailQuery.refetch(); },
+  });
+  useEffect(() => { if (purchaseEmailQuery.data) setAutoSendDocument(purchaseEmailQuery.data.autoSendDocument); }, [purchaseEmailQuery.data]);
+
   useEffect(() => { if (appearanceQuery.data) setAppearance({ ...defaultAppearance, ...(appearanceQuery.data as Partial<AuthAppearance>) }); }, [appearanceQuery.data]);
   const diagnostics = trpc.diagnostics.list.useQuery({ limit: 100, category: logCategory }, { enabled: isAdmin, refetchInterval: 15000 });
   const clearDiagnostics = trpc.diagnostics.clear.useMutation({ onSuccess: () => diagnostics.refetch() });
@@ -294,6 +301,20 @@ export default function Admin() {
             <b style={{ background: appearance.teacherColor }}>Teacher</b><b style={{ background: appearance.adminColor }}>Administrator</b><b style={{ background: appearance.registerColor }}>Create account</b><b style={{ background: appearance.signInColor }}>Sign in</b><b style={{ background: appearance.resetColor }}>Reset password</b>
           </div>
           {appearanceUpdate.error && <p className="admin-appearance-error">{appearanceUpdate.error.message}</p>}
+        </section>
+        <section className="admin-card admin-appearance-card">
+          <div className="admin-card-heading">
+            <span><Settings2 size={17} /><strong>Payment email &amp; document delivery</strong><small>Receipts are emailed after verified M-Pesa payments. Choose whether the purchased document is attached automatically.</small></span>
+            <Button size="sm" onClick={() => updatePurchaseEmail.mutate({ autoSendDocument })} disabled={updatePurchaseEmail.isPending || purchaseEmailQuery.isLoading}>
+              <Save size={14} /> {updatePurchaseEmail.isPending ? "Saving…" : "Save delivery settings"}
+            </Button>
+          </div>
+          <label className="admin-email-delivery-toggle">
+            <input type="checkbox" checked={autoSendDocument} onChange={event => setAutoSendDocument(event.target.checked)} />
+            <span><strong>Automatically email the purchased document</strong><small>When enabled, the document is attached to the payment receipt email. When disabled, the receipt is still emailed and the document remains downloadable from the website.</small></span>
+          </label>
+          <p className="admin-note">Email delivery requires a registered teacher account with a valid email address and working Resend configuration (RESEND_API_KEY and EMAIL_FROM).</p>
+          {updatePurchaseEmail.error && <p className="admin-appearance-error" role="alert">{updatePurchaseEmail.error.message}</p>}
         </section>
         <section className="admin-grid">
           <article className="admin-card admin-wide admin-users-card">
