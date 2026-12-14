@@ -371,10 +371,42 @@ export async function upsertDocumentPrice(documentType: string, amountKes: strin
 
 export async function listPaymentSummary() {
   await ensureDocumentPaymentSchema();
-  const db = await getDb();
-  if (!db) return { counts: { pending: 0, success: 0, failed: 0 }, payments: [] };
-  const rows = await db.select().from(purchases).orderBy(desc(purchases.createdAt)).limit(100);
-  const counts = rows.reduce((result, row) => { result[row.status] += 1; return result; }, { pending: 0, success: 0, failed: 0 });
+  await ensureEmailAuthSchema();
+  const activePool = getPool();
+  if (!activePool) return { counts: { pending: 0, success: 0, failed: 0 }, payments: [] };
+  // The registered account name and contacts are the trusted sender identity
+  // available to BRITECH. Daraja STK callbacks provide the payer's phone and
+  // receipt code, but do not reliably provide the payer's legal/display name.
+  const result = await activePool.query(
+    `SELECT
+       p."id",
+       p."userId",
+       p."draftId",
+       p."phoneNumber",
+       p."amountKes",
+       p."status",
+       p."merchantReference",
+       p."checkoutRequestId",
+       p."mpesaReceipt",
+       p."createdAt",
+       p."verifiedAt",
+       u."name" AS "senderName",
+       u."email" AS "senderEmail",
+       u."phone" AS "accountPhone",
+       d."documentType",
+       d."level",
+       d."grade",
+       d."pathway",
+       d."subject",
+       d."title" AS "documentTitle"
+     FROM "purchases" p
+     LEFT JOIN "users" u ON u."id" = p."userId"
+     LEFT JOIN "document_drafts" d ON d."id" = p."draftId"
+     ORDER BY p."createdAt" DESC
+     LIMIT 100`
+  );
+  const rows = result.rows as Array<{ status: "pending" | "success" | "failed"; [key: string]: unknown }>;
+  const counts = rows.reduce((summary, row) => { summary[row.status] += 1; return summary; }, { pending: 0, success: 0, failed: 0 });
   return { counts, payments: rows };
 }
 
