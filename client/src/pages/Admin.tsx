@@ -49,6 +49,7 @@ export default function Admin() {
   const [loginOpen, setLoginOpen] = useState(true);
   const [logCategory, setLogCategory] = useState("all");
   const [paymentSearch, setPaymentSearch] = useState("");
+  const [userSearch, setUserSearch] = useState("");
   const [paymentStatusFilter, setPaymentStatusFilter] = useState("all");
   const isAdmin = user?.role === "admin";
   const [appearance, setAppearance] = useState<AuthAppearance>(defaultAppearance);
@@ -57,6 +58,7 @@ export default function Admin() {
   useEffect(() => { if (appearanceQuery.data) setAppearance({ ...defaultAppearance, ...(appearanceQuery.data as Partial<AuthAppearance>) }); }, [appearanceQuery.data]);
   const diagnostics = trpc.diagnostics.list.useQuery({ limit: 100, category: logCategory }, { enabled: isAdmin, refetchInterval: 15000 });
   const clearDiagnostics = trpc.diagnostics.clear.useMutation({ onSuccess: () => diagnostics.refetch() });
+  const accountsQuery = trpc.administration.users.useQuery(undefined, { enabled: isAdmin, refetchInterval: 30000 });
   const paymentSummary = trpc.payments.adminSummary.useQuery(undefined, { enabled: isAdmin, refetchInterval: 10000 });
   const pricingList = trpc.payments.listPrices.useQuery(undefined, { enabled: isAdmin });
   const paymentConfiguration = trpc.payments.configuration.useQuery(undefined, { enabled: isAdmin });
@@ -289,6 +291,12 @@ export default function Admin() {
           {appearanceUpdate.error && <p className="admin-appearance-error">{appearanceUpdate.error.message}</p>}
         </section>
         <section className="admin-grid">
+          <article className="admin-card admin-wide admin-users-card">
+            <div className="admin-card-heading"><span><Users size={17} /><strong>Teacher and member accounts</strong><small>Account directory · personal credentials and password hashes are never displayed.</small></span><Button size="sm" variant="outline" onClick={() => accountsQuery.refetch()}>Refresh accounts</Button></div>
+            <div className="admin-log-actions payment-report-tools"><input value={userSearch} onChange={event => setUserSearch(event.target.value)} placeholder="Search name, email, phone or role" aria-label="Search teacher accounts" /><span className="admin-note">{accountsQuery.data?.length ?? 0} latest accounts</span></div>
+            {accountsQuery.isLoading ? <p className="admin-log-empty">Loading accounts…</p> : accountsQuery.error ? <p className="admin-log-empty">Unable to load teacher accounts.</p> : <div className="admin-log-table-wrap"><table className="admin-log-table"><thead><tr><th>Teacher / member</th><th>Phone</th><th>Role</th><th>Sign-in method</th><th>Registered</th><th>Last sign-in</th><th>Password action</th></tr></thead><tbody>{(accountsQuery.data ?? []).filter(account => [account.name,account.email,account.phone,account.role,account.loginMethod].join(" ").toLowerCase().includes(userSearch.trim().toLowerCase())).map(account => <tr key={account.id}><td><strong>{account.name || "Name not provided"}</strong><small>{account.email || "No email recorded"} · ID #{account.id}</small></td><td>{account.phone || "Not provided"}</td><td><b className={account.role === "admin" ? "log-level log-info" : "log-level log-warning"}>{String(account.role).toUpperCase()}</b></td><td>{account.loginMethod || "Email / password"}</td><td>{account.createdAt ? new Date(account.createdAt).toLocaleDateString("en-KE") : "—"}</td><td>{account.lastSignedIn ? new Date(account.lastSignedIn).toLocaleString("en-KE") : "—"}</td><td>{account.mustChangePassword ? "Password reset required" : "Normal"}</td></tr>)}</tbody></table></div>}
+            {accountsQuery.data?.length === 0 && <p className="admin-log-empty">No teacher accounts found.</p>}
+          </article>
           <article className="admin-card admin-wide">
             <div className="admin-card-heading">
               <span>
