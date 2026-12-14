@@ -7,7 +7,7 @@ import { generateTeachingDocument, getAIProviderStatus } from "./_core/aiProvide
 import { z } from "zod";
 import { attachMpesaTestCheckout, attachPurchaseCheckout, createDocumentPurchase, createMpesaTestTransaction, failMpesaTestInitiation, getMpesaTestTransaction, getPricingForDocument, getPurchaseStatus, listMpesaTestTransactions, listPaymentSummary, listDocumentPrices, getSiteAppearance, saveSiteAppearance, upsertDocumentPrice } from "./db";
 import { getMpesaConfigurationStatus, initiateTillStkPush, isMpesaConfigured } from "./_core/mpesa";
-import { deleteTeacherDocumentDraft, listTeacherDocumentDrafts, saveTeacherDocumentDraft } from "./db";
+import { deleteTeacherDocumentDraft, listAdminTeacherAccounts, listTeacherDocumentDrafts, saveTeacherDocumentDraft } from "./db";
 
 export const appRouter = router({
     // if you need to use socket.io, read and register route in server/_core/index.ts, all api should start with '/api/' so that the gateway can route correctly
@@ -44,6 +44,10 @@ export const appRouter = router({
       backgroundAccent: z.string().regex(/^#[0-9a-fA-F]{6}$/),
       cardColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
     })).mutation(({ input }) => saveSiteAppearance(input)),
+  }),
+
+  administration: router({
+    users: adminProcedure.query(() => listAdminTeacherAccounts()),
   }),
 
   diagnostics: router({
