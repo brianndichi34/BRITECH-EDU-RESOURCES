@@ -686,3 +686,46 @@ export async function saveSiteAppearance(value: Record<string, string>) {
   );
   return { success: true };
 }
+
+
+let mediaLibrarySchemaReady: Promise<void> | null = null;
+async function ensureMediaLibrarySchema() {
+  if (!mediaLibrarySchemaReady) {
+    mediaLibrarySchemaReady = (async () => {
+      const activePool = getPool();
+      if (!activePool) throw new Error("Database is not available.");
+      await activePool.query(`CREATE TABLE IF NOT EXISTS "media_library" (
+        "id" SERIAL PRIMARY KEY, "title" VARCHAR(160) NOT NULL, "category" VARCHAR(32) NOT NULL,
+        "altText" VARCHAR(240) NOT NULL DEFAULT '', "storageKey" TEXT NOT NULL, "imageUrl" TEXT NOT NULL,
+        "mimeType" VARCHAR(40) NOT NULL, "sizeBytes" INTEGER NOT NULL DEFAULT 0,
+        "createdAt" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )`);
+      await activePool.query(`CREATE INDEX IF NOT EXISTS "media_library_category_created_idx" ON "media_library" ("category", "createdAt" DESC)`);
+    })().catch(error => {
+      mediaLibrarySchemaReady = null;
+      console.error("[Database] Media library schema initialization failed:", error);
+      throw new Error("Photo library database initialization failed.");
+    });
+  }
+  await mediaLibrarySchemaReady;
+}
+export async function listAdminMedia() {
+  await ensureMediaLibrarySchema();
+  const activePool = getPool();
+  if (!activePool) throw new Error("Database is not available.");
+  const result = await activePool.query(`SELECT "id","title","category","altText","imageUrl","mimeType","sizeBytes","createdAt" FROM "media_library" ORDER BY "createdAt" DESC LIMIT 300`);
+  return result.rows;
+}
+export async function saveAdminMedia(input: {
+  title: string; category: string; altText: string; storageKey: string;
+  imageUrl: string; mimeType: string; sizeBytes: number;
+}) {
+  await ensureMediaLibrarySchema();
+  const activePool = getPool();
+  if (!activePool) throw new Error("Database is not available.");
+  const result = await activePool.query(
+    `INSERT INTO "media_library" ("title","category","altText","storageKey","imageUrl","mimeType","sizeBytes") VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING "id","title","category","altText","imageUrl","mimeType","sizeBytes","createdAt"`,
+    [input.title, input.category, input.altText, input.storageKey, input.imageUrl, input.mimeType, input.sizeBytes]
+  );
+  return result.rows[0];
+}
