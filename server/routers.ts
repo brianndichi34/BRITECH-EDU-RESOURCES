@@ -10,7 +10,8 @@ import { z } from "zod";
 import { attachMpesaTestCheckout, attachPurchaseCheckout, createDocumentPurchase, createMpesaTestTransaction, failMpesaTestInitiation, getMpesaTestTransaction, getPricingForDocument, getPurchaseStatus, getPurchaseEmailDetails, listMpesaTestTransactions, listPaymentSummary, listDocumentPrices, getSiteAppearance, saveSiteAppearance, upsertDocumentPrice, getPurchaseEmailPreferences, savePurchaseEmailPreferences } from "./db";
 import { getDownloadContent, getMpesaConfigurationStatus, initiateTillStkPush, isMpesaConfigured } from "./_core/mpesa";
 import { createPdfBuffer, safePdfFileName } from "./_core/pdf";
-import { deleteTeacherDocumentDraft, listAdminTeacherAccounts, listTeacherDocumentDrafts, saveTeacherDocumentDraft } from "./db";
+import { deleteTeacherDocumentDraft, listAdminTeacherAccounts, listTeacherDocumentDrafts, saveTeacherDocumentDraft, listAdminMedia, saveAdminMedia } from "./db";
+import { storagePutPublic } from "./storage";
 
 export const appRouter = router({
     // if you need to use socket.io, read and register route in server/_core/index.ts, all api should start with '/api/' so that the gateway can route correctly
@@ -47,6 +48,27 @@ export const appRouter = router({
       backgroundAccent: z.string().regex(/^#[0-9a-fA-F]{6}$/),
       cardColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
     })).mutation(({ input }) => saveSiteAppearance(input)),
+  }),
+
+  media: router({
+    list: adminProcedure.query(() => listAdminMedia()),
+    upload: adminProcedure.input(z.object({
+      title: z.string().trim().min(1).max(160), category: z.enum(["branding", "gallery", "teaching"]),
+      altText: z.string().max(240).default(""), mimeType: z.enum(["image/jpeg", "image/png", "image/webp", "image/gif"]),
+      dataBase64: z.string().min(100).max(5_600_000), sizeBytes: z.number().int().positive().max(4 * 1024 * 1024),
+    })).mutation(async ({ input }) => {
+      const buffer = Buffer.from(input.dataBase64, "base64");
+      if (buffer.length !== input.sizeBytes || buffer.length > 4 * 1024 * 1024) throw new Error("The uploaded image is invalid or exceeds the 4 MB limit.");
+      const signatures: Record<string, number[]> = {
+        "image/jpeg": [0xff,0xd8,0xff], "image/png": [0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a],
+        "image/webp": [0x52,0x49,0x46,0x46], "image/gif": [0x47,0x49,0x46,0x38],
+      };
+      if (!signatures[input.mimeType].every((byte,index) => buffer[index] === byte)) throw new Error("The file contents do not match the selected image type.");
+      if (input.mimeType === "image/webp" && buffer.toString("ascii",8,12) !== "WEBP") throw new Error("This is not a valid WebP image.");
+      const extension = input.mimeType.split("/")[1].replace("jpeg","jpg");
+      const uploaded = await storagePutPublic(`media/${input.category}/${Date.now()}-${crypto.randomUUID()}.${extension}`, buffer, input.mimeType);
+      return saveAdminMedia({ title: input.title, category: input.category, altText: input.altText, storageKey: uploaded.key, imageUrl: uploaded.url, mimeType: input.mimeType, sizeBytes: buffer.length });
+    }),
   }),
 
   administration: router({
