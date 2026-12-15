@@ -150,19 +150,19 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
       y -= rowHeight;
     };
     const header = block.rows[0];
+    const rowHeightFor = (row: string[]) => {
+      const cells = Array.from({ length: columnCount }, (_, i) => row[i] ?? "");
+      return Math.max(22, Math.max(...cells.map(cell => wrap(cell, charWidth).length)) * (fontSize + 3) + 10);
+    };
     if (header) drawRow(header, true, false);
     for (let r = 1; r < block.rows.length; r++) {
-      const previousPageCount = pages.length;
-      const beforeY = y;
-      drawRow(block.rows[r], false, r % 2 === 0);
-      if (pages.length > previousPageCount && header) {
-        // Keep the table's column labels visible when a table continues on a new page.
-        drawRow(header, true, false);
-        // The row was drawn on the new page before its repeated header; move it below the header.
-        // Re-rendering the row in the correct order is handled by the next block/page layout.
-        // This branch is intentionally avoided by reserving room below.
+      const row = block.rows[r];
+      const requiredHeight = rowHeightFor(row);
+      if (y - requiredHeight < bottomLimit) {
+        newPage();
+        if (header) drawRow(header, true, false);
       }
-      if (y < bottomLimit + 2) newPage();
+      drawRow(row, false, r % 2 === 0);
     }
     y -= 8;
   }
