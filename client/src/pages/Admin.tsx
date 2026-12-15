@@ -78,6 +78,35 @@ export default function Admin() {
   const [testPaymentId, setTestPaymentId] = useState<number | null>(null);
   const testPaymentStatus = trpc.payments.testStatus.useQuery({ testId: testPaymentId ?? 0 }, { enabled: isAdmin && testPaymentId !== null, refetchInterval: 3000 });
   const providerStatus = trpc.generation.providerStatus.useQuery(undefined, { enabled: isAdmin, refetchInterval: 30000 });
+  const mediaLibrary = trpc.media.list.useQuery(undefined, { enabled: isAdmin, refetchInterval: 60000 });
+  const uploadMedia = trpc.media.upload.useMutation({ onSuccess: () => { mediaLibrary.refetch(); setSelectedPhoto(null); } });
+  const [mediaCategory, setMediaCategory] = useState<"branding" | "gallery" | "teaching">("branding");
+  const [mediaTitle, setMediaTitle] = useState("");
+  const [mediaAltText, setMediaAltText] = useState("");
+  const [selectedPhoto, setSelectedPhoto] = useState<{ name: string; mimeType: "image/jpeg" | "image/png" | "image/webp" | "image/gif"; dataBase64: string; sizeBytes: number; previewUrl: string } | null>(null);
+  const [mediaError, setMediaError] = useState("");
+  const [mediaFilter, setMediaFilter] = useState("all");
+  const handlePhotoSelect = (file?: File) => {
+    setMediaError(""); setSelectedPhoto(null);
+    if (!file) return;
+    if (!["image/jpeg","image/png","image/webp","image/gif"].includes(file.type)) { setMediaError("Choose a JPG, PNG, WebP or GIF image."); return; }
+    if (file.size > 4 * 1024 * 1024) { setMediaError("Image is too large. Maximum upload size is 4 MB."); return; }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || "");
+      const dataBase64 = result.split(",")[1] || "";
+      if (!dataBase64) { setMediaError("Unable to read this image. Please try again."); return; }
+      setSelectedPhoto({ name: file.name, mimeType: file.type as "image/jpeg" | "image/png" | "image/webp" | "image/gif", dataBase64, sizeBytes: file.size, previewUrl: result });
+      if (!mediaTitle.trim()) setMediaTitle(file.name.replace(/\\.[^.]+$/, "").replace(/[-_]+/g, " "));
+    };
+    reader.onerror = () => setMediaError("Unable to read this image. Please try another file.");
+    reader.readAsDataURL(file);
+  };
+  const submitMediaUpload = () => {
+    if (!selectedPhoto || !mediaTitle.trim()) { setMediaError("Select an image and enter a title first."); return; }
+    setMediaError("");
+    uploadMedia.mutate({ title: mediaTitle.trim(), category: mediaCategory, altText: mediaAltText.trim(), mimeType: selectedPhoto.mimeType, dataBase64: selectedPhoto.dataBase64, sizeBytes: selectedPhoto.sizeBytes });
+  };
   const updatePrice = trpc.payments.updatePrice.useMutation({ onSuccess: () => setSaved(true) });
   const testPayment = trpc.payments.testInitiate.useMutation({
     onSuccess: result => {
@@ -278,6 +307,28 @@ export default function Admin() {
             </div>
           ) : <p className="admin-log-empty">No errors or events recorded on this running server instance.</p>}
           <p className="admin-log-footnote">{diagnostics.data?.note ?? "Diagnostics are stored in runtime memory. Vercel serverless restarts can clear this list. Payment prompts and callbacks will appear here when those endpoints are implemented and instrumented."}</p>
+        </section>
+        <section className="admin-card admin-media-card">
+          <div className="admin-card-heading"><span><Images size={18}/><strong>Photo &amp; media manager</strong><small>Upload and organise images for website branding, gallery pages and teaching resources.</small></span><Button size="sm" variant="outline" onClick={() => mediaLibrary.refetch()} disabled={mediaLibrary.isFetching}>Refresh library</Button></div>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div className="rounded-xl border p-4 grid gap-3">
+              <div className="flex items-center gap-2"><ImagePlus size={18}/><strong>Upload a new photo</strong></div>
+              <label className="grid gap-1"><span className="text-sm font-medium">Photo purpose</span><select value={mediaCategory} onChange={event => setMediaCategory(event.target.value as "branding" | "gallery" | "teaching")} className="border rounded-md px-3 py-2 bg-background"><option value="branding">Website branding — logo / banners</option><option value="gallery">Website photo gallery</option><option value="teaching">Teaching resources — diagrams / illustrations</option></select></label>
+              <label className="grid gap-1"><span className="text-sm font-medium">Photo title</span><input value={mediaTitle} onChange={event => setMediaTitle(event.target.value)} maxLength={160} placeholder="e.g. BRITECH website banner" className="border rounded-md px-3 py-2"/></label>
+              <label className="grid gap-1"><span className="text-sm font-medium">Alternative text</span><input value={mediaAltText} onChange={event => setMediaAltText(event.target.value)} maxLength={240} placeholder="Briefly describe the image" className="border rounded-md px-3 py-2"/></label>
+              <label className="grid gap-1"><span className="text-sm font-medium">Choose image file</span><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={event => handlePhotoSelect(event.target.files?.[0])} className="block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-primary file:px-3 file:py-2 file:text-primary-foreground"/></label>
+              <p className="text-xs text-muted-foreground">JPG, PNG, WebP or GIF · Maximum 4 MB per image. Photos are stored in cloud storage and shared across devices.</p>
+              {selectedPhoto && <div className="rounded-lg border p-3 grid gap-2"><img src={selectedPhoto.previewUrl} alt="Selected image preview" className="max-h-56 w-full object-contain rounded-md"/><span className="text-xs text-muted-foreground">{selectedPhoto.name} · {(selectedPhoto.sizeBytes / 1024).toFixed(0)} KB</span></div>}
+              {mediaError && <p className="text-sm text-red-600" role="alert">{mediaError}</p>}{uploadMedia.error && <p className="text-sm text-red-600" role="alert">{uploadMedia.error.message}</p>}{uploadMedia.isSuccess && <p className="text-sm text-green-700" role="status">Photo uploaded and added to your media library.</p>}
+              <Button onClick={submitMediaUpload} disabled={!selectedPhoto || !mediaTitle.trim() || uploadMedia.isPending}><ImagePlus size={15}/>{uploadMedia.isPending ? "Uploading photo…" : "Upload photo"}</Button>
+            </div>
+            <div className="rounded-xl border p-4 grid gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2"><strong>Uploaded photo library</strong><span className="text-xs text-muted-foreground">{mediaLibrary.data?.length ?? 0} images</span></div>
+              <label className="grid gap-1"><span className="text-sm font-medium">Filter photos</span><select value={mediaFilter} onChange={event => setMediaFilter(event.target.value)} className="border rounded-md px-3 py-2 bg-background"><option value="all">All photos</option><option value="branding">Branding</option><option value="gallery">Gallery</option><option value="teaching">Teaching resources</option></select></label>
+              {mediaLibrary.isLoading ? <p className="text-sm text-muted-foreground">Loading your photo library…</p> : mediaLibrary.error ? <p className="text-sm text-red-600">Unable to load the photo library. Refresh and try again.</p> : (mediaLibrary.data ?? []).filter(photo => mediaFilter === "all" || photo.category === mediaFilter).length ? <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-h-[520px] overflow-y-auto">{(mediaLibrary.data ?? []).filter(photo => mediaFilter === "all" || photo.category === mediaFilter).map(photo => <div key={photo.id} className="min-w-0 rounded-lg border overflow-hidden"><a href={photo.imageUrl} target="_blank" rel="noreferrer"><img src={photo.imageUrl} alt={photo.altText || photo.title} loading="lazy" className="w-full h-28 object-cover bg-muted"/></a><div className="p-2 grid gap-1"><strong className="text-xs truncate">{photo.title}</strong><span className="text-[11px] text-muted-foreground capitalize">{photo.category} · {(photo.sizeBytes / 1024).toFixed(0)} KB</span><Button size="sm" variant="outline" onClick={() => { void navigator.clipboard?.writeText(new URL(photo.imageUrl, window.location.origin).toString()); }}>Copy image link</Button></div></div>)}</div> : <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">No photos here yet. Upload your first image using the form.</div>}
+            </div>
+          </div>
+          <p className="admin-note">Uploaded images are saved in the library. Adding a logo or banner here does not automatically replace the live site logo; it makes the image available for use on the relevant page.</p>
         </section>
         <section className="admin-card admin-appearance-card">
           <div className="admin-card-heading">
