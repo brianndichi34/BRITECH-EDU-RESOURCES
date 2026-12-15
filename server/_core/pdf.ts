@@ -1,4 +1,4 @@
-type PdfOptions = { title: string; subtitle?: string; content: string; orientation?: "portrait" | "landscape" };
+type PdfOptions = { title: string; subtitle?: string; content: string; orientation?: "portrait" | "landscape"; variant?: "standard" | "receipt" };
 
 function ascii(value: string): string {
   return value.replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"')
@@ -84,7 +84,7 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
     y = topLimit;
     if (pageIndex === 0) {
       const titleLines = wrap(options.title, landscape ? 76 : 48).slice(0, 3);
-      y = pageHeight - 76;
+      y = options.variant === "receipt" ? pageHeight - 102 : pageHeight - 76;
       for (const line of titleLines) {
         commands.push("0.07 0.24 0.40 rg", "BT", "/F2 17 Tf", margin + " " + y + " Td", "(" + pdfText(line) + ") Tj", "ET");
         y -= 21;
