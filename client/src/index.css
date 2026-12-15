@@ -394,3 +394,24 @@ button:disabled{cursor:not-allowed;opacity:.55}
 .scheme-empty-state>span{display:grid;place-items:center;width:48px;height:48px;border-radius:14px;background:#eaf6ef;color:#327a54;margin-bottom:12px}
 .scheme-empty-state strong{font-size:14px;color:var(--ink)}.scheme-empty-state p{max-width:440px;font-size:11px;line-height:1.6;color:#82928a;margin:6px 0 14px}
 @media(max-width:760px){.scheme-welcome{align-items:flex-start;flex-direction:column;padding:18px}.scheme-welcome h3{font-size:22px}.scheme-stats{gap:7px}.scheme-stats>div{padding:11px 9px;gap:8px}.scheme-stat-icon{width:32px;height:32px}.scheme-stats small{font-size:7px}.scheme-stats strong{font-size:18px}.scheme-level-grid{grid-template-columns:1fr}.scheme-library-controls{align-items:stretch;flex-direction:column}.scheme-search{max-width:none}.scheme-filter-tabs{align-self:flex-start}.scheme-card-grid{grid-template-columns:1fr}.scheme-section-heading{align-items:flex-start}}
+
+
+/* BRITECH premium framed payment receipt card */
+.payment-receipt-card{
+  position:relative;overflow:hidden;align-items:stretch;
+  border:3px solid #153f68;border-radius:18px;
+  background:linear-gradient(135deg,#ffffff 0%,#f3f8ff 55%,#eefaf5 100%);
+  box-shadow:0 12px 30px rgba(16,55,91,.12);
+  padding:20px;
+}
+.payment-receipt-card:before{content:"";position:absolute;left:0;right:0;top:0;height:6px;background:linear-gradient(90deg,#123c66,#087e9b,#13a77a,#f3b33d)}
+.payment-receipt-card:after{content:"BRITECH";position:absolute;right:12px;bottom:7px;font-size:38px;font-weight:900;letter-spacing:3px;color:rgba(18,60,102,.045);pointer-events:none}
+.payment-receipt-card>div:first-child{position:relative;z-index:1;min-width:0}
+.payment-receipt-card h3{color:#123c66;font-size:19px}
+.payment-receipt-card p{color:#45647f;font-size:12px}
+.payment-receipt-card small{display:block;margin-top:6px;color:#5e748b;font-size:10px}
+.payment-receipt-card .receipt-success{background:#e1f8ec;color:#087747;border:1px solid #a9dfc1;padding:7px 11px}
+.receipt-actions{position:relative;z-index:1;align-items:center}
+.receipt-actions button{border-radius:9px}
+@media(max-width:720px){.payment-receipt-card{padding:17px}.payment-receipt-card:after{font-size:28px}}
+@media print{.payment-receipt-card{box-shadow:none;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
