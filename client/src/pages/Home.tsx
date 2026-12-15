@@ -807,7 +807,7 @@ export default function Home() {
       reader.readAsDataURL(file);
     })));
     setTextbookTocMessage("Reading table of contents…");
-    extractTextbookToc.mutate({ bookTitle: selectedTextbooks.join("; ") || additionalTextbooks || "Teacher-uploaded textbook", images });
+    extractTextbookToc.mutate({ bookTitle: selectedTextbooks.join("; ") || additionalTextbooks || "Teacher-uploaded textbook", images: images as Array<{ mimeType: "application/pdf" | "image/jpeg" | "image/png" | "image/webp"; data: string }> });
   } catch (error) { setTextbookTocMessage(error instanceof Error ? error.message : "Could not read selected pictures."); }
   event.currentTarget.value = "";
 }} />
