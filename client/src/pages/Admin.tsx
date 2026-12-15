@@ -7,6 +7,8 @@ import {
   CreditCard,
   FileText,
   LockKeyhole,
+  ImagePlus,
+  Images,
   Save,
   Settings2,
   ShieldAlert,
