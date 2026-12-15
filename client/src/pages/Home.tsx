@@ -314,6 +314,8 @@ export default function Home() {
   const [favoriteTypes, setFavoriteTypes] = useState<string[]>(() => { try { const v = JSON.parse(localStorage.getItem("britech-favorite-types") || "[]"); return Array.isArray(v) ? v.filter(x => typeof x === "string") : []; } catch { return []; } });
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [recentQuery, setRecentQuery] = useState("");
+  const [schemeQuery, setSchemeQuery] = useState("");
+  const [schemeStatusFilter, setSchemeStatusFilter] = useState<"all" | "drafts" | "purchased">("all");
   const [lastAutoSaved, setLastAutoSaved] = useState<Date | null>(null);
   const [previewScale, setPreviewScale] = useState("100%");
   const [preferencesMessage, setPreferencesMessage] = useState("");
@@ -493,6 +495,35 @@ export default function Home() {
   }, [grade, subject]);
   const visibleDocumentTypes = useMemo(() => documentTypes.filter(([title, description]) => (!favoritesOnly || favoriteTypes.includes(title)) && `${title} ${description}`.toLowerCase().includes(resourceQuery.toLowerCase())), [resourceQuery, favoritesOnly, favoriteTypes]);
   const filteredRecentDocuments = useMemo(() => recentDocuments.filter(item => `${item.title} ${item.meta}`.toLowerCase().includes(recentQuery.toLowerCase())), [recentDocuments, recentQuery]);
+  const schemeDocuments = useMemo(() => recentDocuments.filter(item => ["Schemes of Work", "Annual Teaching Plans"].includes(item.title)).filter(item => {
+    const matchesQuery = `${item.title} ${item.meta} ${String(item.metadata?.school ?? "")}`.toLowerCase().includes(schemeQuery.toLowerCase());
+    const matchesStatus = schemeStatusFilter === "all" || (schemeStatusFilter === "purchased" ? item.purchased : !item.purchased);
+    return matchesQuery && matchesStatus;
+  }), [recentDocuments, schemeQuery, schemeStatusFilter]);
+  const allSchemeDocuments = useMemo(() => recentDocuments.filter(item => ["Schemes of Work", "Annual Teaching Plans"].includes(item.title)), [recentDocuments]);
+  const openSavedScheme = (item: typeof recentDocuments[number]) => {
+    const metadata = item.metadata as Record<string, any> | undefined;
+    setDocType(item.title);
+    setSelectedDocumentTypes([item.title]);
+    setGeneratedContent(item.content);
+    setOriginalGeneratedContent(item.content);
+    setGenerated(Boolean(item.content));
+    if (metadata) {
+      if (metadata.level && metadata.level in gradeOptions) setLevel(metadata.level);
+      if (typeof metadata.grade === "string") setGrade(metadata.grade);
+      if (typeof metadata.subject === "string") setSubject(metadata.subject);
+      if (typeof metadata.term === "string") setTerm(metadata.term);
+      if (typeof metadata.weeks === "string") setWeeks(metadata.weeks);
+      if (typeof metadata.academicYear === "string") setAcademicYear(metadata.academicYear);
+      if (typeof metadata.teacher === "string") setTeacher(metadata.teacher);
+      if (typeof metadata.school === "string") setSchool(metadata.school);
+      if (typeof metadata.pathway === "string") setPathway(metadata.pathway);
+    }
+    setGenerated(Boolean(item.content));
+    setDashboardView("home");
+    setActiveStep(3);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
   const isScheme = docType === "Schemes of Work";
 
   const resetCurriculumFocus = (nextSubject: string) => { setSubject(nextSubject); const nextStrand = (strandOptions[nextSubject] ?? strandOptions.default)[0]; const nextSubStrand = (subStrandOptions[nextStrand] ?? subStrandOptions.default)[0]; setStrand(nextStrand); setSubStrand(nextSubStrand); setSelectedStrands([nextStrand]); setSelectedSubStrands([nextSubStrand]); };
@@ -759,7 +790,49 @@ export default function Home() {
           <div className="dashboard-heading"><div><span className="eyebrow"><span className="eyebrow-line" /> TEACHER DASHBOARD</span><h2>{dashboardView === "home" ? "Plan your next great lesson." : dashboardView === "schemes" ? "Your teaching schemes." : dashboardView === "plans" ? "Choose a plan that fits your school." : dashboardView === "resources" ? "Official curriculum and assessment sources." : "Your BRITECH profile."}</h2><p>Pick up where you left off or start a new classroom-ready resource.</p></div><Button size="sm" onClick={() => openGenerator("Schemes of Work")}><Plus size={15} /> Create scheme</Button></div>
           <div className="quick-actions"><button onClick={() => openGenerator("Schemes of Work")}><span className="quick-icon"><Table2 size={18} /></span><span><strong>Create a scheme</strong><small>Plan weeks, lessons and assessment</small></span><ArrowRight size={15} /></button><button onClick={() => openGenerator("Lesson Plans")}><span className="quick-icon"><FileText size={18} /></span><span><strong>Create a lesson plan</strong><small>Build a timed classroom flow</small></span><ArrowRight size={15} /></button><button onClick={() => openGenerator(docType)}><span className="quick-icon"><BookOpen size={18} /></span><span><strong>Choose documents</strong><small>Choose from 30 CBE document types</small></span><ArrowRight size={15} /></button></div>
           {dashboardView === "home" && <div className="dashboard-lower"><div className="recent-card"><div className="section-title"><span><strong>Recent work</strong><small>Your latest drafts and purchased resources</small></span><button onClick={() => setDashboardView("schemes")}>View all</button></div>{recentDocuments.length ? <><label className="recent-search"><Search size={14} /><input value={recentQuery} onChange={e => setRecentQuery(e.target.value)} placeholder="Search saved documents" /><span>{filteredRecentDocuments.length} found</span></label><div className="recent-list">{filteredRecentDocuments.slice(0, 6).map(item => <div className="recent-empty" key={item.id}><button onClick={() => { setDocType(item.title); setGeneratedContent(item.content); setOriginalGeneratedContent(item.content); setGenerated(Boolean(item.content)); if (item.metadata) { const m = item.metadata as any; if (m.level && m.level in gradeOptions) setLevel(m.level); if (typeof m.grade === "string") setGrade(m.grade); if (typeof m.pathway === "string") setPathway(m.pathway); if (typeof m.subject === "string") setSubject(m.subject); if (typeof m.strand === "string") setStrand(m.strand); if (typeof m.subStrand === "string") setSubStrand(m.subStrand); if (Array.isArray(m.selectedStrands)) setSelectedStrands(m.selectedStrands); if (Array.isArray(m.selectedSubStrands)) setSelectedSubStrands(m.selectedSubStrands); if (typeof m.targetEndTopic === "string") setTargetEndTopic(m.targetEndTopic); if (typeof m.term === "string") setTerm(m.term); if (typeof m.weeks === "string") setWeeks(m.weeks); if (typeof m.academicYear === "string") setAcademicYear(m.academicYear); if (typeof m.lessonsPerWeek === "string") setLessonsPerWeek(m.lessonsPerWeek); if (typeof m.lessonDuration === "string") setLessonDuration(m.lessonDuration); if (typeof m.startWeek === "string") setStartWeek(m.startWeek); if (typeof m.calendarDates === "string") setCalendarDates(m.calendarDates); if (typeof m.availableResources === "string") setAvailableResources(m.availableResources); if (Array.isArray(m.selectedResources)) setSelectedResources(normalizeMultiSelection(m.selectedResources, [])); if (Array.isArray(m.selectedTextbooks)) setSelectedTextbooks(normalizeMultiSelection(m.selectedTextbooks, [])); if (typeof m.textbookPages === "string") setTextbookPages(m.textbookPages); if (typeof m.additionalTextbooks === "string") setAdditionalTextbooks(m.additionalTextbooks); if (m.methodology !== undefined) setMethodology(normalizeMultiSelection(m.methodology, ["Learner-centred"])); if (m.assessmentApproach !== undefined) setAssessmentApproach(normalizeMultiSelection(m.assessmentApproach, ["Formative and performance-based"])); if (m.competencies !== undefined) setCompetencies(normalizeMultiSelection(m.competencies, ["Communication", "Collaboration", "Critical thinking"])); if (m.pciValues !== undefined) setPciValues(normalizeMultiSelection(m.pciValues, ["Inclusion", "Safety", "Responsibility"])); if (typeof m.documentLayout === "string") setDocumentLayout(m.documentLayout); if (typeof m.additionalInstructions === "string") setAdditionalInstructions(m.additionalInstructions); if (typeof m.curriculumScope === "string") setCurriculumScope(m.curriculumScope); } setDashboardView("home"); setActiveStep(3); }}><FileText size={18} /><span><strong>{item.title}</strong><small>{item.meta} · {new Date(item.savedAt).toLocaleDateString()}</small></span></button>{!item.purchased && <button aria-label={`Delete ${item.title}`} onClick={() => deleteSavedDocument(item.id)}>×</button>}</div>)}</div>{filteredRecentDocuments.length === 0 && <p className="recent-no-results">No saved documents match that search.</p>}</> : <div className="recent-empty"><Clock3 size={18} /><span><strong>No documents yet</strong><small>Your generated schemes and lesson plans will appear here.</small></span><button onClick={() => openGenerator()}>Start creating <ArrowRight size={13} /></button></div>}</div><div className="balance-card"><WalletCards size={20} /><span><small>RESOURCE CREDITS</small><strong>Free previews</strong><em>Preview before you pay</em></span></div></div>}
-          {dashboardView === "schemes" && <div className="dashboard-panel"><div className="section-title"><span><strong>Schemes of Work</strong><small>Keep your term planning together in one place.</small></span><Button size="sm" onClick={() => openGenerator("Schemes of Work")}><Plus size={14} /> New scheme</Button></div>{recentDocuments.filter(item => item.title === "Schemes of Work").length ? recentDocuments.filter(item => item.title === "Schemes of Work").map(item => <div className="recent-empty" key={item.id}><button onClick={() => { setDocType(item.title); setGeneratedContent(item.content); setGenerated(Boolean(item.content)); setDashboardView("home"); setActiveStep(3); }}><Table2 size={18} /><span><strong>{item.title}</strong><small>{item.meta}</small></span></button>{!item.purchased && <button aria-label="Delete saved scheme" onClick={() => deleteSavedDocument(item.id)}>×</button>}</div>) : <div className="recent-empty"><Table2 size={18} /><span><strong>No saved schemes yet</strong><small>Create your first scheme with the CBE-aware generator below.</small></span><button onClick={() => openGenerator("Schemes of Work")}>Create scheme <ArrowRight size={13} /></button></div>}</div>}
+          {dashboardView === "schemes" && <div className="scheme-workspace">
+            <section className="scheme-welcome">
+              <div><span className="eyebrow"><span className="eyebrow-line" /> SCHEME PLANNING WORKSPACE</span><h3>Organise your teaching term by term.</h3><p>Create a CBE-aligned scheme, keep your drafts together and reopen any saved plan when you need to update it.</p></div>
+              <Button onClick={() => openGenerator("Schemes of Work")}><Plus size={16}/> Create new scheme</Button>
+            </section>
+            <section className="scheme-stats">
+              <div><span className="scheme-stat-icon"><Table2 size={18}/></span><span><small>ALL SCHEMES</small><strong>{allSchemeDocuments.length}</strong></span></div>
+              <div><span className="scheme-stat-icon scheme-stat-draft"><Pencil size={18}/></span><span><small>SAVED DRAFTS</small><strong>{allSchemeDocuments.filter(item => !item.purchased).length}</strong></span></div>
+              <div><span className="scheme-stat-icon scheme-stat-paid"><ShieldCheck size={18}/></span><span><small>UNLOCKED</small><strong>{allSchemeDocuments.filter(item => item.purchased).length}</strong></span></div>
+            </section>
+            <section className="scheme-create-panel">
+              <div className="scheme-section-heading"><span><strong>Start a scheme for your class</strong><small>Choose the education level to open the correct CBE grade and subject options.</small></span></div>
+              <div className="scheme-level-grid">
+                <button onClick={() => { changeLevel("Primary School"); openGenerator("Schemes of Work"); }}><BookOpen size={21}/><span><strong>Primary School</strong><small>PP1 – Grade 6</small></span><ArrowRight size={16}/></button>
+                <button onClick={() => { changeLevel("Junior School"); openGenerator("Schemes of Work"); }}><FlaskConical size={21}/><span><strong>Junior School</strong><small>Grades 7 – 9</small></span><ArrowRight size={16}/></button>
+                <button onClick={() => { changeLevel("Senior School"); openGenerator("Schemes of Work"); }}><GraduationCap size={21}/><span><strong>Senior School</strong><small>Grades 10 – 12</small></span><ArrowRight size={16}/></button>
+              </div>
+            </section>
+            <section className="scheme-library-panel">
+              <div className="scheme-section-heading"><span><strong>My schemes library</strong><small>Find, reopen and continue working on your saved schemes and annual teaching plans.</small></span><span className="scheme-result-count">{schemeDocuments.length} shown</span></div>
+              <div className="scheme-library-controls">
+                <label className="scheme-search"><Search size={16}/><input value={schemeQuery} onChange={event => setSchemeQuery(event.target.value)} placeholder="Search by subject, grade, school or term…"/>{schemeQuery && <button onClick={() => setSchemeQuery("")} aria-label="Clear search"><X size={15}/></button>}</label>
+                <div className="scheme-filter-tabs" role="group" aria-label="Filter schemes">
+                  <button className={schemeStatusFilter === "all" ? "active" : ""} onClick={() => setSchemeStatusFilter("all")}>All</button>
+                  <button className={schemeStatusFilter === "drafts" ? "active" : ""} onClick={() => setSchemeStatusFilter("drafts")}>Drafts</button>
+                  <button className={schemeStatusFilter === "purchased" ? "active" : ""} onClick={() => setSchemeStatusFilter("purchased")}>Unlocked</button>
+                </div>
+              </div>
+              {schemeDocuments.length ? <div className="scheme-card-grid">{schemeDocuments.map(item => {
+                const metadata = item.metadata as Record<string, any> | undefined;
+                const gradeLabel = metadata?.grade || item.meta.split(" · ")[0] || "Grade not set";
+                const subjectLabel = metadata?.subject || item.meta.split(" · ")[1] || "Subject not set";
+                const termLabel = metadata?.term || item.meta.split(" · ")[2] || "Term not set";
+                const schoolLabel = metadata?.school || "School not specified";
+                return <article className="scheme-document-card" key={item.id}>
+                  <div className="scheme-document-top"><span className="scheme-document-icon"><Table2 size={19}/></span><span className={item.purchased ? "scheme-status unlocked" : "scheme-status draft"}>{item.purchased ? "Unlocked" : "Draft"}</span></div>
+                  <h4>{item.title}</h4><p>{schoolLabel}</p>
+                  <div className="scheme-card-details"><span><GraduationCap size={14}/>{gradeLabel}</span><span><BookOpen size={14}/>{subjectLabel}</span><span><CalendarDays size={14}/>{termLabel}</span></div>
+                  <div className="scheme-card-footer"><small><Clock3 size={13}/>{new Date(item.savedAt).toLocaleDateString()}</small><div><Button size="sm" variant="outline" onClick={() => openSavedScheme(item)}><Pencil size={13}/> Open &amp; edit</Button>{!item.purchased && <button className="scheme-delete" onClick={() => deleteSavedDocument(item.id)} aria-label={`Delete ${item.title}`}>Delete</button>}</div></div>
+                </article>;
+              })}</div> : <div className="scheme-empty-state"><span><Table2 size={26}/></span><strong>{allSchemeDocuments.length ? "No matching schemes found" : "Your schemes will appear here"}</strong><p>{allSchemeDocuments.length ? "Try a different search term or change the filter above." : "Start by selecting Primary, Junior or Senior School above. Your saved drafts and purchased schemes will be listed here for easy access."}</p>{allSchemeDocuments.length ? <Button variant="outline" size="sm" onClick={() => { setSchemeQuery(""); setSchemeStatusFilter("all"); }}>Clear filters</Button> : <Button size="sm" onClick={() => openGenerator("Schemes of Work")}><Plus size={14}/> Create your first scheme</Button>}</div>}
+            </section>
+          </div>}
           {dashboardView === "plans" && <div className="dashboard-panel plan-options"><div><strong>Preview first, purchase when ready.</strong><p>BRITECH keeps generation open to everyone. Create and review a draft before choosing a paid download.</p></div><div className="plan-badge">PAY AS YOU GO<br /><b>From KSh 150</b></div></div>}
           {dashboardView === "resources" && <div className="dashboard-panel official-resources-panel">
             <div className="section-title"><span><strong>Official Kenyan education resources</strong><small>Use the latest official curriculum designs, assessment guidance and learning materials. Checked 14 December 2026.</small></span></div>
