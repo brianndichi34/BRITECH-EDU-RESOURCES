@@ -517,7 +517,7 @@ export default function Home() {
       if (typeof metadata.academicYear === "string") setAcademicYear(metadata.academicYear);
       if (typeof metadata.teacher === "string") setTeacher(metadata.teacher);
       if (typeof metadata.school === "string") setSchool(metadata.school);
-      if (typeof metadata.pathway === "string") setPathway(metadata.pathway);
+      if (typeof metadata.pathway === "string" && Object.prototype.hasOwnProperty.call(pathwaySubjects, metadata.pathway)) setPathway(metadata.pathway as Pathway);
     }
     setGenerated(Boolean(item.content));
     setDashboardView("home");
