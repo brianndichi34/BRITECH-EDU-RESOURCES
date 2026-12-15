@@ -6,7 +6,7 @@ import { EmailLoginDialog } from "@/components/EmailLoginDialog";
 import { BrandLogo } from "@/components/BrandLogo";
 import { TeacherToolkit } from "@/components/TeacherToolkit";
 import {
-  ArrowRight, BookOpen, Check, ChevronDown, CircleHelp, ClipboardCheck,
+  ArrowRight, BookOpen, CalendarDays, Check, ChevronDown, CircleHelp, ClipboardCheck,
   Clock3, Download, FileText, FlaskConical, GraduationCap, LayoutDashboard, LockKeyhole,
   Menu, Pencil, Plus, RefreshCw, Search, Send, ShieldCheck, Sparkles, Table2,
   UserRound, WalletCards, X, LogOut
