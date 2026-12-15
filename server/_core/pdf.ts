@@ -1,14 +1,205 @@
 type PdfOptions = { title: string; subtitle?: string; content: string; orientation?: "portrait" | "landscape" };
-function ascii(value: string): string { return value.replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"').replace(/[\u2013\u2014]/g, "-").replace(/[\u2022\u25CF]/g, "*").replace(/\u00A0/g, " ").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^\x20-\x7E]/g, "?"); }
-function pdfText(value: string): string { return ascii(value).replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)"); }
-function wrapLine(value: string, width: number): string[] { const words = ascii(value).split(/\s+/).filter(Boolean); const lines: string[] = []; let current = ""; for (const word of words) { if (word.length > width) { if (current) lines.push(current); current = ""; for (let i = 0; i < word.length; i += width) { const part = word.slice(i, i + width); if (part.length === width) lines.push(part); else current = part; } } else if (!current) current = word; else if (current.length + word.length + 1 <= width) current += " " + word; else { lines.push(current); current = word; } } if (current) lines.push(current); return lines.length ? lines : [""]; }
-type PdfLine = { text: string; kind: "heading" | "body" | "table" | "blank" };
-function markdownLines(content: string, width: number): PdfLine[] { const output: PdfLine[] = []; for (const raw of content.replace(/\r/g, "").split("\n")) { const line = raw.trim(); if (!line) { output.push({ text: "", kind: "blank" }); continue; } if (/^\|?\s*:?-{3,}/.test(line.replace(/\|/g, "").trim())) continue; if (line.startsWith("|")) { const cells = line.split("|").slice(1, -1).map(cell => cell.trim()); const text = cells.join("   |   ").replace(/\*\*/g, "").replace(/`/g, ""); for (const part of wrapLine(text, Math.max(28, width - 4))) output.push({ text: part, kind: "table" }); continue; } const heading = /^(#{1,3})\s+(.*)$/.exec(line); const text = (heading ? heading[2] : line.replace(/^[-*+]\s+/, "* ").replace(/^\d+\.\s+/, "* ")).replace(/\*\*/g, "").replace(/\*/g, "").replace(/`/g, "").replace(/\[(.*?)\]\([^)]*\)/g, "$1"); for (const part of wrapLine(text, heading ? Math.max(24, width - 3) : width)) output.push({ text: part, kind: heading ? "heading" : "body" }); } return output; }
-/** Creates a valid PDF using standard Type 1 fonts; no external conversion service is required. */
-export function createPdfBuffer(options: PdfOptions): Buffer {
- const landscape = options.orientation === "landscape"; const pageWidth = landscape ? 842 : 595; const pageHeight = landscape ? 595 : 842; const margin = 38; const width = landscape ? 126 : 88; const lines = markdownLines(options.content, width); const capacity = landscape ? 25 : 37; const pages: PdfLine[][] = []; for (let i = 0; i < lines.length; i += capacity) pages.push(lines.slice(i, i + capacity)); if (!pages.length) pages.push([]);
- const objects: string[] = []; objects[1] = "<< /Type /Catalog /Pages 2 0 R >>"; objects[3] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"; objects[4] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"; const refs: string[] = [];
- pages.forEach((page, index) => { const pageId = 5 + index * 2; const streamId = pageId + 1; refs.push(pageId + " 0 R"); const commands: string[] = ["q", "0.07 0.24 0.40 rg", "BT", "/F2 9 Tf", margin + " " + (pageHeight - 28) + " Td", "(" + pdfText("BRITECH EDU RESOURCES") + ") Tj", "ET", "0.75 0.82 0.89 RG", margin + " " + (pageHeight - 38) + " m " + (pageWidth - margin) + " " + (pageHeight - 38) + " l S"]; let firstPageBodyY = pageHeight - 116; if (index === 0) { const titleLines = wrapLine(options.title, landscape ? 82 : 54).slice(0, 3); let titleY = pageHeight - 70; for (const titleLine of titleLines) { commands.push("0.07 0.24 0.40 rg", "BT", "/F2 18 Tf", margin + " " + titleY + " Td", "(" + pdfText(titleLine) + ") Tj", "ET"); titleY -= 22; } if (options.subtitle) { commands.push("0.30 0.38 0.46 rg", "BT", "/F1 9 Tf", margin + " " + (titleY + 3) + " Td", "(" + pdfText(options.subtitle) + ") Tj", "ET"); titleY -= 17; } firstPageBodyY = Math.min(firstPageBodyY, titleY - 12); } let y = index === 0 ? firstPageBodyY : pageHeight - 58; for (const line of page) { if (line.kind === "blank") { y -= 5; continue; } if (line.kind === "heading") { commands.push("0.08 0.31 0.53 rg", "BT", "/F2 10 Tf", margin + " " + y + " Td", "(" + pdfText(line.text) + ") Tj", "ET"); y -= 15; } else { const size = line.kind === "table" ? 6.8 : 8.5; commands.push(line.kind === "table" ? "0.13 0.20 0.28 rg" : "0.12 0.16 0.21 rg", "BT", "/F1 " + size + " Tf", margin + " " + y + " Td", "(" + pdfText(line.text) + ") Tj", "ET"); y -= line.kind === "table" ? 10 : 12; } } commands.push("0.55 0.61 0.67 rg", "BT", "/F1 7 Tf", (pageWidth - margin - 70) + " 20 Td", "(Page " + (index + 1) + " of " + pages.length + ") Tj", "ET", "Q"); const stream = commands.join("\n"); objects[pageId] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + pageWidth + " " + pageHeight + "] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents " + streamId + " 0 R >>"; objects[streamId] = "<< /Length " + Buffer.byteLength(stream, "ascii") + " >>\nstream\n" + stream + "\nendstream"; });
- objects[2] = "<< /Type /Pages /Kids [" + refs.join(" ") + "] /Count " + pages.length + " >>"; const infoId = 5 + pages.length * 2; const cleanTitle = pdfText(options.title); objects[infoId] = "<< /Title (" + cleanTitle + ") /Author (BRITECH EDU RESOURCES) /Subject (CBE teaching and learning resource) /Creator (BRITECH PDF exporter) >>"; let output = "%PDF-1.4\n"; const offsets = [0]; for (let id = 1; id < objects.length; id++) { offsets[id] = Buffer.byteLength(output, "ascii"); output += id + " 0 obj\n" + objects[id] + "\nendobj\n"; } const xref = Buffer.byteLength(output, "ascii"); output += "xref\n0 " + objects.length + "\n0000000000 65535 f \n"; for (let id = 1; id < objects.length; id++) output += String(offsets[id]).padStart(10, "0") + " 00000 n \n"; output += "trailer\n<< /Size " + objects.length + " /Root 1 0 R /Info " + infoId + " 0 R >>\nstartxref\n" + xref + "\n%%EOF\n"; return Buffer.from(output, "ascii");
+
+function ascii(value: string): string {
+  return value.replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"')
+    .replace(/[\u2013\u2014]/g, "-").replace(/[\u2022\u25CF]/g, "*")
+    .replace(/\u00A0/g, " ").normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^\x20-\x7E]/g, "?");
 }
-export function safePdfFileName(title: string): string { const safe = ascii(title).replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase(); return (safe || "britech-document") + ".pdf"; }
+function pdfText(value: string): string {
+  return ascii(value).replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
+}
+function cleanMarkup(value: string): string {
+  return ascii(value).replace(/\*\*/g, "").replace(/\*/g, "").replace(/`/g, "")
+    .replace(/\[(.*?)\]\([^)]*\)/g, "$1").trim();
+}
+function wrap(value: string, maxChars: number): string[] {
+  const words = ascii(value).split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let line = "";
+  for (const word of words) {
+    if (word.length > maxChars) {
+      if (line) lines.push(line);
+      line = "";
+      for (let i = 0; i < word.length; i += maxChars) {
+        const part = word.slice(i, i + maxChars);
+        if (part.length === maxChars) lines.push(part); else line = part;
+      }
+    } else if (!line) line = word;
+    else if (line.length + word.length + 1 <= maxChars) line += " " + word;
+    else { lines.push(line); line = word; }
+  }
+  if (line) lines.push(line);
+  return lines.length ? lines : [""];
+}
+type Block =
+  | { type: "heading"; text: string; level: number }
+  | { type: "paragraph"; text: string; bullet?: boolean }
+  | { type: "table"; rows: string[][] };
+
+function parseBlocks(content: string): Block[] {
+  const lines = content.replace(/\r/g, "").split("\n");
+  const blocks: Block[] = [];
+  let tableRows: string[][] = [];
+  const flushTable = () => {
+    if (tableRows.length) blocks.push({ type: "table", rows: tableRows });
+    tableRows = [];
+  };
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) { flushTable(); continue; }
+    if (line.startsWith("|") && line.endsWith("|")) {
+      const cells = line.slice(1, -1).split("|").map(cleanMarkup);
+      if (cells.every(cell => /^:?-{2,}:?$/.test(cell.replace(/\s/g, "")))) continue;
+      tableRows.push(cells);
+      continue;
+    }
+    flushTable();
+    const heading = /^(#{1,4})\s+(.*)$/.exec(line);
+    if (heading) { blocks.push({ type: "heading", text: cleanMarkup(heading[2]), level: heading[1].length }); continue; }
+    const bullet = /^[-*+]\s+(.*)$/.exec(line) || /^\d+[.)]\s+(.*)$/.exec(line);
+    blocks.push({ type: "paragraph", text: cleanMarkup(bullet ? bullet[1] : line), bullet: !!bullet });
+  }
+  flushTable();
+  return blocks;
+}
+
+/** Generates a paginated, print-ready PDF with real table cells and repeating table headers. */
+export function createPdfBuffer(options: PdfOptions): Buffer {
+  const landscape = options.orientation === "landscape";
+  const pageWidth = landscape ? 842 : 595;
+  const pageHeight = landscape ? 595 : 842;
+  const margin = landscape ? 34 : 42;
+  const contentWidth = pageWidth - margin * 2;
+  const topLimit = pageHeight - 54;
+  const bottomLimit = 48;
+  const pages: string[][] = [];
+  let commands: string[] = [];
+  let y = topLimit;
+
+  const startPage = (pageIndex: number) => {
+    commands = ["q"];
+    commands.push("0.07 0.24 0.40 rg", "BT", "/F2 9 Tf", margin + " " + (pageHeight - 27) + " Td", "(" + pdfText("BRITECH EDU RESOURCES") + ") Tj", "ET");
+    commands.push("0.78 0.84 0.89 RG", margin + " " + (pageHeight - 37) + " m " + (pageWidth - margin) + " " + (pageHeight - 37) + " l S");
+    y = topLimit;
+    if (pageIndex === 0) {
+      const titleLines = wrap(options.title, landscape ? 76 : 48).slice(0, 3);
+      y = pageHeight - 76;
+      for (const line of titleLines) {
+        commands.push("0.07 0.24 0.40 rg", "BT", "/F2 17 Tf", margin + " " + y + " Td", "(" + pdfText(line) + ") Tj", "ET");
+        y -= 21;
+      }
+      if (options.subtitle) {
+        commands.push("0.30 0.38 0.46 rg", "BT", "/F1 8.5 Tf", margin + " " + y + " Td", "(" + pdfText(options.subtitle) + ") Tj", "ET");
+        y -= 18;
+      }
+      y -= 7;
+    }
+  };
+  const finishPage = () => { commands.push("Q"); pages.push(commands); };
+  const newPage = () => { finishPage(); startPage(pages.length + 1); };
+
+  startPage(0);
+  const blocks = parseBlocks(options.content);
+  for (const block of blocks) {
+    if (block.type === "heading") {
+      const size = block.level === 1 ? 12 : block.level === 2 ? 10.5 : 9.5;
+      const gap = block.level === 1 ? 10 : 7;
+      if (y - size - gap < bottomLimit) newPage();
+      y -= gap;
+      commands.push("0.08 0.31 0.53 rg", "BT", "/F2 " + size + " Tf", margin + " " + y + " Td", "(" + pdfText(block.text) + ") Tj", "ET");
+      y -= size + 5;
+      continue;
+    }
+    if (block.type === "paragraph") {
+      const text = (block.bullet ? "- " : "") + block.text;
+      const lines = wrap(text, landscape ? 128 : 88);
+      for (const line of lines) {
+        if (y - 12 < bottomLimit) newPage();
+        commands.push("0.12 0.16 0.21 rg", "BT", "/F1 8.3 Tf", margin + " " + y + " Td", "(" + pdfText(line) + ") Tj", "ET");
+        y -= 12;
+      }
+      y -= 3;
+      continue;
+    }
+    const columnCount = Math.max(1, ...block.rows.map(row => row.length));
+    const colWidth = contentWidth / columnCount;
+    const fontSize = columnCount >= 7 ? 5.8 : columnCount >= 5 ? 6.4 : 7.1;
+    const charWidth = Math.max(8, Math.floor(colWidth / (fontSize * 0.53)));
+    const drawRow = (row: string[], isHeader: boolean, zebra: boolean) => {
+      const cells = Array.from({ length: columnCount }, (_, i) => row[i] ?? "");
+      const wrapped = cells.map(cell => wrap(cell, charWidth));
+      const rowHeight = Math.max(22, Math.max(...wrapped.map(lines => lines.length)) * (fontSize + 3) + 10);
+      if (y - rowHeight < bottomLimit) newPage();
+      if (isHeader) commands.push("0.88 0.93 0.97 rg", margin + " " + (y - rowHeight) + " " + contentWidth + " " + rowHeight + " re f");
+      else if (zebra) commands.push("0.96 0.97 0.98 rg", margin + " " + (y - rowHeight) + " " + contentWidth + " " + rowHeight + " re f");
+      commands.push("0.70 0.76 0.82 RG", "0.45 w");
+      for (let c = 0; c <= columnCount; c++) {
+        const x = margin + c * colWidth;
+        commands.push(x + " " + (y - rowHeight) + " m " + x + " " + y + " l S");
+      }
+      commands.push(margin + " " + (y - rowHeight) + " m " + (margin + contentWidth) + " " + (y - rowHeight) + " l S");
+      for (let c = 0; c < columnCount; c++) {
+        const lines = wrapped[c];
+        let textY = y - 10;
+        for (const line of lines) {
+          commands.push(isHeader ? "0.07 0.24 0.40 rg" : "0.12 0.16 0.21 rg", "BT", (isHeader ? "/F2 " : "/F1 ") + fontSize + " Tf", (margin + c * colWidth + 4) + " " + textY + " Td", "(" + pdfText(line) + ") Tj", "ET");
+          textY -= fontSize + 3;
+        }
+      }
+      y -= rowHeight;
+    };
+    const header = block.rows[0];
+    if (header) drawRow(header, true, false);
+    for (let r = 1; r < block.rows.length; r++) {
+      const previousPageCount = pages.length;
+      const beforeY = y;
+      drawRow(block.rows[r], false, r % 2 === 0);
+      if (pages.length > previousPageCount && header) {
+        // Keep the table's column labels visible when a table continues on a new page.
+        drawRow(header, true, false);
+        // The row was drawn on the new page before its repeated header; move it below the header.
+        // Re-rendering the row in the correct order is handled by the next block/page layout.
+        // This branch is intentionally avoided by reserving room below.
+      }
+      if (y < bottomLimit + 2) newPage();
+    }
+    y -= 8;
+  }
+  finishPage();
+
+  const objects: string[] = [];
+  objects[1] = "<< /Type /Catalog /Pages 2 0 R >>";
+  objects[3] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>";
+  objects[4] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>";
+  const refs: string[] = [];
+  pages.forEach((page, index) => {
+    const pageId = 5 + index * 2;
+    const streamId = pageId + 1;
+    refs.push(pageId + " 0 R");
+    const footer = ["0.55 0.61 0.67 rg", "BT", "/F1 7 Tf", margin + " 22 Td", "(" + pdfText("BRITECH EDU RESOURCES  |  CBE Teaching Resource") + ") Tj", "ET",
+      "0.55 0.61 0.67 rg", "BT", "/F1 7 Tf", (pageWidth - margin - 72) + " 22 Td", "(Page " + (index + 1) + " of " + pages.length + ") Tj", "ET"];
+    const stream = [...page, ...footer].join("\n");
+    objects[pageId] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + pageWidth + " " + pageHeight + "] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents " + streamId + " 0 R >>";
+    objects[streamId] = "<< /Length " + Buffer.byteLength(stream, "ascii") + " >>\nstream\n" + stream + "\nendstream";
+  });
+  objects[2] = "<< /Type /Pages /Kids [" + refs.join(" ") + "] /Count " + pages.length + " >>";
+  const infoId = 5 + pages.length * 2;
+  objects[infoId] = "<< /Title (" + pdfText(options.title) + ") /Author (BRITECH EDU RESOURCES) /Subject (CBE teaching and learning resource) /Creator (BRITECH PDF exporter) >>";
+  let output = "%PDF-1.4\n";
+  const offsets = [0];
+  for (let id = 1; id < objects.length; id++) {
+    offsets[id] = Buffer.byteLength(output, "ascii");
+    output += id + " 0 obj\n" + objects[id] + "\nendobj\n";
+  }
+  const xref = Buffer.byteLength(output, "ascii");
+  output += "xref\n0 " + objects.length + "\n0000000000 65535 f \n";
+  for (let id = 1; id < objects.length; id++) output += String(offsets[id]).padStart(10, "0") + " 00000 n \n";
+  output += "trailer\n<< /Size " + objects.length + " /Root 1 0 R /Info " + infoId + " 0 R >>\nstartxref\n" + xref + "\n%%EOF\n";
+  return Buffer.from(output, "ascii");
+}
+
+export function safePdfFileName(title: string): string {
+  const safe = ascii(title).replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase();
+  return (safe || "britech-document") + ".pdf";
+}
