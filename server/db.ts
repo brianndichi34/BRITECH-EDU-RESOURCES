@@ -246,10 +246,66 @@ export async function createEmailUser(email: string, name: string, role: "user" 
   await db.insert(users).values({ openId, email, name, role, loginMethod, phone: phone ?? null });
   const created = await getUserByOpenId(openId);
   if (!created) throw new Error("Unable to create the account.");
+  await ensureWalletReferralSchema(); const p = getPool();
+  if (p) {
+    const code = "BR" + String(created.id).padStart(6, "0");
+    await p.query(`UPDATE "users" SET "referralCode"=COALESCE("referralCode",$2::varchar),"referredByCode"=$3::varchar WHERE "id"=$1::integer`, [created.id, code, referredByCode || null]);
+    if (referredByCode) {
+      const referrer = await p.query(`SELECT "id" FROM "users" WHERE "referralCode"=$1::varchar AND "id"<>$2::integer LIMIT 1`, [referredByCode, created.id]);
+      if (referrer.rows[0]) await p.query(`INSERT INTO "teacher_referrals" ("referrerUserId","referredUserId","referralCode","status","rewardKes") VALUES ($1::integer,$2::integer,$3::varchar,'pending',5) ON CONFLICT ("referredUserId") DO NOTHING`, [referrer.rows[0].id, created.id, referredByCode]);
+    }
+  }
   return created;
 }
 
 
+let walletReferralSchemaReady: Promise<void> | null = null;
+async function ensureWalletReferralSchema() {
+  if (walletReferralSchemaReady) return walletReferralSchemaReady;
+  walletReferralSchemaReady = (async () => {
+    await ensureEmailAuthSchema(); const p = getPool(); if (!p) throw new Error("Database is not available.");
+    await p.query(`ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "referralCode" VARCHAR(32), ADD COLUMN IF NOT EXISTS "referredByCode" VARCHAR(32)`);
+    await p.query(`CREATE UNIQUE INDEX IF NOT EXISTS "users_referral_code_unique" ON "users" ("referralCode") WHERE "referralCode" IS NOT NULL`);
+    await p.query(`CREATE TABLE IF NOT EXISTS "teacher_wallets" ("userId" INTEGER PRIMARY KEY, "balanceKes" NUMERIC(10,2) NOT NULL DEFAULT 0, "updatedAt" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)`);
+    await p.query(`CREATE TABLE IF NOT EXISTS "teacher_wallet_transactions" ("id" SERIAL PRIMARY KEY, "userId" INTEGER NOT NULL, "amountKes" NUMERIC(10,2) NOT NULL, "type" VARCHAR(30) NOT NULL, "reference" VARCHAR(120) NOT NULL UNIQUE, "description" TEXT NOT NULL, "createdAt" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)`);
+    await p.query(`CREATE TABLE IF NOT EXISTS "teacher_referrals" ("id" SERIAL PRIMARY KEY, "referrerUserId" INTEGER NOT NULL, "referredUserId" INTEGER NOT NULL UNIQUE, "referralCode" VARCHAR(32) NOT NULL, "status" VARCHAR(20) NOT NULL DEFAULT 'pending', "rewardKes" NUMERIC(10,2) NOT NULL DEFAULT 5, "createdAt" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, "creditedAt" TIMESTAMP)`);
+    await p.query(`CREATE INDEX IF NOT EXISTS "teacher_wallet_transactions_user_idx" ON "teacher_wallet_transactions" ("userId","createdAt" DESC)`);
+    await p.query(`CREATE INDEX IF NOT EXISTS "teacher_referrals_referrer_idx" ON "teacher_referrals" ("referrerUserId","createdAt" DESC)`);
+  })().catch(error => { walletReferralSchemaReady = null; throw error; });
+  return walletReferralSchemaReady;
+}
+
+export async function getTeacherWalletDashboard(userId: number) {
+  await ensureWalletReferralSchema(); const p = getPool(); if (!p) throw new Error("Database is not available.");
+  const own = await p.query(`UPDATE "users" SET "referralCode" = COALESCE("referralCode", 'BR' || LPAD("id"::text, 6, '0')) WHERE "id" = $1::integer RETURNING "referralCode"`, [userId]);
+  const code = own.rows[0]?.referralCode ?? null;
+  await p.query(`INSERT INTO "teacher_wallets" ("userId") VALUES ($1::integer) ON CONFLICT ("userId") DO NOTHING`, [userId]);
+  const [wallet, referrals, transactions] = await Promise.all([
+    p.query(`SELECT "balanceKes" FROM "teacher_wallets" WHERE "userId"=$1::integer`, [userId]),
+    p.query(`SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE status='credited')::int AS credited, COALESCE(SUM("rewardKes") FILTER (WHERE status='credited'),0)::text AS earned, COALESCE(SUM("rewardKes") FILTER (WHERE status='pending'),0)::text AS pending FROM "teacher_referrals" WHERE "referrerUserId"=$1::integer`, [userId]),
+    p.query(`SELECT "amountKes","type","description","createdAt" FROM "teacher_wallet_transactions" WHERE "userId"=$1::integer ORDER BY "createdAt" DESC LIMIT 30`, [userId]),
+  ]);
+  return { balanceKes: String(wallet.rows[0]?.balanceKes ?? "0"), referralCode: code, referralLink: code ? "https://britech-edu-resources.vercel.app/?referral_code=" + encodeURIComponent(code) : null, referrals: referrals.rows[0] ?? { total: 0, credited: 0, earned: "0", pending: "0" }, transactions: transactions.rows, rewardPerSuccessfulReferralKes: "5" };
+}
+
+async function awardReferralForFirstPurchase(userId: number | null | undefined, purchaseId: number) {
+  if (!userId) return; await ensureWalletReferralSchema(); const p = getPool(); if (!p) return;
+  const client = await p.connect();
+  try {
+    await client.query("BEGIN");
+    const found = await client.query(`SELECT "id","referrerUserId","rewardKes" FROM "teacher_referrals" WHERE "referredUserId"=$1::integer AND "status"='pending' FOR UPDATE`, [userId]);
+    const referral = found.rows[0];
+    if (referral) {
+      const ref = "referral:" + referral.id + ":purchase:" + purchaseId;
+      const ledger = await client.query(`INSERT INTO "teacher_wallet_transactions" ("userId","amountKes","type","reference","description") VALUES ($1::integer,$2::numeric,'referral_reward',$3::varchar,'Reward for referred teacher first verified purchase') ON CONFLICT ("reference") DO NOTHING RETURNING "id"`, [referral.referrerUserId, referral.rewardKes, ref]);
+      if (ledger.rows.length) {
+        await client.query(`INSERT INTO "teacher_wallets" ("userId","balanceKes") VALUES ($1::integer,$2::numeric) ON CONFLICT ("userId") DO UPDATE SET "balanceKes"="teacher_wallets"."balanceKes"+EXCLUDED."balanceKes","updatedAt"=CURRENT_TIMESTAMP`, [referral.referrerUserId, referral.rewardKes]);
+        await client.query(`UPDATE "teacher_referrals" SET "status"='credited',"creditedAt"=CURRENT_TIMESTAMP WHERE "id"=$1::integer`, [referral.id]);
+      }
+    }
+    await client.query("COMMIT");
+  } catch (error) { await client.query("ROLLBACK"); throw error; } finally { client.release(); }
+}
 export async function listAdminTeacherAccounts() {
   await ensureEmailAuthSchema();
   const activePool = getPool();
@@ -352,6 +408,7 @@ export async function updatePurchaseFromCallback(input: { checkoutRequestId: str
       `UPDATE "document_drafts" SET "status" = $2::varchar WHERE "id" = $1::integer`,
       [purchase.draftId, "purchased"]
     );
+    await awardReferralForFirstPurchase(purchase.userId, purchase.id);
   }
   return updatedPurchase;
 }
