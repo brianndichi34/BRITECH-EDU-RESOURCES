@@ -6,8 +6,6 @@ export const users = pgTable("users", {
   name: text("name"),
   email: varchar("email", { length: 320 }),
   phone: varchar("phone", { length: 20 }),
-  referralCode: varchar("referralCode", { length: 32 }),
-  referredByCode: varchar("referredByCode", { length: 32 }),
   passwordResetTokenHash: varchar("passwordResetTokenHash", { length: 128 }),
   passwordResetExpiresAt: timestamp("passwordResetExpiresAt", { mode: "date" }),
   loginMethod: varchar("loginMethod", { length: 128 }),
@@ -40,31 +38,6 @@ export const pricing = pgTable("pricing", {
   amountKes: numeric("amountKes", { precision: 10, scale: 2 }).notNull(), isActive: boolean("isActive").default(true).notNull(),
   updatedAt: timestamp("updatedAt", { mode: "date" }).defaultNow().notNull(),
 });
-export const teacherWallets = pgTable("teacher_wallets", {
-  userId: integer("userId").primaryKey(),
-  balanceKes: numeric("balanceKes", { precision: 10, scale: 2 }).default("0").notNull(),
-  updatedAt: timestamp("updatedAt", { mode: "date" }).defaultNow().notNull(),
-});
-export const teacherWalletTransactions = pgTable("teacher_wallet_transactions", {
-  id: serial("id").primaryKey(),
-  userId: integer("userId").notNull(),
-  amountKes: numeric("amountKes", { precision: 10, scale: 2 }).notNull(),
-  type: varchar("type", { length: 30 }).notNull(),
-  reference: varchar("reference", { length: 120 }).notNull().unique(),
-  description: text("description").notNull(),
-  createdAt: timestamp("createdAt", { mode: "date" }).defaultNow().notNull(),
-});
-export const teacherReferrals = pgTable("teacher_referrals", {
-  id: serial("id").primaryKey(),
-  referrerUserId: integer("referrerUserId").notNull(),
-  referredUserId: integer("referredUserId").notNull().unique(),
-  referralCode: varchar("referralCode", { length: 32 }).notNull(),
-  status: varchar("status", { length: 20 }).default("pending").notNull(),
-  rewardKes: numeric("rewardKes", { precision: 10, scale: 2 }).default("5").notNull(),
-  createdAt: timestamp("createdAt", { mode: "date" }).defaultNow().notNull(),
-  creditedAt: timestamp("creditedAt", { mode: "date" }),
-});
-
 export const purchases = pgTable("purchases", {
   id: serial("id").primaryKey(), userId: integer("userId"), draftId: integer("draftId").notNull(),
   phoneNumber: varchar("phoneNumber", { length: 20 }).notNull(), amountKes: numeric("amountKes", { precision: 10, scale: 2 }).notNull(),
