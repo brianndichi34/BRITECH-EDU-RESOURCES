@@ -172,7 +172,8 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
   const resources = extractList(details, "Selected learning resources");
   const assessments = extractList(details, "Assessment approaches");
   const textbooks = unique([...extractList(details, "Selected textbook(s)"), ...extractList(details, "Additional textbooks")]);
-  const pages = extractField(details, "Textbook page(s)/reference range");\n  const tocEntries = parseTextbookToc(extractRawField(details, "Extracted textbook table of contents"));
+  const pages = extractField(details, "Textbook page(s)/reference range");
+  const tocEntries = parseTextbookToc(extractRawField(details, "Extracted textbook table of contents"));
   const additionalResources = extractField(details, "Additional available resources");
   const methodologies = extractList(details, "Preferred methodologies");
   const calendar = extractField(details, "Calendar dates");
