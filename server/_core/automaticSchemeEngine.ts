@@ -2,7 +2,7 @@ import type { TeachingDocumentInput } from "./aiProviders";
 
 type SchemeLesson = {
   week: number;
-  lesson: number;
+  lesson: number | string;
   strand: string;
   topic: string;
   outcome: string;
@@ -77,26 +77,39 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
   const values = extractList(details, "PCIs and values");
   const textbooks = extractList(details, "Selected textbook(s)");
   const calendar = details.match(/Calendar dates:\s*([^.]+)/i)?.[1]?.trim();
+  const breakWeeks = new Map<number, string>();
+  for (const match of (calendar || "").matchAll(/(?:Week|Wk)\s*(\d+)\s*:\s*([^;,]+)/gi)) {
+    const weekNumber = Number(match[1]);
+    if (Number.isInteger(weekNumber) && weekNumber >= 1 && weekNumber <= 52) breakWeeks.set(weekNumber, clean(match[2]));
+  }
+  const teachingWeekCount = Math.max(0, input.weeks - breakWeeks.size);
+  const plannedTeachingLessons = teachingWeekCount * lessonsPerWeek;
   const academicYear = details.match(/Academic year:\s*([^.]+)/i)?.[1]?.trim() || "To be confirmed";
   const isIntegers = input.grade === "Grade 8" && input.subject.toLowerCase() === "mathematics" && topicSequence.some(topic => /integer/i.test(topic));
   const lessons: SchemeLesson[] = [];
+  let globalIndex = 0;
   for (let weekIndex = 0; weekIndex < input.weeks; weekIndex++) {
+    const week = startWeek + weekIndex;
+    const interruption = breakWeeks.get(week);
+    if (interruption) {
+      lessons.push({ week, lesson: "", strand: "", topic: interruption.toUpperCase(), outcome: "", inquiry: "", experiences: "", resources: "", assessment: "", remarks: "" });
+      continue;
+    }
     for (let lessonIndex = 0; lessonIndex < lessonsPerWeek; lessonIndex++) {
-      const globalIndex = weekIndex * lessonsPerWeek + lessonIndex;
-      const week = startWeek + weekIndex;
-      const topicIndex = Math.min(topicSequence.length - 1, Math.floor(globalIndex * topicSequence.length / (input.weeks * lessonsPerWeek)));
+      const topicIndex = Math.min(topicSequence.length - 1, Math.floor(globalIndex * topicSequence.length / Math.max(1, plannedTeachingLessons)));
       const topic = topicSequence[topicIndex];
       const strand = strands[Math.min(strands.length - 1, Math.floor(topicIndex * strands.length / topicSequence.length))];
       const lesson = lessonIndex + 1;
       lessons.push({
         week, lesson, strand, topic,
         outcome: objectiveFor(topic, globalIndex + 1, input.grade, input.subject, isIntegers),
-        inquiry: `How can ${topic.toLowerCase()} help us understand or solve a question in our ${input.subject.toLowerCase()} learning and everyday life?`,
+        inquiry: "How can " + topic.toLowerCase() + " help us understand or solve a question in our " + input.subject.toLowerCase() + " learning and everyday life?",
         experiences: lessonActivities(topic, input.subject, lesson),
-        resources: [textbooks.join("; "), resources.join("; "), "Current curriculum design; learner's book; locally available materials"].filter(Boolean).join("<br>"),
+        resources: [textbooks.join("; "), resources.join("; "), "Current curriculum design; learner materials; locally available materials"].filter(Boolean).join("<br>"),
         assessment: ["Observation of learner participation and practical performance", assessments.join(", ") || "Oral questions and a short written or practical task", "Review learner responses and work for evidence of " + topic.toLowerCase() + "."].map((item, index) => (index + 1) + ". " + item).join("<br>"),
         remarks: "",
       });
+      globalIndex++;
     }
   }
   const rows = lessons.map(row => [String(row.week), String(row.lesson), row.strand, row.topic, row.outcome, row.experiences, row.inquiry, row.resources, row.assessment, row.remarks]);
@@ -128,8 +141,8 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
       repaired: false,
       note: "Deterministic curriculum sequencing checks passed. Teacher review of official outcome wording remains required.",
       checks: [
-        { label: "Every teaching week allocated", passed: lessons.length === input.weeks * lessonsPerWeek, detail: `${input.weeks} weeks × ${lessonsPerWeek} lessons` },
-        { label: "Selected topics distributed", passed: topicSequence.length > 0, detail: `${topicSequence.length} selected topics` },
+        { label: "Every teaching week allocated", passed: lessons.filter(item => item.lesson !== "").length === plannedTeachingLessons, detail: `${teachingWeekCount} teaching weeks × ${lessonsPerWeek} lessons, with ${breakWeeks.size} interruption week(s)` },
+        { label: "Selected topics distributed", passed: topicSequence.length > 0 && plannedTeachingLessons > 0, detail: `${topicSequence.length} selected topics across ${plannedTeachingLessons} lessons` },
         { label: "Strands mapped to lessons", passed: strands.length > 0, detail: `${strands.length} selected strands` },
         { label: "Learning activities included", passed: lessons.every(item => item.experiences.length > 40), detail: "Teacher and learner actions" },
         { label: "Assessment included", passed: lessons.every(item => item.assessment.length > 20), detail: "Evidence per lesson" },
