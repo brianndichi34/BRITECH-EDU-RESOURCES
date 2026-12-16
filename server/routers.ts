@@ -8,7 +8,7 @@ import { generateTeachingDocument, getAIProviderStatus } from "./_core/aiProvide
 import { generateQualityTeachingDocument } from "./_core/documentQuality";
 import { generateAutomaticScheme } from "./_core/automaticSchemeEngine";
 import { z } from "zod";
-import { attachMpesaTestCheckout, attachPurchaseCheckout, createDocumentPurchase, createMpesaTestTransaction, failMpesaTestInitiation, getMpesaTestTransaction, getPricingForDocument, getPurchaseStatus, getPurchaseEmailDetails, listMpesaTestTransactions, listPaymentSummary, listDocumentPrices, getSiteAppearance, saveSiteAppearance, upsertDocumentPrice, getPurchaseEmailPreferences, savePurchaseEmailPreferences } from "./db";
+import { attachMpesaTestCheckout, attachPurchaseCheckout, createDocumentPurchase, createMpesaTestTransaction, failMpesaTestInitiation, getMpesaTestTransaction, getPricingForDocument, getPurchaseStatus, getPurchaseEmailDetails, listMpesaTestTransactions, listPaymentSummary, listDocumentPrices, getSiteAppearance, saveSiteAppearance, upsertDocumentPrice, getPurchaseEmailPreferences, savePurchaseEmailPreferences, getTeacherWalletDashboard } from "./db";
 import { getDownloadContent, getMpesaConfigurationStatus, initiateTillStkPush, isMpesaConfigured } from "./_core/mpesa";
 import { createPdfBuffer, safePdfFileName } from "./_core/pdf";
 import { deleteTeacherDocumentDraft, listAdminTeacherAccounts, listTeacherDocumentDrafts, saveTeacherDocumentDraft, listAdminMedia, saveAdminMedia } from "./db";
@@ -70,6 +70,10 @@ export const appRouter = router({
       const uploaded = await storagePutPublic(`media/${input.category}/${Date.now()}-${crypto.randomUUID()}.${extension}`, buffer, input.mimeType);
       return saveAdminMedia({ title: input.title, category: input.category, altText: input.altText, storageKey: uploaded.key, imageUrl: uploaded.url, mimeType: input.mimeType, sizeBytes: buffer.length });
     }),
+  }),
+
+  wallet: router({
+    summary: protectedProcedure.query(({ ctx }) => getTeacherWalletDashboard(ctx.user.id)),
   }),
 
   administration: router({
