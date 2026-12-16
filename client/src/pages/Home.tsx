@@ -584,7 +584,7 @@ export default function Home() {
     setActiveStep(1);    window.scrollTo({ top: 0, behavior: "smooth" });
   };
   const savePreferences = () => {
-    try { localStorage.setItem("britech-teacher-preferences", JSON.stringify({ level, grade, pathway, subject, strand, subStrand, selectedStrands, selectedSubStrands, targetEndTopic, term, weeks, teacher, school, academicYear, lessonsPerWeek, lessonDuration, startWeek, calendarDates, availableResources, selectedResources, selectedTextbooks, textbookPages, additionalTextbooks, methodology, assessmentApproach, competencies, pciValues, documentLayout, curriculumScope, additionalInstructions })); setPreferencesMessage("Your teaching preferences have been saved on this device."); }
+    try { localStorage.setItem("britech-teacher-preferences", JSON.stringify({ level, grade, pathway, subject, strand, subStrand, selectedStrands, selectedSubStrands, targetEndTopic, term, weeks, teacher, school, academicYear, lessonsPerWeek, lessonDuration, startWeek, calendarDates, availableResources, selectedResources, selectedTextbooks, textbookPages, textbookTocText, additionalTextbooks, methodology, assessmentApproach, competencies, pciValues, documentLayout, curriculumScope, additionalInstructions })); setPreferencesMessage("Your teaching preferences have been saved on this device."); }
     catch { setPreferencesMessage("This browser does not allow local storage. Your current selections remain active until you leave."); }
   };
   const applyPreferences = () => {
@@ -626,7 +626,7 @@ export default function Home() {
     } catch { setPreferencesMessage("Saved preferences could not be read."); }
   };
   const toggleFavorite = (title: string) => setFavoriteTypes(current => current.includes(title) ? current.filter(item => item !== title) : [...current, title]);
-  const currentDraftMetadata = { level, grade, pathway, subject, strand, subStrand, selectedStrands, selectedSubStrands, targetEndTopic, term, weeks, teacher, school, academicYear, lessonsPerWeek, lessonDuration, startWeek, calendarDates, availableResources, selectedResources, selectedTextbooks, textbookPages, additionalTextbooks, methodology, assessmentApproach, competencies, pciValues, documentLayout, additionalInstructions, curriculumScope };
+  const currentDraftMetadata = { level, grade, pathway, subject, strand, subStrand, selectedStrands, selectedSubStrands, targetEndTopic, term, weeks, teacher, school, academicYear, lessonsPerWeek, lessonDuration, startWeek, calendarDates, availableResources, selectedResources, selectedTextbooks, textbookPages, textbookTocText, additionalTextbooks, methodology, assessmentApproach, competencies, pciValues, documentLayout, additionalInstructions, curriculumScope };
   const saveDraft = async () => {
     if (!generatedContent.trim()) { setGenerationError("Generate or enter document content before saving."); return; }
     const savedAt = new Date().toISOString();
