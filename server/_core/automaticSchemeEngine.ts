@@ -217,7 +217,7 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
 
   const checks = [
     { label: "Non-empty scheme content", passed: content.trim().length > 500 && actualLessons.length > 0, detail: `${content.length} characters and ${actualLessons.length} teaching lessons` },
-    { label: "Every teaching week allocated", passed: lessons.length === input.weeks && actualLessons.length === plannedTeachingLessons, detail: `${teachingWeekCount} teaching weeks × ${lessonsPerWeek} lessons, with ${breakWeeks.size} interruption week(s)` },
+    { label: "Every teaching week allocated", passed: new Set(lessons.map(item => item.week)).size === input.weeks && actualLessons.length === plannedTeachingLessons, detail: `${teachingWeekCount} teaching weeks × ${lessonsPerWeek} lessons, with ${breakWeeks.size} interruption week(s)` },
     { label: "Selected topics distributed", passed: topicSequence.length > 0 && actualLessons.every(item => Boolean(item.topic)), detail: `${topicSequence.length} curriculum topic(s) mapped across ${actualLessons.length} lessons` },
     { label: "Strands mapped to lessons", passed: strands.length > 0 && actualLessons.every(item => Boolean(item.strand)), detail: `${strands.length} strand(s) available for lesson mapping` },
     { label: "Learning activities included", passed: actualLessons.every(item => item.experiences.length > 40), detail: "Teacher and learner actions appear in every lesson" },
