@@ -86,6 +86,49 @@ describe("BRITECH Automatic Curriculum Engine", () => {
     expect(result.quality.checks.find(check => check.label === "Non-empty scheme content")?.passed).toBe(true);
   });
 
+  it("matches verified textbook contents pages to the relevant sub-strand in T/L aids", () => {
+    const result = generateAutomaticScheme({
+      ...baseInput,
+      additionalInstructions: [
+        "Selected strands: Scientific Investigation.",
+        "Selected topics/sub-strands: Laboratory safety; Scientific tools.",
+        "Lessons per week: 2.",
+        "Selected textbook(s): Longhorn Integrated Science Learner's Book Grade 7 (Longhorn).",
+        "Extracted textbook table of contents:",
+        "Unit 1 | Laboratory safety | 12-14",
+        "Unit 2 | Scientific tools | 15-18",
+      ].join("\n"),
+    });
+    expect(result.content).toContain("Longhorn Integrated Science Learner's Book Grade 7 (Longhorn) — Unit 1: Laboratory safety, pp. 12-14");
+    expect(result.content).toContain("Longhorn Integrated Science Learner's Book Grade 7 (Longhorn) — Unit 2: Scientific tools, pp. 15-18");
+    expect(result.content).not.toContain("Current curriculum design; learner materials");
+    expect(result.content).not.toContain("Teacher-supplied page reference");
+  });
+
+  it("does not invent textbook page numbers when the supplied contents do not match", () => {
+    const result = generateAutomaticScheme({
+      ...baseInput,
+      additionalInstructions: [
+        "Selected strands: Scientific Investigation.",
+        "Selected topics/sub-strands: Laboratory safety.",
+        "Lessons per week: 2.",
+        "Selected textbook(s): Longhorn Integrated Science Learner's Book Grade 7.",
+        "Extracted textbook table of contents:",
+        "Unit 1 | Cells and tissues | 12-14",
+      ].join("\n"),
+    });
+    expect(result.content).toContain("Longhorn Integrated Science Learner's Book Grade 7");
+    expect(result.content).not.toContain("pp. 12-14");
+  });
+
+  it("leaves T/L aids empty instead of adding generic resources when none were selected", () => {
+    const result = generateAutomaticScheme({
+      ...baseInput,
+      additionalInstructions: "Selected strands: Scientific Investigation. Selected topics/sub-strands: Laboratory safety. Lessons per week: 2.",
+    });
+    expect(result.content).not.toContain("Current curriculum design; learner materials; locally available safe materials");
+  });
+
   it("rejects a term with only interruption weeks instead of returning an empty scheme", () => {
     expect(() => generateAutomaticScheme({
       ...baseInput,

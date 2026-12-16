@@ -402,3 +402,85 @@
     max-width: 100%;
   }
 }
+
+
+/* Keep textbook choice and verified page matching visible in the main planning step. */
+.textbook-workspace {
+  display: grid;
+  gap: 14px;
+  margin: 16px 0;
+  padding: 16px;
+  border: 1px solid #cfe4e8;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #f5fbfc 0%, #ffffff 100%);
+}
+.textbook-workspace .advanced-title {
+  margin: 0;
+}
+.textbook-workspace .textbook-picker,
+.textbook-workspace > .textbook-selection-preview {
+  margin: 0;
+}
+.textbook-workspace .textbook-selection-preview {
+  padding: 12px;
+  border: 1px solid #d9e8eb;
+  border-radius: 10px;
+  background: #fff;
+}
+.textbook-workspace .textbook-selection-preview p {
+  margin: 6px 0;
+  line-height: 1.5;
+}
+.textbook-workspace input[type="file"] {
+  width: 100%;
+  max-width: 100%;
+}
+@media (max-width: 640px) {
+  .textbook-workspace {
+    padding: 12px;
+    gap: 12px;
+  }
+}
+
+
+/* Keep the final Remarks column in view while the wide scheme is scrolled. */
+.ai-document-preview.scheme-table-scroll table {
+  width: 1230px;
+  min-width: 1230px;
+}
+.ai-document-preview.scheme-table-scroll th:last-child,
+.ai-document-preview.scheme-table-scroll td:last-child {
+  position: -webkit-sticky;
+  position: sticky;
+  right: 0;
+  width: 110px;
+  min-width: 110px;
+  max-width: 110px;
+  border-left: 2px solid #64748b;
+  box-shadow: -5px 0 8px rgba(15, 23, 42, .08);
+  overflow-wrap: anywhere;
+  z-index: 2;
+}
+.ai-document-preview.scheme-table-scroll th:last-child {
+  z-index: 4;
+  background: #e8edf2;
+  text-align: center;
+}
+.ai-document-preview.scheme-table-scroll td:last-child {
+  background: #fff;
+}
+@media print {
+  .ai-document-preview.scheme-table-scroll table {
+    width: 100%;
+    min-width: 0;
+  }
+  .ai-document-preview.scheme-table-scroll th:last-child,
+  .ai-document-preview.scheme-table-scroll td:last-child {
+    position: static;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    box-shadow: none;
+    border-left: 1px solid #777;
+  }
+}
