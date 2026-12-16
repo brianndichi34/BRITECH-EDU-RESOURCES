@@ -50,6 +50,13 @@ describe("BRITECH Offline Teaching Engine", () => {
     expect(content).toContain("CHECK THE ANSWER");
   });
 
+  it("keeps the timed activity segments within a short lesson period", () => {
+    const content = generateOfflineLessonResource({ ...input, docType: "Lesson Plans", lessonDuration: 10 });
+    const rows = [...content.matchAll(/\\| (\\d+) min · (?:Engage|Explain|Practise|Apply|Reflect) \\|/g)];
+    expect(rows.length).toBe(5);
+    expect(rows.reduce((sum, row) => sum + Number(row[1]), 0)).toBe(10);
+  });
+
   it("provides a usable generic learning diagram when no topics are selected", () => {
     const content = generateOfflineLessonResource({ ...input, additionalInstructions: "" });
     expect(content).toContain("CONNECT TO PRIOR KNOWLEDGE");
