@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { recordDiagnostic } from "./diagnostics";
+import { generateAutomaticScheme } from "./automaticSchemeEngine";
 
 const inputSchema = z.object({
   level: z.string().min(1).max(50), grade: z.string().min(1).max(30),
@@ -250,6 +251,11 @@ Include a short note for any cropped, blurred or unreadable portion. Do not repr
 export async function generateTeachingDocument(raw: TeachingDocumentInput) {
   const input=inputSchema.parse(raw), ready=configured();
   if (!ready.length) {
+    if (/scheme|annual teaching plan/i.test(input.docType)) {
+      const automatic = generateAutomaticScheme(input);
+      recordDiagnostic({level:"info",category:"ai",event:"Automatic curriculum scheme generated",message:"No external AI key configured; generated a week-by-week and lesson-by-lesson scheme with the BRITECH Automatic Curriculum Engine."});
+      return automatic;
+    }
     const content = localDocument(input);
     recordDiagnostic({level:"info",category:"ai",event:"Built-in document generated",message:"No external AI key configured; generated with the free built-in template engine."});
     return { content, provider:"Built-in free document generator", model:"local-template-v1" };
@@ -266,6 +272,11 @@ export async function generateTeachingDocument(raw: TeachingDocumentInput) {
       failures.push(message);
       recordDiagnostic({level:"warning",category:"ai",event:"AI provider failed; trying fallback",message,code:String((error as any)?.code||"provider_error"),status});
     }
+  }
+  if (/scheme|annual teaching plan/i.test(input.docType)) {
+    const automatic = generateAutomaticScheme(input);
+    recordDiagnostic({level:"warning",category:"ai",event:"Automatic curriculum engine fallback",message:`External AI providers failed (${failures.join("; ")}). Generated a sequenced scheme without an external AI service.`});
+    return { ...automatic, provider: "BRITECH Automatic Curriculum Engine (fallback)" };
   }
   const content = localDocument(input);
   recordDiagnostic({level:"warning",category:"ai",event:"Using built-in generator fallback",message:`External AI providers failed (${failures.join("; ")}). A local editable document template was generated instead.`});

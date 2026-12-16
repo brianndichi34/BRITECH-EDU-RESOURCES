@@ -6,8 +6,9 @@ import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_
 import { clearDiagnostics, listDiagnostics } from "./_core/diagnostics";
 import { generateTeachingDocument, getAIProviderStatus } from "./_core/aiProviders";
 import { generateQualityTeachingDocument } from "./_core/documentQuality";
+import { generateAutomaticScheme } from "./_core/automaticSchemeEngine";
 import { z } from "zod";
-import { attachMpesaTestCheckout, attachPurchaseCheckout, createDocumentPurchase, createMpesaTestTransaction, failMpesaTestInitiation, getMpesaTestTransaction, getPricingForDocument, getPurchaseStatus, getPurchaseEmailDetails, listMpesaTestTransactions, listPaymentSummary, listDocumentPrices, getSiteAppearance, saveSiteAppearance, upsertDocumentPrice, getPurchaseEmailPreferences, savePurchaseEmailPreferences } from "./db";
+import { attachMpesaTestCheckout, attachPurchaseCheckout, createDocumentPurchase, createMpesaTestTransaction, failMpesaTestInitiation, getMpesaTestTransaction, getPricingForDocument, getPurchaseStatus, getPurchaseEmailDetails, listMpesaTestTransactions, listPaymentSummary, listDocumentPrices, getSiteAppearance, saveSiteAppearance, upsertDocumentPrice, getPurchaseEmailPreferences, savePurchaseEmailPreferences, getTeacherWalletDashboard } from "./db";
 import { getDownloadContent, getMpesaConfigurationStatus, initiateTillStkPush, isMpesaConfigured } from "./_core/mpesa";
 import { createPdfBuffer, safePdfFileName } from "./_core/pdf";
 import { deleteTeacherDocumentDraft, listAdminTeacherAccounts, listTeacherDocumentDrafts, saveTeacherDocumentDraft, listAdminMedia, saveAdminMedia } from "./db";
@@ -71,6 +72,10 @@ export const appRouter = router({
     }),
   }),
 
+  wallet: router({
+    summary: protectedProcedure.query(({ ctx }) => getTeacherWalletDashboard(ctx.user.id)),
+  }),
+
   administration: router({
     users: adminProcedure.query(() => listAdminTeacherAccounts()),
     purchaseEmailPreferences: adminProcedure.query(() => getPurchaseEmailPreferences()),
@@ -102,6 +107,20 @@ export const appRouter = router({
         })).min(1).max(5),
       }))
       .mutation(({ input }) => extractTextbookContents(input)),
+    generateAutomaticScheme: publicProcedure
+      .input(z.object({
+        level: z.string().min(1).max(50),
+        grade: z.string().min(1).max(30),
+        pathway: z.string().max(60).optional(),
+        subject: z.string().min(1).max(120),
+        docType: z.enum(["Schemes of Work", "Annual Teaching Plans"]),
+        term: z.string().min(1).max(30),
+        weeks: z.number().int().min(1).max(52),
+        teacher: z.string().max(120).optional(),
+        school: z.string().max(160).optional(),
+        additionalInstructions: z.string().max(20000).optional(),
+      }))
+      .mutation(({ input }) => generateAutomaticScheme(input)),
     generate: publicProcedure
       .input(z.object({
         level: z.string().min(1).max(50),
@@ -162,10 +181,11 @@ export const appRouter = router({
       if (!document?.content) throw new Error("The purchased document could not be found. Contact BRITECH support.");
       const isScheme = /scheme|annual teaching plan/i.test(String(document.documentType ?? document.title));
       const pdf = createPdfBuffer({
-        title: document.title,
-        subtitle: [document.grade, document.subject, "BRITECH EDU RESOURCES"].filter(Boolean).join(" · "),
+        title: isScheme ? "" : document.title,
+        subtitle: isScheme ? undefined : [document.grade, document.subject, "BRITECH EDU RESOURCES"].filter(Boolean).join(" · "),
         content: document.content,
         orientation: isScheme ? "landscape" : "portrait",
+        variant: isScheme ? "scheme" : "standard",
       });
       return { fileName: safePdfFileName(document.title), contentBase64: pdf.toString("base64"), mimeType: "application/pdf" as const };
     }),

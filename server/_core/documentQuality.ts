@@ -1,4 +1,5 @@
 import { generateTeachingDocument as generateBase, type TeachingDocumentInput } from "./aiProviders";
+import { generateAutomaticScheme } from "./automaticSchemeEngine";
 
 type QualityCheck = { label: string; passed: boolean; detail: string };
 
@@ -29,10 +30,14 @@ function inspectDocument(input: TeachingDocumentInput, content: string): Quality
 
   const type = input.docType.toLowerCase();
   if (type.includes("scheme")) {
+    const expectedHeader = "| WK | LSN | STRAND | SUB-STRAND | OBJECTIVES | ACTIVITIES | KEY INQUIRY Q. | T/L AIDS | ASSESSMENT | REMARKS |";
+    const tableRows = content.split("\n").filter(line => line.trim().startsWith("|") && line.trim().endsWith("|"));
+    const hasBlankRemarks = tableRows.length >= 3 && tableRows.slice(2).every(line => /\|\s*\|\s*$/.test(line));
     checks.push(
       { label: "Week and lesson allocation", passed: /week/.test(text) && /lesson/.test(text), detail: "Sequenced weekly/lesson planning" },
-      { label: "Separate remarks and reflection", passed: /teacher remarks/.test(text) && /teacher reflection/.test(text), detail: "Both teacher review fields are present" },
-      { label: "Planning table", passed: content.includes("|") && /strand/.test(text) && /sub-strand|topic/.test(text), detail: "Scheme table includes curriculum scope" },
+      { label: "Exact ten-column scheme layout", passed: content.includes(expectedHeader), detail: "The ten required columns appear in the correct order" },
+      { label: "Standard lesson objective wording", passed: /by the end of the lesson, the learner should be able to:/i.test(text), detail: "Objectives use the required learner-centred wording" },
+      { label: "Blank teacher remarks", passed: hasBlankRemarks, detail: "Every lesson REMARKS cell is empty" },
     );
   } else if (type.includes("lesson plan")) {
     checks.push(
@@ -56,7 +61,7 @@ function inspectDocument(input: TeachingDocumentInput, content: string): Quality
 function criticalFailures(input: TeachingDocumentInput, checks: QualityCheck[]) {
   const required = ["Substantial content", "Clear document structure", "Grade and subject context", "Assessment evidence", "No empty template shell"];
   const type = input.docType.toLowerCase();
-  if (type.includes("scheme")) required.push("Week and lesson allocation", "Separate remarks and reflection", "Planning table");
+  if (type.includes("scheme")) required.push("Week and lesson allocation", "Exact ten-column scheme layout", "Standard lesson objective wording", "Blank teacher remarks");
   if (type.includes("lesson plan")) required.push("Timed lesson sequence", "Success criteria");
   if (type.includes("lesson notes")) required.push("Concept explanation", "Vocabulary and examples");
   if (type.includes("record of work")) required.push("Implementation record table");
@@ -92,6 +97,14 @@ export async function generateQualityTeachingDocument(input: TeachingDocumentInp
       checks = secondChecks;
       repaired = true;
     }
+  }
+
+  if (input.docType.toLowerCase().includes("scheme") && criticalFailures(input, checks).length) {
+    const fallback = generateAutomaticScheme(input);
+    return {
+      ...fallback,
+      quality: { ...fallback.quality, note: "An AI provider did not meet the required scheme layout checks, so BRITECH automatically used its built-in curriculum engine to preserve the ten-column format and blank remarks." },
+    };
   }
 
   const passed = checks.filter(c => c.passed).length;
