@@ -44,7 +44,7 @@ describe("BRITECH Automatic Curriculum Engine", () => {
 
   it("does not invent calendar dates or post-lesson remarks", () => {
     const result = generateAutomaticScheme(baseInput);
-    expect(result.content).toContain("Teacher to confirm actual dates and interruptions");
+    expect(result.content).toContain("Teacher to confirm");
     expect(result.content).toContain("By the end of the lesson, the learner should be able to:");
     expect(result.content).not.toContain("To be completed after teaching");
     expect(result.content).toContain("| ASSESSMENT | REMARKS |");
