@@ -1,4 +1,4 @@
-type PdfOptions = { title: string; subtitle?: string; content: string; orientation?: "portrait" | "landscape"; variant?: "standard" | "receipt" };
+type PdfOptions = { title: string; subtitle?: string; content: string; orientation?: "portrait" | "landscape"; variant?: "standard" | "receipt" | "scheme" };
 
 function ascii(value: string): string {
   return value.replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"')
@@ -79,10 +79,12 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
 
   const startPage = (pageIndex: number) => {
     commands = ["q"];
-    commands.push("0.07 0.24 0.40 rg", "BT", "/F2 9 Tf", margin + " " + (pageHeight - 27) + " Td", "(" + pdfText("BRITECH EDU RESOURCES") + ") Tj", "ET");
-    commands.push("0.78 0.84 0.89 RG", margin + " " + (pageHeight - 37) + " m " + (pageWidth - margin) + " " + (pageHeight - 37) + " l S");
-    y = topLimit;
-    if (pageIndex === 0) {
+    if (options.variant !== "scheme") {
+      commands.push("0.07 0.24 0.40 rg", "BT", "/F2 9 Tf", margin + " " + (pageHeight - 27) + " Td", "(" + pdfText("BRITECH EDU RESOURCES") + ") Tj", "ET");
+      commands.push("0.78 0.84 0.89 RG", margin + " " + (pageHeight - 37) + " m " + (pageWidth - margin) + " " + (pageHeight - 37) + " l S");
+    }
+    y = options.variant === "scheme" ? pageHeight - 48 : topLimit;
+    if (pageIndex === 0 && options.variant !== "scheme") {
       const titleLines = wrap(options.title, landscape ? 76 : 48).slice(0, 3);
       y = options.variant === "receipt" ? pageHeight - 102 : pageHeight - 76;
       for (const line of titleLines) {
@@ -107,7 +109,8 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
       const gap = block.level === 1 ? 10 : 7;
       if (y - size - gap < bottomLimit) newPage();
       y -= gap;
-      commands.push("0.08 0.31 0.53 rg", "BT", "/F2 " + size + " Tf", margin + " " + y + " Td", "(" + pdfText(block.text) + ") Tj", "ET");
+      const headingX = options.variant === "scheme" ? Math.max(margin, (pageWidth - block.text.length * size * 0.52) / 2) : margin;
+      commands.push("0.08 0.31 0.53 rg", "BT", "/F2 " + size + " Tf", headingX + " " + y + " Td", "(" + pdfText(block.text) + ") Tj", "ET");
       y -= size + 5;
       continue;
     }
@@ -116,7 +119,9 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
       const lines = wrap(text, landscape ? 128 : 88);
       for (const line of lines) {
         if (y - 12 < bottomLimit) newPage();
-        commands.push("0.12 0.16 0.21 rg", "BT", "/F1 8.3 Tf", margin + " " + y + " Td", "(" + pdfText(line) + ") Tj", "ET");
+        const centered = options.variant === "scheme" && line.length > 0 && line.toUpperCase() === line;
+        const textX = centered ? Math.max(margin, (pageWidth - line.length * 8.3 * 0.52) / 2) : margin;
+        commands.push("0.12 0.16 0.21 rg", "BT", "/F1 8.3 Tf", textX + " " + y + " Td", "(" + pdfText(line) + ") Tj", "ET");
         y -= 12;
       }
       y -= 3;
