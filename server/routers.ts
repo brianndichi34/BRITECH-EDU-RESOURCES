@@ -181,10 +181,11 @@ export const appRouter = router({
       if (!document?.content) throw new Error("The purchased document could not be found. Contact BRITECH support.");
       const isScheme = /scheme|annual teaching plan/i.test(String(document.documentType ?? document.title));
       const pdf = createPdfBuffer({
-        title: document.title,
-        subtitle: [document.grade, document.subject, "BRITECH EDU RESOURCES"].filter(Boolean).join(" · "),
+        title: isScheme ? "" : document.title,
+        subtitle: isScheme ? undefined : [document.grade, document.subject, "BRITECH EDU RESOURCES"].filter(Boolean).join(" · "),
         content: document.content,
         orientation: isScheme ? "landscape" : "portrait",
+        variant: isScheme ? "scheme" : "standard",
       });
       return { fileName: safePdfFileName(document.title), contentBase64: pdf.toString("base64"), mimeType: "application/pdf" as const };
     }),
