@@ -49,12 +49,12 @@ function lessonActivities(topic: string, subject: string, lesson: number) {
 function outcomeFor(topic: string, lesson: number, grade: string, subject: string, isIntegers: boolean) {
   if (isIntegers) {
     const outcomes = [
-      "Identify integers in different situations.",
-      "Represent integers on a number line in different situations.",
-      "Add integers on a number line in contextual situations.",
-      "Subtract integers on a number line in contextual situations.",
-      "Apply addition and subtraction of integers to familiar real-life problems.",
-      "Use print or digital resources to extend learning and reflect on integer use.",
+      "a) identify integers in different situations",
+      "b) represent integers on a number line in different situations",
+      "c) carry out operations of addition and subtraction of integers on the number line in real-life situations",
+      "c) carry out operations of addition and subtraction of integers on the number line in real-life situations",
+      "c) carry out operations of addition and subtraction of integers on the number line in real-life situations",
+      "d) use IT or print resources for learning more on integers and for skills development; e) reflect on use of integers in real-life situations",
     ];
     return outcomes[(lesson - 1) % outcomes.length];
   }
