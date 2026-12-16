@@ -116,3 +116,27 @@
   .payment-receipt-card, .document-stats { display: none !important; }
   .paper { border: 0; box-shadow: none; overflow: visible; }
 }
+
+/* Reference-style scheme heading and ten-column lesson table */
+.scheme-document-preview h1,
+.scheme-document-preview h2,
+.scheme-document-preview h3,
+.scheme-document-preview h4,
+.scheme-document-preview > p { text-align:center; text-transform:uppercase; letter-spacing:.035em; color:#202020; font-family:Georgia, 'Times New Roman', serif; }
+.scheme-document-preview h1 { font-size:14px; margin:18px 0 8px; }
+.scheme-document-preview h2 { font-size:13px; margin:5px 0; }
+.scheme-document-preview h1 + p, .scheme-document-preview h1 ~ p { font-size:12px; margin:5px 0; }
+.scheme-document-preview table { min-width:1120px; margin-top:16px; }
+.scheme-document-preview th:nth-child(1), .scheme-document-preview td:nth-child(1) { width:4%; }
+.scheme-document-preview th:nth-child(2), .scheme-document-preview td:nth-child(2) { width:4%; }
+.scheme-document-preview th:nth-child(3), .scheme-document-preview td:nth-child(3) { width:9%; }
+.scheme-document-preview th:nth-child(4), .scheme-document-preview td:nth-child(4) { width:13%; }
+.scheme-document-preview th:nth-child(5), .scheme-document-preview td:nth-child(5) { width:17%; }
+.scheme-document-preview th:nth-child(6), .scheme-document-preview td:nth-child(6) { width:15%; }
+.scheme-document-preview th:nth-child(7), .scheme-document-preview td:nth-child(7) { width:11%; }
+.scheme-document-preview th:nth-child(8), .scheme-document-preview td:nth-child(8) { width:9%; }
+.scheme-document-preview th:nth-child(9), .scheme-document-preview td:nth-child(9) { width:11%; }
+.scheme-document-preview th:nth-child(10), .scheme-document-preview td:nth-child(10) { width:7%; }
+.scheme-document-preview td:last-child { min-width:78px; }
+.scheme-document-preview td p { margin:0 0 3px; }
+@media print { .scheme-document-preview { overflow:visible; } .scheme-document-preview table { width:100%; min-width:0; table-layout:fixed; font-size:7pt; } }
