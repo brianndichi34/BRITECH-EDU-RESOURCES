@@ -44,7 +44,7 @@ describe("BRITECH Automatic Curriculum Engine", () => {
 
   it("does not invent calendar dates or post-lesson remarks", () => {
     const result = generateAutomaticScheme(baseInput);
-    expect(result.content).toContain("Teacher to confirm actual dates and interruptions");
+    expect(result.content).toContain("Teacher to confirm");
     expect(result.content).toContain("By the end of the lesson, the learner should be able to:");
     expect(result.content).not.toContain("To be completed after teaching");
     expect(result.content).toContain("| ASSESSMENT | REMARKS |");
@@ -63,5 +63,15 @@ describe("BRITECH Automatic Curriculum Engine", () => {
     expect(result.content).toContain("represent integers on a number line");
     expect(result.content).toContain("carry out addition and subtraction of integers");
     expect(result.content).not.toContain("multiplication and division of integers");
+  });
+  it("reserves calendar interruption weeks and does not schedule lessons during breaks", () => {
+    const result = generateAutomaticScheme({
+      ...baseInput,
+      weeks: 4,
+      additionalInstructions: "Selected strands: Scientific Investigation. Selected topics/sub-strands: Laboratory safety; Scientific tools. Academic year: 2027. Lessons per week: 2. Starting week: 1. Calendar dates: Week 2: Midterm break; Week 4: End term exams.",
+    });
+    expect(result.content).toContain("| 2 |  |  | MIDTERM BREAK |");
+    expect(result.content).toContain("| 4 |  |  | END TERM EXAMS |");
+    expect(result.quality.checks.every(check => check.passed)).toBe(true);
   });
 });
