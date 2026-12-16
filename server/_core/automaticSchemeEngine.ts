@@ -64,15 +64,15 @@ function outcomeFor(topic: string, lesson: number, grade: string, subject: strin
 
 export function generateAutomaticScheme(input: TeachingDocumentInput) {
   const details = input.additionalInstructions || "";
-  const lessonsPerWeek = Math.max(1, Math.min(20, Number(details.match(/Lessons per week:\\s*(\\d+)/i)?.[1] || 5)));
-  const startWeek = Math.max(1, Math.min(52, Number(details.match(/Starting week:\\s*(\\d+)/i)?.[1] || 1)));
+  const lessonsPerWeek = Math.max(1, Math.min(20, Number(details.match(/Lessons per week:\s*(\d+)/i)?.[1] || 5)));
+  const startWeek = Math.max(1, Math.min(52, Number(details.match(/Starting week:\s*(\d+)/i)?.[1] || 1)));
   const selectedStrands = extractList(details, "Selected strands");
   const selectedTopics = extractList(details, "Selected topics/sub-strands");
-  const scopeMatch = details.match(/Additional curriculum scope:\\s*([\\s\\S]*?)(?:\\. Academic year:|$)/i);
+  const scopeMatch = details.match(/Additional curriculum scope:\s*([\s\S]*?)(?:\. Academic year:|$)/i);
   const scopeTopics = scopeMatch?.[1] && !/teacher to confirm/i.test(scopeMatch[1])
     ? scopeMatch[1].split(/[;,\n]+/).map(clean).filter(Boolean)
     : [];
-  const finalTopic = details.match(/Final topic to cover up to:\\s*([^.]+)/i)?.[1]?.trim();
+  const finalTopic = details.match(/Final topic to cover up to:\s*([^.]+)/i)?.[1]?.trim();
   const strands = listFrom(selectedStrands.join("; "), ["Teacher-selected strand — confirm against the current curriculum design"]);
   const topics = listFrom([...selectedTopics, ...scopeTopics, ...(finalTopic && !/teacher to specify|final topic for this term/i.test(finalTopic) ? [finalTopic] : [])].join("; "), ["Teacher-selected sub-strand — add the approved curriculum scope"]);
   const topicSequence = topics.filter((topic, index) => topics.indexOf(topic) === index);
@@ -82,8 +82,8 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
   const competencies = extractList(details, "Core competencies");
   const values = extractList(details, "PCIs and values");
   const textbooks = extractList(details, "Selected textbook(s)");
-  const calendar = details.match(/Calendar dates:\\s*([^.]+)/i)?.[1]?.trim();
-  const academicYear = details.match(/Academic year:\\s*([^.]+)/i)?.[1]?.trim() || "To be confirmed";
+  const calendar = details.match(/Calendar dates:\s*([^.]+)/i)?.[1]?.trim();
+  const academicYear = details.match(/Academic year:\s*([^.]+)/i)?.[1]?.trim() || "To be confirmed";
   const isIntegers = input.grade === "Grade 8" && input.subject.toLowerCase() === "mathematics" && topicSequence.some(topic => /integer/i.test(topic));
   const lessons: SchemeLesson[] = [];
   for (let weekIndex = 0; weekIndex < input.weeks; weekIndex++) {
