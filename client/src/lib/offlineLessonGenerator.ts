@@ -152,10 +152,10 @@ Look for accurate use of vocabulary, a logically ordered explanation, a relevant
 - Plan how learners will demonstrate the outcome.
 `;
   }
-  const engage = Math.max(3, Math.round(duration * 0.12));
-  const model = Math.max(5, Math.round(duration * 0.23));
-  const guided = Math.max(5, Math.round(duration * 0.3));
-  const independent = Math.max(4, Math.round(duration * 0.23));
+  const engage = Math.max(1, Math.round(duration * 0.12));
+  const model = Math.max(1, Math.round(duration * 0.23));
+  const guided = Math.max(1, Math.round(duration * 0.3));
+  const independent = Math.max(1, Math.round(duration * 0.23));
   const closure = Math.max(3, duration - engage - model - guided - independent);
   return header + shared + `
 ## Lesson preparation
