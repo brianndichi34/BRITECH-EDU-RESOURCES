@@ -1,0 +1,118 @@
+/* BRITECH scheme document preview — responsive, print-ready table layout */
+.paper { position: relative; isolation: isolate; overflow: hidden; background: #fff; }
+.paper::before {
+  content: "BRITECH PREVIEW";
+  position: absolute; z-index: 0; pointer-events: none;
+  left: 50%; top: 48%; transform: translate(-50%, -50%) rotate(-34deg);
+  color: #173b65; opacity: .055; font: 800 clamp(42px, 8vw, 92px)/1 Georgia, serif;
+  letter-spacing: .08em; white-space: nowrap;
+}
+.paper > * { position: relative; z-index: 1; }
+.paper-title { text-align: center; padding: 18px 10px 12px; }
+.paper-title h3 { text-transform: uppercase; letter-spacing: .055em; }
+.paper-title p { margin-left: auto; margin-right: auto; }
+.paper-meta { justify-content: center; flex-wrap: wrap; gap: 8px 22px; }
+.ai-document-preview {
+  white-space: normal;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  background: #fff;
+  border: 0;
+  border-radius: 0;
+  padding: 8px 0 18px;
+  color: #202a35;
+  font-family: Georgia, "Times New Roman", serif;
+}
+.ai-document-preview > * { max-width: 100%; }
+.ai-document-preview table {
+  width: 100%;
+  min-width: 1120px;
+  table-layout: fixed;
+  border-collapse: collapse;
+  border-spacing: 0;
+  margin: 10px 0 18px;
+  font: 11px/1.35 Georgia, "Times New Roman", serif;
+  color: #202020;
+}
+.ai-document-preview thead { display: table-header-group; }
+.ai-document-preview th,
+.ai-document-preview td {
+  border: 1px solid #777;
+  padding: 7px 6px;
+  vertical-align: top;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+.ai-document-preview th {
+  background: #f0f2f4;
+  color: #202020;
+  text-align: center;
+  text-transform: uppercase;
+  font: 700 9px/1.25 Arial, sans-serif;
+  letter-spacing: .025em;
+}
+.ai-document-preview tbody tr { break-inside: avoid; page-break-inside: avoid; }
+.ai-document-preview tbody tr:nth-child(even) { background: #fff; }
+.ai-document-preview td p { margin: 0 0 5px; }
+.ai-document-preview td ul,
+.ai-document-preview td ol { margin: 2px 0 4px; padding-left: 15px; }
+.ai-document-preview td li { margin: 0 0 2px; }
+.ai-document-preview table th:nth-child(1),
+.ai-document-preview table td:nth-child(1) { width: 4%; text-align: center; }
+.ai-document-preview table th:nth-child(2),
+.ai-document-preview table td:nth-child(2) { width: 4%; text-align: center; }
+.ai-document-preview table th:nth-child(3),
+.ai-document-preview table td:nth-child(3) { width: 9%; }
+.ai-document-preview table th:nth-child(4),
+.ai-document-preview table td:nth-child(4) { width: 12%; }
+.ai-document-preview table th:nth-child(5),
+.ai-document-preview table td:nth-child(5) { width: 14%; }
+.ai-document-preview table th:nth-child(6),
+.ai-document-preview table td:nth-child(6) { width: 14%; }
+.ai-document-preview table th:nth-child(7),
+.ai-document-preview table td:nth-child(7) { width: 10%; }
+.ai-document-preview table th:nth-child(8),
+.ai-document-preview table td:nth-child(8) { width: 10%; }
+.ai-document-preview table th:nth-child(9),
+.ai-document-preview table td:nth-child(9) { width: 10%; }
+.ai-document-preview table th:nth-child(10),
+.ai-document-preview table td:nth-child(10) { width: 9%; }
+.preview-bottom {
+  position: sticky;
+  bottom: 0;
+  z-index: 12;
+  background: rgba(255,255,255,.97);
+  border-top: 1px solid #d9e3ed;
+  box-shadow: 0 -8px 22px rgba(16,45,82,.07);
+  padding: 12px;
+  backdrop-filter: blur(10px);
+}
+.preview-actions button.download-ready {
+  background: #0e91a8;
+  color: #fff;
+  border-color: #0e91a8;
+}
+@media (max-width: 700px) {
+  .paper { padding: 12px 10px; }
+  .paper-title { padding-top: 12px; }
+  .paper-title h3 { font-size: 15px; }
+  .paper-meta { justify-content: flex-start; gap: 6px 12px; }
+  .ai-document-preview { margin: 0 -2px; padding: 6px 0 14px; }
+  .ai-document-preview table { min-width: 1120px; font-size: 10px; }
+  .ai-document-preview th { font-size: 8px; }
+  .ai-document-preview th, .ai-document-preview td { padding: 6px 5px; }
+  .preview-bottom { margin: 0 -10px -12px; padding: 10px; }
+  .preview-actions { flex-wrap: wrap; }
+}
+@media print {
+  .paper::before { opacity: .045; }
+  .ai-document-preview { overflow: visible; }
+  .ai-document-preview table { min-width: 0; font-size: 8pt; }
+  .ai-document-preview th { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .preview-bottom, .preview-toolbar, .preview-tools, .payment-box,
+  .payment-receipt-card, .document-stats { display: none !important; }
+  .paper { border: 0; box-shadow: none; overflow: visible; }
+}
