@@ -86,13 +86,11 @@ describe("BRITECH Automatic Curriculum Engine", () => {
     expect(result.quality.checks.find(check => check.label === "Non-empty scheme content")?.passed).toBe(true);
   });
 
-  it("does not report a term with only interruption weeks as a complete scheme", () => {
-    const result = generateAutomaticScheme({
+  it("rejects a term with only interruption weeks instead of returning an empty scheme", () => {
+    expect(() => generateAutomaticScheme({
       ...baseInput,
       weeks: 1,
       additionalInstructions: "Selected strands: Scientific Investigation. Selected topics/sub-strands: Laboratory safety. Lessons per week: 2. Starting week: 1. Calendar dates: Week 1: Midterm break.",
-    });
-    expect(result.quality.checks.find(check => check.label === "Non-empty scheme content")?.passed).toBe(false);
-    expect(result.quality.score).toBeLessThan(100);
+    })).toThrow(/no teaching lessons were allocated/i);
   });
 });
