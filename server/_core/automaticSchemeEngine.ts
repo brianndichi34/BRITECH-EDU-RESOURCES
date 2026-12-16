@@ -213,7 +213,7 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
       const resourceList = unique([
         ...textbookReferences,
         ...resources,
-        ...additionalResources.split(/[;,\\n]+/),
+        ...additionalResources.split(/[;,\n]+/),
       ]);
       lessons.push({
         week,
