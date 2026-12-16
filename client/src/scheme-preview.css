@@ -140,3 +140,151 @@
 .scheme-document-preview td:last-child { min-width:78px; }
 .scheme-document-preview td p { margin:0 0 3px; }
 @media print { .scheme-document-preview { overflow:visible; } .scheme-document-preview table { width:100%; min-width:0; table-layout:fixed; font-size:7pt; } }
+
+/* Guided teacher workspace wizard */
+.wizard-stepper {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  padding: 13px 0 20px;
+  margin: -8px 0 20px;
+  border-bottom: 1px solid #e7eee8;
+}
+.wizard-step {
+  min-width: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  border: 0;
+  background: transparent;
+  color: #87968f;
+  padding: 2px 4px;
+  cursor: pointer;
+}
+.wizard-step-index {
+  z-index: 1;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #d6e2d9;
+  border-radius: 50%;
+  background: #fff;
+  color: #73877d;
+  font-size: 11px;
+  font-weight: 800;
+  transition: background .18s ease, border-color .18s ease, color .18s ease;
+}
+.wizard-step-label {
+  font-size: 10px;
+  line-height: 1.2;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+}
+.wizard-step-line {
+  position: absolute;
+  z-index: 0;
+  top: 16px;
+  left: calc(50% + 21px);
+  width: calc(100% - 37px);
+  height: 1px;
+  background: #dce7df;
+}
+.wizard-step.is-current { color: #087c65; }
+.wizard-step.is-current .wizard-step-index {
+  background: #087c65;
+  border-color: #087c65;
+  color: #fff;
+  box-shadow: 0 0 0 4px #e5f3ed;
+}
+.wizard-step.is-complete { color: #36836a; }
+.wizard-step.is-complete .wizard-step-index {
+  background: #e8f5ed;
+  border-color: #a8d2b7;
+  color: #287653;
+}
+.review-intro {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid #dce9df;
+  border-radius: 11px;
+  background: #f7fbf8;
+}
+.review-check-icon {
+  width: 42px;
+  height: 42px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: #e5f3ea;
+  color: #187b5d;
+}
+.review-intro strong, .review-intro small { display: block; }
+.review-intro strong { color: #1e4236; font-size: 13px; }
+.review-intro small { margin-top: 4px; color: #778b81; font-size: 10px; line-height: 1.5; }
+.review-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+.review-summary-card {
+  min-width: 0;
+  position: relative;
+  padding: 12px 12px 36px;
+  border: 1px solid #e0e9e2;
+  border-radius: 10px;
+  background: #fff;
+}
+.review-summary-card > span {
+  display: block;
+  color: #82938a;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: .09em;
+}
+.review-summary-card strong, .review-summary-card small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.review-summary-card strong { margin-top: 7px; color: #28493c; font-size: 11px; line-height: 1.4; }
+.review-summary-card small { margin-top: 4px; color: #7c8e85; font-size: 9px; line-height: 1.4; }
+.review-summary-card button {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  border: 0;
+  background: transparent;
+  color: #0b8068;
+  font-size: 9px;
+  font-weight: 800;
+  padding: 0;
+}
+.review-engine-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #e7e2cc;
+  border-radius: 10px;
+  background: #fffaf0;
+  color: #8a7544;
+}
+.review-engine-note > span { display: block; }
+.review-engine-note strong, .review-engine-note small { display: block; }
+.review-engine-note strong { color: #5f5435; font-size: 10px; }
+.review-engine-note small { margin-top: 4px; color: #887d60; font-size: 9px; line-height: 1.5; }
+.review-actions { flex-wrap: wrap; }
+@media (max-width: 700px) {
+  .wizard-stepper { gap: 0; padding: 10px 0 16px; margin: -5px 0 16px; }
+  .wizard-step { gap: 6px; padding: 2px 1px; }
+  .wizard-step-index { width: 27px; height: 27px; font-size: 10px; }
+  .wizard-step-line { top: 14px; left: calc(50% + 18px); width: calc(100% - 30px); }
+  .wizard-step-label { font-size: 8px; }
+  .review-summary-grid { grid-template-columns: 1fr; }
+}
