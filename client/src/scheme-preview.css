@@ -402,3 +402,42 @@
     max-width: 100%;
   }
 }
+
+
+/* Keep textbook choice and verified page matching visible in the main planning step. */
+.textbook-workspace {
+  display: grid;
+  gap: 14px;
+  margin: 16px 0;
+  padding: 16px;
+  border: 1px solid #cfe4e8;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #f5fbfc 0%, #ffffff 100%);
+}
+.textbook-workspace .advanced-title {
+  margin: 0;
+}
+.textbook-workspace .textbook-picker,
+.textbook-workspace > .textbook-selection-preview {
+  margin: 0;
+}
+.textbook-workspace .textbook-selection-preview {
+  padding: 12px;
+  border: 1px solid #d9e8eb;
+  border-radius: 10px;
+  background: #fff;
+}
+.textbook-workspace .textbook-selection-preview p {
+  margin: 6px 0;
+  line-height: 1.5;
+}
+.textbook-workspace input[type="file"] {
+  width: 100%;
+  max-width: 100%;
+}
+@media (max-width: 640px) {
+  .textbook-workspace {
+    padding: 12px;
+    gap: 12px;
+  }
+}
