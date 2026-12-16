@@ -1,0 +1,58 @@
+import { describe, expect, it } from "vitest";
+import { generateOfflineLessonResource } from "../client/src/lib/offlineLessonGenerator";
+
+const input = {
+  level: "Junior School",
+  grade: "Grade 7",
+  subject: "Integrated Science",
+  term: "Term 1",
+  weeks: 12,
+  teacher: "Teacher",
+  school: "Sample JSS",
+  docType: "Lesson Notes",
+  additionalInstructions: "Selected strands: Scientific Investigation. Selected topics/sub-strands: Laboratory safety; Scientific tools. Core competencies: Communication; Collaboration. PCIs and values: Safety; Responsibility.",
+  lessonDuration: 40,
+  lessonsPerWeek: 3,
+};
+
+describe("BRITECH Offline Teaching Engine", () => {
+  it("creates detailed lesson notes without an API", () => {
+    const content = generateOfflineLessonResource(input);
+    expect(content).toContain("# Lesson Notes");
+    expect(content).toContain("Laboratory safety");
+    expect(content).toContain("Teacher explanation and learner notes");
+    expect(content).toContain("Quick answer guide for the teacher");
+    expect(content.length).toBeGreaterThan(1500);
+  });
+
+  it("includes a colourful subject-relevant science investigation diagram", () => {
+    const content = generateOfflineLessonResource(input);
+    expect(content).toContain("🟦 OBSERVE");
+    expect(content).toContain("🟩 PLAN A FAIR TEST");
+    expect(content).toContain("DRAW A CONCLUSION");
+  });
+
+  it("creates a timed lesson plan and allocates the full lesson duration", () => {
+    const content = generateOfflineLessonResource({ ...input, docType: "Lesson Plans", lessonDuration: 60 });
+    expect(content).toContain("# Lesson Plans");
+    expect(content).toContain("60 minutes");
+    expect(content).toContain("Teaching and learning sequence");
+    expect(content).toContain("Reflection after the lesson");
+  });
+
+  it("uses a mathematics process diagram for mathematics topics", () => {
+    const content = generateOfflineLessonResource({
+      ...input,
+      subject: "Mathematics",
+      additionalInstructions: "Selected topics/sub-strands: Integers; Number lines.",
+    });
+    expect(content).toContain("UNDERSTAND THE PROBLEM");
+    expect(content).toContain("CHECK THE ANSWER");
+  });
+
+  it("provides a usable generic learning diagram when no topics are selected", () => {
+    const content = generateOfflineLessonResource({ ...input, additionalInstructions: "" });
+    expect(content).toContain("CONNECT TO PRIOR KNOWLEDGE");
+    expect(content).toContain("APPLY IN A NEW CONTEXT");
+  });
+});
