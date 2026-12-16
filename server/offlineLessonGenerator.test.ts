@@ -52,7 +52,7 @@ describe("BRITECH Offline Teaching Engine", () => {
 
   it("keeps the timed activity segments within a short lesson period", () => {
     const content = generateOfflineLessonResource({ ...input, docType: "Lesson Plans", lessonDuration: 10 });
-    const rows = [...content.matchAll(/\\| (\\d+) min · (?:Engage|Explain|Practise|Apply|Reflect) \\|/g)];
+    const rows = [...content.matchAll(/\| (\d+) min · (?:Engage|Explain|Practise|Apply|Reflect) \|/g)];
     expect(rows.length).toBe(5);
     expect(rows.reduce((sum, row) => sum + Number(row[1]), 0)).toBe(10);
   });
