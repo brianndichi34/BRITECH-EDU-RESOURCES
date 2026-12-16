@@ -171,7 +171,7 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
     : [`${input.subject} curriculum focus (select the exact sub-strands in the curriculum step)`];
   const resources = extractList(details, "Selected learning resources");
   const assessments = extractList(details, "Assessment approaches");
-  const textbooks = extractList(details, "Selected textbook(s)");
+  const textbooks = unique([...extractList(details, "Selected textbook(s)"), ...extractList(details, "Additional textbooks")]);
   const pages = extractField(details, "Textbook page(s)/reference range");\n  const tocEntries = parseTextbookToc(extractRawField(details, "Extracted textbook table of contents"));
   const additionalResources = extractField(details, "Additional available resources");
   const methodologies = extractList(details, "Preferred methodologies");
