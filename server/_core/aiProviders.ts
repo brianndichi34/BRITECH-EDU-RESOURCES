@@ -251,6 +251,11 @@ Include a short note for any cropped, blurred or unreadable portion. Do not repr
 export async function generateTeachingDocument(raw: TeachingDocumentInput) {
   const input=inputSchema.parse(raw), ready=configured();
   if (!ready.length) {
+    if (/scheme|annual teaching plan/i.test(input.docType)) {
+      const automatic = generateAutomaticScheme(input);
+      recordDiagnostic({level:"info",category:"ai",event:"Automatic curriculum scheme generated",message:"No external AI key configured; generated a week-by-week and lesson-by-lesson scheme with the BRITECH Automatic Curriculum Engine."});
+      return automatic;
+    }
     const content = localDocument(input);
     recordDiagnostic({level:"info",category:"ai",event:"Built-in document generated",message:"No external AI key configured; generated with the free built-in template engine."});
     return { content, provider:"Built-in free document generator", model:"local-template-v1" };
