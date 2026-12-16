@@ -41,23 +41,23 @@ function extractList(text: string, label: string): string[] {
 }
 
 function extractRawField(text: string, label: string): string {
-  const startPattern = new RegExp("(?:^|\\\\s)" + escapeRegExp(label) + ":\\\\s*", "i");
+  const startPattern = new RegExp("(?:^|\\s)" + escapeRegExp(label) + ":\\s*", "i");
   const match = startPattern.exec(text);
   if (!match) return "";
   const start = match.index + match[0].length;
   const remainder = text.slice(start);
-  const nextField = new RegExp("\\\\s+(?:" + FIELD_LABELS.map(escapeRegExp).join("|") + "):\\\\s*", "i").exec(remainder);
+  const nextField = new RegExp("\\s+(?:" + FIELD_LABELS.map(escapeRegExp).join("|") + "):\\s*", "i").exec(remainder);
   return remainder.slice(0, nextField ? nextField.index : undefined).trim();
 }
 
 type TextbookTocEntry = { chapter: string; topic: string; pages: string };
 
 function parseTextbookToc(text: string): TextbookTocEntry[] {
-  return text.split(/\\r?\\n/).map(line => line.trim()).filter(Boolean).map(line => {
+  return text.split(/\r?\n/).map(line => line.trim()).filter(Boolean).map(line => {
     const parts = line.split("|").map(part => part.trim());
     if (parts.length < 3) return null;
-    const pages = parts[parts.length - 1].replace(/^(?:pp?\\.?|pages?)\\s*/i, "").trim();
-    if (!/^\\d+(?:\\s*[-–—]\\s*\\d+)?(?:\\s*,\\s*\\d+(?:\\s*[-–—]\\s*\\d+)?)*$/.test(pages)) return null;
+    const pages = parts[parts.length - 1].replace(/^(?:pp?\.?|pages?)\s*/i, "").trim();
+    if (!/^\d+(?:\s*[-–—]\s*\d+)?(?:\s*,\s*\d+(?:\s*[-–—]\s*\d+)?)*$/.test(pages)) return null;
     return { chapter: parts[0], topic: parts.slice(1, -1).join(" — "), pages };
   }).filter((entry): entry is TextbookTocEntry => Boolean(entry));
 }
