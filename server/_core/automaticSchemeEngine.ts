@@ -211,6 +211,10 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
     "_Automatically prepared by BRITECH EDU RESOURCES. Review learning outcomes against the current approved curriculum design before classroom use._",
   ].join("\n");
 
+  if (!content.trim() || content.length < 500 || actualLessons.length === 0) {
+    throw new Error("BRITECH could not build a complete scheme because no teaching lessons were allocated. Check the number of teaching weeks and remove any calendar entries that mark every week as a break, then try again.");
+  }
+
   const checks = [
     { label: "Non-empty scheme content", passed: content.trim().length > 500 && actualLessons.length > 0, detail: `${content.length} characters and ${actualLessons.length} teaching lessons` },
     { label: "Every teaching week allocated", passed: lessons.length === input.weeks && actualLessons.length === plannedTeachingLessons, detail: `${teachingWeekCount} teaching weeks × ${lessonsPerWeek} lessons, with ${breakWeeks.size} interruption week(s)` },
