@@ -6,6 +6,7 @@ import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_
 import { clearDiagnostics, listDiagnostics } from "./_core/diagnostics";
 import { generateTeachingDocument, getAIProviderStatus } from "./_core/aiProviders";
 import { generateQualityTeachingDocument } from "./_core/documentQuality";
+import { generateAutomaticScheme } from "./_core/automaticSchemeEngine";
 import { z } from "zod";
 import { attachMpesaTestCheckout, attachPurchaseCheckout, createDocumentPurchase, createMpesaTestTransaction, failMpesaTestInitiation, getMpesaTestTransaction, getPricingForDocument, getPurchaseStatus, getPurchaseEmailDetails, listMpesaTestTransactions, listPaymentSummary, listDocumentPrices, getSiteAppearance, saveSiteAppearance, upsertDocumentPrice, getPurchaseEmailPreferences, savePurchaseEmailPreferences } from "./db";
 import { getDownloadContent, getMpesaConfigurationStatus, initiateTillStkPush, isMpesaConfigured } from "./_core/mpesa";
@@ -102,6 +103,20 @@ export const appRouter = router({
         })).min(1).max(5),
       }))
       .mutation(({ input }) => extractTextbookContents(input)),
+    generateAutomaticScheme: publicProcedure
+      .input(z.object({
+        level: z.string().min(1).max(50),
+        grade: z.string().min(1).max(30),
+        pathway: z.string().max(60).optional(),
+        subject: z.string().min(1).max(120),
+        docType: z.enum(["Schemes of Work", "Annual Teaching Plans"]),
+        term: z.string().min(1).max(30),
+        weeks: z.number().int().min(1).max(52),
+        teacher: z.string().max(120).optional(),
+        school: z.string().max(160).optional(),
+        additionalInstructions: z.string().max(20000).optional(),
+      }))
+      .mutation(({ input }) => generateAutomaticScheme(input)),
     generate: publicProcedure
       .input(z.object({
         level: z.string().min(1).max(50),
