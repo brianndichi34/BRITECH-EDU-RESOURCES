@@ -37,7 +37,48 @@ function extractField(text: string, label: string): string {
 }
 
 function extractList(text: string, label: string): string[] {
-  return unique(extractField(text, label).split(/[;,\n]+/));
+  return unique(extractField(text, label).split(/[;,\\n]+/));
+}
+
+function extractRawField(text: string, label: string): string {
+  const startPattern = new RegExp("(?:^|\\\\s)" + escapeRegExp(label) + ":\\\\s*", "i");
+  const match = startPattern.exec(text);
+  if (!match) return "";
+  const start = match.index + match[0].length;
+  const remainder = text.slice(start);
+  const nextField = new RegExp("\\\\s+(?:" + FIELD_LABELS.map(escapeRegExp).join("|") + "):\\\\s*", "i").exec(remainder);
+  return remainder.slice(0, nextField ? nextField.index : undefined).trim();
+}
+
+type TextbookTocEntry = { chapter: string; topic: string; pages: string };
+
+function parseTextbookToc(text: string): TextbookTocEntry[] {
+  return text.split(/\\r?\\n/).map(line => line.trim()).filter(Boolean).map(line => {
+    const parts = line.split("|").map(part => part.trim());
+    if (parts.length < 3) return null;
+    const pages = parts[parts.length - 1].replace(/^(?:pp?\\.?|pages?)\\s*/i, "").trim();
+    if (!/^\\d+(?:\\s*[-–—]\\s*\\d+)?(?:\\s*,\\s*\\d+(?:\\s*[-–—]\\s*\\d+)?)*$/.test(pages)) return null;
+    return { chapter: parts[0], topic: parts.slice(1, -1).join(" — "), pages };
+  }).filter((entry): entry is TextbookTocEntry => Boolean(entry));
+}
+
+function matchTextbookTopic(topic: string, entries: TextbookTocEntry[]): TextbookTocEntry | undefined {
+  const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const ignored = new Set(["and", "the", "of", "in", "to", "for", "with", "an", "a", "introduction"]);
+  const target = normalize(topic);
+  const targetWords = target.split(" ").filter(word => word.length > 2 && !ignored.has(word));
+  if (!targetWords.length) return undefined;
+  const ranked = entries.map(entry => {
+    const label = normalize(entry.topic);
+    const combined = normalize(entry.chapter + " " + entry.topic);
+    const words = new Set(combined.split(" ").filter(word => word.length > 2 && !ignored.has(word)));
+    const overlap = targetWords.filter(word => words.has(word)).length;
+    const score = label.includes(target) || target.includes(label) ? 1 : overlap / targetWords.length;
+    return { entry, score };
+  }).filter(item => item.score >= (targetWords.length === 1 ? 1 : 0.6)).sort((a, b) => b.score - a.score);
+  if (!ranked.length) return undefined;
+  if (ranked.length > 1 && ranked[0].score === ranked[1].score && ranked[0].entry.pages !== ranked[1].entry.pages) return undefined;
+  return ranked[0].entry;
 }
 
 function table(headers: string[], rows: string[][]) {
@@ -131,7 +172,7 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
   const resources = extractList(details, "Selected learning resources");
   const assessments = extractList(details, "Assessment approaches");
   const textbooks = extractList(details, "Selected textbook(s)");
-  const pages = extractField(details, "Textbook page(s)/reference range");
+  const pages = extractField(details, "Textbook page(s)/reference range");\n  const tocEntries = parseTextbookToc(extractRawField(details, "Extracted textbook table of contents"));
   const additionalResources = extractField(details, "Additional available resources");
   const methodologies = extractList(details, "Preferred methodologies");
   const calendar = extractField(details, "Calendar dates");
@@ -161,13 +202,19 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
       const topic = topicSequence[topicIndex] || topicSequence[0];
       const strandIndex = Math.min(strands.length - 1, Math.floor(topicIndex * strands.length / topicSequence.length));
       const lessonNumber = lessonIndex + 1;
-      const resourceList = [
-        ...textbooks,
-        ...(pages ? [`Teacher-supplied page reference: ${pages}`] : []),
+      const matchedToc = matchTextbookTopic(topic, tocEntries);
+      const textbookReferences = textbooks.map((book, index) => {
+        if (index === 0 && matchedToc) {
+          return `${book} — ${matchedToc.chapter}: ${matchedToc.topic}, pp. ${matchedToc.pages}`;
+        }
+        if (index === 0 && pages) return `${book} — teacher-supplied reference, ${pages}`;
+        return book;
+      });
+      const resourceList = unique([
+        ...textbookReferences,
         ...resources,
-        ...(additionalResources ? [additionalResources] : []),
-        "Current curriculum design; learner materials; locally available safe materials",
-      ];
+        ...additionalResources.split(/[;,\\n]+/),
+      ]);
       lessons.push({
         week,
         lesson: lessonNumber,
