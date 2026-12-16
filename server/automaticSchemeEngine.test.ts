@@ -74,4 +74,23 @@ describe("BRITECH Automatic Curriculum Engine", () => {
     expect(result.content).toContain("| 4 |  |  | END TERM EXAMS |");
     expect(result.quality.checks.every(check => check.passed)).toBe(true);
   });
+  it("always returns a populated lesson table when optional planning settings are omitted", () => {
+    const result = generateAutomaticScheme({
+      ...baseInput,
+      additionalInstructions: "Selected strands: Scientific Investigation. Selected topics/sub-strands: Laboratory safety; Scientific tools. Lessons per week: 2.",
+    });
+    expect(result.content.trim().length).toBeGreaterThan(500);
+    expect(result.content).toContain("Laboratory safety");
+    expect(result.content).toContain("Scientific tools");
+    expect(result.content).toContain("| WK | LSN | STRAND | SUB-STRAND | OBJECTIVES | ACTIVITIES | KEY INQUIRY Q. | T/L AIDS | ASSESSMENT | REMARKS |");
+    expect(result.quality.checks.find(check => check.label === "Non-empty scheme content")?.passed).toBe(true);
+  });
+
+  it("rejects a term with only interruption weeks instead of returning an empty scheme", () => {
+    expect(() => generateAutomaticScheme({
+      ...baseInput,
+      weeks: 1,
+      additionalInstructions: "Selected strands: Scientific Investigation. Selected topics/sub-strands: Laboratory safety. Lessons per week: 2. Starting week: 1. Calendar dates: Week 1: Midterm break.",
+    })).toThrow(/no teaching lessons were allocated/i);
+  });
 });

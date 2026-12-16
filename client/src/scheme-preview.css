@@ -288,3 +288,48 @@
   .wizard-step-label { font-size: 8px; }
   .review-summary-grid { grid-template-columns: 1fr; }
 }
+
+
+/* Simplified, progressive document creation */
+.wizard-optional {
+  width: 100%;
+  margin: 10px 0;
+  padding: 12px 14px;
+  border: 1px solid #dce8e1;
+  border-radius: 12px;
+  background: #fbfdfb;
+}
+.wizard-optional > summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #176b56;
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 1.45;
+  cursor: pointer;
+  list-style-position: outside;
+}
+.wizard-optional[open] > summary {
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #e5eee8;
+}
+.wizard-optional > .field,
+.wizard-optional > .form-grid {
+  margin-top: 12px;
+}
+.wizard-guidance {
+  margin: 0 0 12px;
+  padding: 11px 13px;
+  border-left: 3px solid #0e91a8;
+  border-radius: 7px;
+  background: #f0f8fa;
+  color: #365a64;
+  font-size: 11px;
+  line-height: 1.55;
+}
+@media (max-width: 700px) {
+  .wizard-optional { padding: 11px; }
+  .wizard-optional > summary { font-size: 11px; }
+}

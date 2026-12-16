@@ -2,7 +2,7 @@ import type { TeachingDocumentInput } from "./aiProviders";
 
 type SchemeLesson = {
   week: number;
-  lesson: number | string;
+  lesson: number | "";
   strand: string;
   topic: string;
   outcome: string;
@@ -14,74 +14,141 @@ type SchemeLesson = {
 };
 
 const clean = (value: string) => value.replace(/[|\r\n]+/g, " ").replace(/\s+/g, " ").trim();
-const listFrom = (value: string | undefined, fallback: string[]) =>
-  (value || "").split(/[;,\n]+/).map(clean).filter(Boolean).filter((item, index, all) => all.indexOf(item) === index).length
-    ? (value || "").split(/[;,\n]+/).map(clean).filter(Boolean).filter((item, index, all) => all.indexOf(item) === index)
-    : fallback;
+const unique = (items: string[]) => items.map(clean).filter(Boolean).filter((item, index, all) => all.indexOf(item) === index);
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const FIELD_LABELS = [
+  "Selected strands", "Selected topics/sub-strands", "Final topic to cover up to",
+  "Additional curriculum scope", "Academic year", "Lessons per week", "Lesson duration",
+  "Starting week", "Calendar dates", "Selected learning resources", "Selected textbook(s)",
+  "Textbook page(s)/reference range", "Additional textbooks", "Extracted textbook table of contents",
+  "Additional available resources", "Preferred methodologies", "Assessment approaches",
+  "Core competencies", "PCIs and values", "Layout",
+];
+
+function extractField(text: string, label: string): string {
+  const startPattern = new RegExp("(?:^|\\s)" + escapeRegExp(label) + ":\\s*", "i");
+  const match = startPattern.exec(text);
+  if (!match) return "";
+  const start = match.index + match[0].length;
+  const remainder = text.slice(start);
+  const nextField = new RegExp("\\s+(?:" + FIELD_LABELS.map(escapeRegExp).join("|") + "):\\s*", "i").exec(remainder);
+  return clean(remainder.slice(0, nextField ? nextField.index : undefined)).replace(/[.;]+$/, "").trim();
+}
 
 function extractList(text: string, label: string): string[] {
-  const match = text.match(new RegExp(label + ":\\s*([\\s\\S]*?)(?:\\.\\s*(?:Selected|Final|Additional|Academic|Lessons|Lesson|Starting|Calendar|School|Available|Preferred|Assessment|Core|PCIs|Layout|Textbook)|$)", "i"));
-  return match?.[1] ? match[1].split(/[;,\n]+/).map(clean).filter(Boolean) : [];
+  return unique(extractField(text, label).split(/[;,\n]+/));
 }
 
 function table(headers: string[], rows: string[][]) {
   return [
     `| ${headers.join(" | ")} |`,
     `| ${headers.map(() => "---").join(" | ")} |`,
-    ...rows.map(row => `| ${row.map(clean).join(" | ")} |`),
+    ...rows.map(row => `| ${row.map(value => clean(value)).join(" | ")} |`),
   ].join("\n");
 }
 
-function lessonActivities(topic: string, subject: string, lesson: number) {
+function lessonActivities(topic: string, subject: string, lesson: number, methodology: string[]) {
+  const approach = methodology.length ? methodology[lesson % methodology.length].toLowerCase() : "guided group work";
   const sequences = [
-    ["Teacher introduces " + topic.toLowerCase() + " using a familiar Kenyan home or school example.", "Learners brainstorm prior knowledge and share ideas in pairs.", "Groups record key observations and report one finding."],
-    ["Teacher demonstrates a process related to " + topic.toLowerCase() + " using available materials.", "Learners observe, ask questions and record the important steps.", "Pairs explain the process using subject vocabulary."],
-    ["Teacher guides groups through an investigation on " + topic.toLowerCase() + ".", "Learners handle materials, collect evidence and discuss results.", "Groups present findings and respond to peer questions."],
-    ["Teacher presents a real-life problem involving " + topic.toLowerCase() + ".", "Learners suggest solutions, justify choices and apply the concept.", "Learners compare solutions and receive formative feedback."],
-    ["Teacher gives a differentiated task on " + topic.toLowerCase() + ".", "Learners complete individual or collaborative practice.", "Learners peer-assess, correct errors and reflect on learning."],
+    [
+      `Teacher introduces ${topic.toLowerCase()} through a familiar Kenyan home, school or community example.`,
+      `Learners share prior knowledge, ask questions and record what they already know about ${topic.toLowerCase()}.`,
+      `Pairs identify new ideas and report one observation to the class.`,
+    ],
+    [
+      `Teacher models an example or process connected to ${topic.toLowerCase()} and explains the key steps.`,
+      `Learners observe, ask questions and practise the steps using locally available materials.`,
+      `Learners explain their method to a partner and correct errors using feedback.`,
+    ],
+    [
+      `Teacher organises ${approach} focused on ${topic.toLowerCase()}.`,
+      `Learners investigate, sort information or complete a practical task and record evidence.`,
+      `Groups present findings and respond to questions from classmates.`,
+    ],
+    [
+      `Teacher presents a real-life problem that requires learners to apply ${topic.toLowerCase()}.`,
+      `Learners suggest possible solutions, justify their choices and complete a guided application task.`,
+      `Learners compare solutions and explain what they have learned.`,
+    ],
+    [
+      `Teacher gives a short individual task to check understanding of ${topic.toLowerCase()}.`,
+      `Learners complete the task independently, then use a checklist or peer discussion to review their work.`,
+      `Teacher gives targeted feedback and learners record one area for improvement.`,
+    ],
   ];
-  return sequences[(lesson - 1) % sequences.length].map((item, index) => (index + 1) + ". " + item).join("<br>");
+  return sequences[(lesson - 1) % sequences.length].map((item, index) => `${index + 1}. ${item}`).join("<br>");
 }
 
 function objectiveFor(topic: string, lesson: number, grade: string, subject: string, isIntegers: boolean) {
   if (isIntegers) {
-    const outcomes = ["identify integers in different situations", "represent integers on a number line in different situations", "carry out addition and subtraction of integers on a number line in real-life situations", "compare and order integers using a number line", "solve contextual problems involving addition and subtraction of integers", "use print or digital resources to extend learning about integers and reflect on their use in daily life"];
-    return ["By the end of the lesson, the learner should be able to:", "1. " + outcomes[(lesson - 1) % outcomes.length] + ".", "2. explain the steps used and communicate mathematical reasoning.", "3. apply the concept to an appropriate real-life situation."].join("<br>");
+    const outcomes = [
+      "identify integers in different situations",
+      "represent integers on a number line in different situations",
+      "carry out addition and subtraction of integers on a number line in real-life situations",
+      "compare and order integers using a number line",
+      "solve contextual problems involving addition and subtraction of integers",
+      "use print or digital resources to extend learning about integers and reflect on their use in daily life",
+    ];
+    return [
+      "By the end of the lesson, the learner should be able to:",
+      `1. ${outcomes[(lesson - 1) % outcomes.length]}.`,
+      "2. explain the steps used and communicate mathematical reasoning.",
+      "3. apply the concept to an appropriate real-life situation.",
+    ].join("<br>");
   }
   const verbs = ["identify and describe", "explain and illustrate", "demonstrate", "apply", "compare and justify"];
-  const focus = verbs[(lesson - 1) % verbs.length];
-  return ["By the end of the lesson, the learner should be able to:", "1. " + focus + " " + topic.toLowerCase() + " using relevant subject vocabulary.", "2. demonstrate understanding of " + topic.toLowerCase() + " through a guided task or example.", "3. apply the knowledge or skill to a familiar " + grade.toLowerCase() + " " + subject.toLowerCase() + " context."].join("<br>");
+  return [
+    "By the end of the lesson, the learner should be able to:",
+    `1. ${verbs[(lesson - 1) % verbs.length]} ${topic.toLowerCase()} using relevant subject vocabulary.`,
+    `2. demonstrate understanding of ${topic.toLowerCase()} through a guided task or example.`,
+    `3. apply the knowledge or skill to a familiar ${grade.toLowerCase()} ${subject.toLowerCase()} context.`,
+  ].join("<br>");
 }
 
 export function generateAutomaticScheme(input: TeachingDocumentInput) {
   const details = input.additionalInstructions || "";
-  const lessonsPerWeek = Math.max(1, Math.min(20, Number(details.match(/Lessons per week:\s*(\d+)/i)?.[1] || 5)));
-  const startWeek = Math.max(1, Math.min(52, Number(details.match(/Starting week:\s*(\d+)/i)?.[1] || 1)));
+  const lessonsPerWeek = Math.max(1, Math.min(20, Number(extractField(details, "Lessons per week") || 5)));
+  const startWeek = Math.max(1, Math.min(52, Number(extractField(details, "Starting week") || 1)));
   const selectedStrands = extractList(details, "Selected strands");
   const selectedTopics = extractList(details, "Selected topics/sub-strands");
-  const scopeMatch = details.match(/Additional curriculum scope:\s*([\s\S]*?)(?:\. Academic year:|$)/i);
-  const scopeTopics = scopeMatch?.[1] && !/teacher to confirm/i.test(scopeMatch[1])
-    ? scopeMatch[1].split(/[;,\n]+/).map(clean).filter(Boolean)
+  const scopeValue = extractField(details, "Additional curriculum scope");
+  const scopeTopics = scopeValue && !/teacher to confirm|complete term coverage/i.test(scopeValue)
+    ? unique(scopeValue.split(/[;,\n]+/))
     : [];
-  const finalTopic = details.match(/Final topic to cover up to:\s*([^.]+)/i)?.[1]?.trim();
-  const strands = listFrom(selectedStrands.join("; "), ["Teacher-selected strand — confirm against the current curriculum design"]);
-  const topics = listFrom([...selectedTopics, ...scopeTopics, ...(finalTopic && !/teacher to specify|final topic for this term/i.test(finalTopic) ? [finalTopic] : [])].join("; "), ["Teacher-selected sub-strand — add the approved curriculum scope"]);
-  const topicSequence = topics.filter((topic, index) => topics.indexOf(topic) === index);
+  const finalTopic = extractField(details, "Final topic to cover up to");
+  const strands = selectedStrands.length
+    ? selectedStrands
+    : [`Teacher-selected ${input.subject} strand (confirm against the current curriculum design)`];
+  const topics = unique([
+    ...selectedTopics,
+    ...scopeTopics,
+    ...(finalTopic && !/teacher to specify|final topic for this term|let britech determine/i.test(finalTopic) ? [finalTopic] : []),
+  ]);
+  const topicSequence = topics.length
+    ? topics
+    : [`${input.subject} curriculum focus (select the exact sub-strands in the curriculum step)`];
   const resources = extractList(details, "Selected learning resources");
   const assessments = extractList(details, "Assessment approaches");
   const textbooks = extractList(details, "Selected textbook(s)");
-  const calendar = details.match(/Calendar dates:\s*([^.]+)/i)?.[1]?.trim();
+  const pages = extractField(details, "Textbook page(s)/reference range");
+  const additionalResources = extractField(details, "Additional available resources");
+  const methodologies = extractList(details, "Preferred methodologies");
+  const calendar = extractField(details, "Calendar dates");
   const breakWeeks = new Map<number, string>();
-  for (const match of (calendar || "").matchAll(/(?:Week|Wk)\s*(\d+)\s*:\s*([^;,]+)/gi)) {
+  for (const match of calendar.matchAll(/(?:Week|Wk)\s*(\d+)\s*:\s*([^;,]+)/gi)) {
     const weekNumber = Number(match[1]);
-    if (Number.isInteger(weekNumber) && weekNumber >= 1 && weekNumber <= 52) breakWeeks.set(weekNumber, clean(match[2]));
+    if (Number.isInteger(weekNumber) && weekNumber >= startWeek && weekNumber < startWeek + input.weeks) {
+      breakWeeks.set(weekNumber, clean(match[2]));
+    }
   }
-  const teachingWeekCount = Math.max(0, input.weeks - breakWeeks.size);
+  const teachingWeekCount = input.weeks - breakWeeks.size;
   const plannedTeachingLessons = teachingWeekCount * lessonsPerWeek;
-  const academicYear = details.match(/Academic year:\s*([^.]+)/i)?.[1]?.trim() || "To be confirmed";
+  const academicYear = extractField(details, "Academic year") || String(new Date().getFullYear());
   const isIntegers = input.grade === "Grade 8" && input.subject.toLowerCase() === "mathematics" && topicSequence.some(topic => /integer/i.test(topic));
   const lessons: SchemeLesson[] = [];
   let globalIndex = 0;
+
   for (let weekIndex = 0; weekIndex < input.weeks; weekIndex++) {
     const week = startWeek + weekIndex;
     const interruption = breakWeeks.get(week);
@@ -91,59 +158,87 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
     }
     for (let lessonIndex = 0; lessonIndex < lessonsPerWeek; lessonIndex++) {
       const topicIndex = Math.min(topicSequence.length - 1, Math.floor(globalIndex * topicSequence.length / Math.max(1, plannedTeachingLessons)));
-      const topic = topicSequence[topicIndex];
-      const strand = strands[Math.min(strands.length - 1, Math.floor(topicIndex * strands.length / topicSequence.length))];
-      const lesson = lessonIndex + 1;
+      const topic = topicSequence[topicIndex] || topicSequence[0];
+      const strandIndex = Math.min(strands.length - 1, Math.floor(topicIndex * strands.length / topicSequence.length));
+      const lessonNumber = lessonIndex + 1;
+      const resourceList = [
+        ...textbooks,
+        ...(pages ? [`Teacher-supplied page reference: ${pages}`] : []),
+        ...resources,
+        ...(additionalResources ? [additionalResources] : []),
+        "Current curriculum design; learner materials; locally available safe materials",
+      ];
       lessons.push({
-        week, lesson, strand, topic,
+        week,
+        lesson: lessonNumber,
+        strand: strands[strandIndex] || strands[0],
+        topic,
         outcome: objectiveFor(topic, globalIndex + 1, input.grade, input.subject, isIntegers),
-        inquiry: "How can " + topic.toLowerCase() + " help us understand or solve a question in our " + input.subject.toLowerCase() + " learning and everyday life?",
-        experiences: lessonActivities(topic, input.subject, lesson),
-        resources: [textbooks.join("; "), resources.join("; "), "Current curriculum design; learner materials; locally available materials"].filter(Boolean).join("<br>"),
-        assessment: ["Observation of learner participation and practical performance", assessments.join(", ") || "Oral questions and a short written or practical task", "Review learner responses and work for evidence of " + topic.toLowerCase() + "."].map((item, index) => (index + 1) + ". " + item).join("<br>"),
+        inquiry: `How can ${topic.toLowerCase()} help us understand or solve a question in ${input.subject.toLowerCase()} and everyday life?`,
+        experiences: lessonActivities(topic, input.subject, lessonNumber, methodologies),
+        resources: unique(resourceList).join("<br>"),
+        assessment: [
+          "Observation of learner participation and practical performance",
+          assessments.join(", ") || "Oral questions and a short written or practical task",
+          `Review learner responses and work for evidence of ${topic.toLowerCase()}.`,
+        ].map((item, index) => `${index + 1}. ${item}`).join("<br>"),
         remarks: "",
       });
       globalIndex++;
     }
   }
-  const rows = lessons.map(row => [String(row.week), String(row.lesson), row.strand, row.topic, row.outcome, row.experiences, row.inquiry, row.resources, row.assessment, row.remarks]);
+
+  const actualLessons = lessons.filter(item => item.lesson !== "");
   const headers = ["WK", "LSN", "STRAND", "SUB-STRAND", "OBJECTIVES", "ACTIVITIES", "KEY INQUIRY Q.", "T/L AIDS", "ASSESSMENT", "REMARKS"];
-  const termLabel = input.term.replace(/^Term\\s*/i, "TERM ");
+  const rows = lessons.map(row => [
+    String(row.week), String(row.lesson), row.strand, row.topic, row.outcome,
+    row.experiences, row.inquiry, row.resources, row.assessment, row.remarks,
+  ]);
+  const termLabel = input.term.replace(/^Term\s*/i, "TERM ");
   const content = [
     "# SCHEME OF WORK",
-    "**" + input.subject.toUpperCase() + "**",
-    "**" + input.grade.toUpperCase() + "  " + academicYear + "**",
-    "**" + termLabel.toUpperCase() + "**",
-    "**" + (input.school || "SCHOOL NAME TO BE ENTERED").toUpperCase() + "**",
+    `**${input.subject.toUpperCase()}**`,
+    `**${input.grade.toUpperCase()}  ${academicYear}**`,
+    `**${termLabel.toUpperCase()}**`,
+    `**${(input.school || "SCHOOL NAME TO BE ENTERED").toUpperCase()}**`,
     "",
-    "_Signatories: Off · Teacher details: Off — change these in Profile → Scheme Preferences_",
+    `_Teacher: ${input.teacher || "Not specified"} · Signatories: Off — change these in Profile → Scheme Preferences_`,
     "",
     table(headers, rows),
     "",
-    "_Teaching plan: " + input.weeks + " weeks · " + lessonsPerWeek + " lessons per week · " + lessons.length + " planned lessons. School calendar: " + (calendar || "Teacher to confirm actual dates and interruptions") + "._",
+    `_Teaching plan: ${input.weeks} weeks · ${lessonsPerWeek} lessons per week · ${actualLessons.length} planned lessons · ${breakWeeks.size} interruption week(s). School calendar: ${calendar || "Teacher to confirm actual dates and interruptions"}._`,
     "",
     "_Automatically prepared by BRITECH EDU RESOURCES. Review learning outcomes against the current approved curriculum design before classroom use._",
   ].join("\n");
+
+  if (!content.trim() || content.length < 500 || actualLessons.length === 0) {
+    throw new Error("BRITECH could not build a complete scheme because no teaching lessons were allocated. Check the number of teaching weeks and remove any calendar entries that mark every week as a break, then try again.");
+  }
+
+  const checks = [
+    { label: "Non-empty scheme content", passed: content.trim().length > 500 && actualLessons.length > 0, detail: `${content.length} characters and ${actualLessons.length} teaching lessons` },
+    { label: "Every teaching week allocated", passed: new Set(lessons.map(item => item.week)).size === input.weeks && actualLessons.length === plannedTeachingLessons, detail: `${teachingWeekCount} teaching weeks × ${lessonsPerWeek} lessons, with ${breakWeeks.size} interruption week(s)` },
+    { label: "Selected topics distributed", passed: topicSequence.length > 0 && actualLessons.every(item => Boolean(item.topic)), detail: `${topicSequence.length} curriculum topic(s) mapped across ${actualLessons.length} lessons` },
+    { label: "Strands mapped to lessons", passed: strands.length > 0 && actualLessons.every(item => Boolean(item.strand)), detail: `${strands.length} strand(s) available for lesson mapping` },
+    { label: "Learning activities included", passed: actualLessons.every(item => item.experiences.length > 40), detail: "Teacher and learner actions appear in every lesson" },
+    { label: "Assessment included", passed: actualLessons.every(item => item.assessment.length > 20), detail: "Assessment evidence appears in every lesson" },
+    { label: "Teacher remarks left blank", passed: lessons.every(item => item.remarks === ""), detail: "Remarks cells are intentionally empty for teacher completion" },
+    { label: "Objectives use the required lesson wording", passed: actualLessons.every(item => item.outcome.startsWith("By the end of the lesson, the learner should be able to:")), detail: "Each lesson has measurable learner-centred objectives" },
+  ];
+  const passed = checks.filter(check => check.passed).length;
   return {
     content,
     provider: "BRITECH Automatic Curriculum Engine",
-    model: "curriculum-sequencer-v1",
+    model: "curriculum-sequencer-v2",
     quality: {
-      score: 100,
-      passed: 8,
-      total: 8,
+      score: Math.round((passed / checks.length) * 100),
+      passed,
+      total: checks.length,
       repaired: false,
-      note: "Deterministic curriculum sequencing checks passed. Teacher review of official outcome wording remains required.",
-      checks: [
-        { label: "Every teaching week allocated", passed: lessons.filter(item => item.lesson !== "").length === plannedTeachingLessons, detail: `${teachingWeekCount} teaching weeks × ${lessonsPerWeek} lessons, with ${breakWeeks.size} interruption week(s)` },
-        { label: "Selected topics distributed", passed: topicSequence.length > 0 && plannedTeachingLessons > 0, detail: `${topicSequence.length} selected topics across ${plannedTeachingLessons} lessons` },
-        { label: "Strands mapped to lessons", passed: strands.length > 0, detail: `${strands.length} selected strands` },
-        { label: "Learning activities included", passed: lessons.filter(item => item.lesson !== "").every(item => item.experiences.length > 40), detail: "Teacher and learner actions" },
-        { label: "Assessment included", passed: lessons.filter(item => item.lesson !== "").every(item => item.assessment.length > 20), detail: "Evidence per lesson" },
-        { label: "Teacher remarks left blank", passed: lessons.every(item => item.remarks === ""), detail: "Remarks cells are intentionally empty for teacher completion" },
-        { label: "No invented calendar dates", passed: true, detail: "Dates are left to teacher input" },
-        { label: "Objectives use the required lesson wording", passed: lessons.filter(item => item.lesson !== "").every(item => item.outcome.startsWith("By the end of the lesson, the learner should be able to:")), detail: "Each lesson has measurable learner-centred objectives" },
-      ],
+      note: checks.every(check => check.passed)
+        ? "A complete lesson-by-lesson scheme was prepared. Teacher review of official curriculum wording remains required."
+        : "The scheme did not pass every completeness check. Review the highlighted checks and complete the curriculum selections before use.",
+      checks,
     },
   };
 }
