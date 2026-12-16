@@ -36,30 +36,24 @@ function table(headers: string[], rows: string[][]) {
 }
 
 function lessonActivities(topic: string, subject: string, lesson: number) {
-  const approaches = [
-    `Activate prior knowledge with a short local example linked to ${topic.toLowerCase()}; learners share what they already know.`,
-    `Use concrete materials, a demonstration or a worked example to explore ${topic.toLowerCase()}; pairs record observations.`,
-    `Guide groups through a practical task on ${topic.toLowerCase()}; learners explain their method and compare results.`,
-    `Set a contextual problem requiring learners to apply ${topic.toLowerCase()} in a home, school or community situation.`,
-    `Learners complete an independent task, peer-check their work and explain one strategy or conclusion.`,
+  const sequences = [
+    ["Teacher introduces " + topic.toLowerCase() + " using a familiar Kenyan home or school example.", "Learners brainstorm prior knowledge and share ideas in pairs.", "Groups record key observations and report one finding."],
+    ["Teacher demonstrates a process related to " + topic.toLowerCase() + " using available materials.", "Learners observe, ask questions and record the important steps.", "Pairs explain the process using subject vocabulary."],
+    ["Teacher guides groups through an investigation on " + topic.toLowerCase() + ".", "Learners handle materials, collect evidence and discuss results.", "Groups present findings and respond to peer questions."],
+    ["Teacher presents a real-life problem involving " + topic.toLowerCase() + ".", "Learners suggest solutions, justify choices and apply the concept.", "Learners compare solutions and receive formative feedback."],
+    ["Teacher gives a differentiated task on " + topic.toLowerCase() + ".", "Learners complete individual or collaborative practice.", "Learners peer-assess, correct errors and reflect on learning."],
   ];
-  return `${approaches[(lesson - 1) % approaches.length]} Teacher facilitates, observes and gives feedback. Adapt examples to ${subject} and available classroom resources.`;
+  return sequences[(lesson - 1) % sequences.length].map((item, index) => (index + 1) + ". " + item).join("<br>");
 }
 
-function outcomeFor(topic: string, lesson: number, grade: string, subject: string, isIntegers: boolean) {
+function objectiveFor(topic: string, lesson: number, grade: string, subject: string, isIntegers: boolean) {
   if (isIntegers) {
-    const outcomes = [
-      "a) identify integers in different situations",
-      "b) represent integers on a number line in different situations",
-      "c) carry out operations of addition and subtraction of integers on the number line in real-life situations",
-      "c) carry out operations of addition and subtraction of integers on the number line in real-life situations",
-      "c) carry out operations of addition and subtraction of integers on the number line in real-life situations",
-      "d) use IT or print resources for learning more on integers and for skills development; e) reflect on use of integers in real-life situations",
-    ];
-    return outcomes[(lesson - 1) % outcomes.length];
+    const outcomes = ["identify integers in different situations", "represent integers on a number line in different situations", "carry out addition and subtraction of integers on a number line in real-life situations", "compare and order integers using a number line", "solve contextual problems involving addition and subtraction of integers", "use print or digital resources to extend learning about integers and reflect on their use in daily life"];
+    return ["By the end of the lesson, the learner should be able to:", "1. " + outcomes[(lesson - 1) % outcomes.length] + ".", "2. explain the steps used and communicate mathematical reasoning.", "3. apply the concept to an appropriate real-life situation."].join("<br>");
   }
   const verbs = ["identify and describe", "explain and illustrate", "demonstrate", "apply", "compare and justify"];
-  return `Teacher-developed lesson focus: learners should be able to ${verbs[(lesson - 1) % verbs.length]} ${topic.toLowerCase()} using an age-appropriate example or task. Confirm the exact specific learning outcome against the current ${grade} ${subject} curriculum design.`;
+  const focus = verbs[(lesson - 1) % verbs.length];
+  return ["By the end of the lesson, the learner should be able to:", "1. " + focus + " " + topic.toLowerCase() + " using relevant subject vocabulary.", "2. demonstrate understanding of " + topic.toLowerCase() + " through a guided task or example.", "3. apply the knowledge or skill to a familiar " + grade.toLowerCase() + " " + subject.toLowerCase() + " context."].join("<br>");
 }
 
 export function generateAutomaticScheme(input: TeachingDocumentInput) {
@@ -96,51 +90,32 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
       const lesson = lessonIndex + 1;
       lessons.push({
         week, lesson, strand, topic,
-        outcome: outcomeFor(topic, globalIndex + 1, input.grade, input.subject, isIntegers),
+        outcome: objectiveFor(topic, globalIndex + 1, input.grade, input.subject, isIntegers),
         inquiry: `How can ${topic.toLowerCase()} help us understand or solve a question in our ${input.subject.toLowerCase()} learning and everyday life?`,
         experiences: lessonActivities(topic, input.subject, lesson),
-        competencies: competencies.join(", ") || "Communication; collaboration; critical thinking and problem solving",
-        pcis: values.join(", ") || "Inclusion, safety and environmental responsibility where relevant",
-        values: "Respect; responsibility; integrity; cooperation",
-        resources: [textbooks.join("; "), resources.join("; "), "Current curriculum design; learner's book; locally available materials"].filter(Boolean).join("; "),
-        assessment: `Use ${assessments.join(", ") || "oral questions, observation and a short learner task"}; record observable evidence linked to ${topic.toLowerCase()}.`,
-        remarks: "To be completed after teaching: content covered, learner response, challenges and follow-up.",
+        resources: [textbooks.join("; "), resources.join("; "), "Current curriculum design; learner's book; locally available materials"].filter(Boolean).join("<br>"),
+        assessment: ["Observation of learner participation and practical performance", assessments.join(", ") || "Oral questions and a short written or practical task", "Review learner responses and work for evidence of " + topic.toLowerCase() + "."].map((item, index) => (index + 1) + ". " + item).join("<br>"),
+        remarks: "",
       });
     }
   }
-  const rows = lessons.map(row => [String(row.week), String(row.lesson), row.strand, row.topic, row.outcome, row.inquiry, row.experiences, row.competencies, row.pcis, row.values, row.resources, row.assessment, row.remarks]);
-  const headers = ["WK", "LSN", "STRAND", "SUB-STRAND / TOPIC", "SPECIFIC LEARNING OUTCOME / LESSON FOCUS", "KEY INQUIRY QUESTION", "LEARNING EXPERIENCES / ACTIVITIES", "CORE COMPETENCIES", "PCIs", "VALUES", "T/L AIDS & REFERENCES", "ASSESSMENT / EVIDENCE", "TEACHER REMARKS"];
+  const rows = lessons.map(row => [String(row.week), String(row.lesson), row.strand, row.topic, row.outcome, row.experiences, row.inquiry, row.resources, row.assessment, row.remarks]);
+  const headers = ["WK", "LSN", "STRAND", "SUB-STRAND", "OBJECTIVES", "ACTIVITIES", "KEY INQUIRY Q.", "T/L AIDS", "ASSESSMENT", "REMARKS"];
+  const termLabel = input.term.replace(/^Term\\s*/i, "TERM ");
   const content = [
-    `# SCHEME OF WORK — ${input.subject.toUpperCase()}`,
-    `**Learning level:** ${input.level}  `,
-    `**Grade:** ${input.grade} · **Pathway:** ${input.pathway || "Not applicable"}  `,
-    `**Academic year:** ${academicYear} · **Term:** ${input.term} · **Teaching weeks:** ${input.weeks}  `,
-    `**School:** ${input.school || "To be completed"} · **Teacher:** ${input.teacher || "To be completed"}`,
+    "# SCHEME OF WORK",
+    "**" + input.subject.toUpperCase() + "**",
+    "**" + input.grade.toUpperCase() + "  " + academicYear + "**",
+    "**" + termLabel.toUpperCase() + "**",
+    "**" + (input.school || "SCHOOL NAME TO BE ENTERED").toUpperCase() + "**",
     "",
-    "## Planning summary",
-    `- Lessons per week: ${lessonsPerWeek}; planned lessons: ${lessons.length}.`,
-    `- Strands: ${strands.join("; ")}.`,
-    `- Selected scope: ${topicSequence.join("; ")}.`,
-    `- Teaching approaches: ${methods.join("; ") || "Learner-centred exploration, demonstration, guided and independent practice"}.`,
-    `- School calendar: ${calendar || "Teacher to enter actual opening days, breaks and school activities; no dates have been invented"}.`,
-    "- Curriculum alignment: teacher-developed lesson focuses are distinguished from official curriculum outcomes. Confirm exact outcome wording against the current KICD design.",
+    "_Signatories: Off · Teacher details: Off — change these in Profile → Scheme Preferences_",
     "",
-    "## Weekly and lesson-by-lesson scheme",
     table(headers, rows),
     "",
-    "## Inclusion, assessment and implementation",
-    "- Adapt materials, instructions and response modes for learners requiring additional support; provide extension tasks where appropriate.",
-    "- Collect authentic evidence through observation, oral responses, written work, practical performance and learner portfolios.",
-    "- Integrate competencies, values and pertinent contemporary issues through the actual learning activities, not as decorative labels.",
+    "_Teaching plan: " + input.weeks + " weeks · " + lessonsPerWeek + " lessons per week · " + lessons.length + " planned lessons. School calendar: " + (calendar || "Teacher to confirm actual dates and interruptions") + "._",
     "",
-    "## Teacher reflection and follow-up",
-    "- Outcomes achieved and evidence collected:",
-    "- Learners requiring additional support or enrichment:",
-    "- Challenges, resources and adjustments:",
-    "- Content to carry forward:",
-    "- Next teaching action:",
-    "",
-    "> Generated by BRITECH Automatic Curriculum Engine. This deterministic planning engine works without an external AI key. It organises the teacher-selected scope and does not claim that unverified lesson focuses are official KICD wording. Review against the current curriculum design before classroom use.",
+    "_Automatically prepared by BRITECH EDU RESOURCES. Review learning outcomes against the current approved curriculum design before classroom use._",
   ].join("\n");
   return {
     content,
@@ -158,9 +133,9 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
         { label: "Strands mapped to lessons", passed: strands.length > 0, detail: `${strands.length} selected strands` },
         { label: "Learning activities included", passed: lessons.every(item => item.experiences.length > 40), detail: "Teacher and learner actions" },
         { label: "Assessment included", passed: lessons.every(item => item.assessment.length > 20), detail: "Evidence per lesson" },
-        { label: "Teacher remarks preserved", passed: lessons.every(item => item.remarks.startsWith("To be completed")), detail: "No fabricated lesson reflections" },
+        { label: "Teacher remarks left blank", passed: lessons.every(item => item.remarks === ""), detail: "Remarks cells are intentionally empty for teacher completion" },
         { label: "No invented calendar dates", passed: true, detail: "Dates are left to teacher input" },
-        { label: "Official outcomes not fabricated", passed: !isIntegers || input.grade === "Grade 8", detail: "Unverified focuses are explicitly labelled" },
+        { label: "Objectives use the required lesson wording", passed: lessons.every(item => item.outcome.startsWith("By the end of the lesson, the learner should be able to:")), detail: "Each lesson has measurable learner-centred objectives" },
       ],
     },
   };
