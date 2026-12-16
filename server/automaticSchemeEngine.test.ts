@@ -29,7 +29,7 @@ describe("BRITECH Automatic Curriculum Engine", () => {
   it("allocates every selected week and lesson without an AI provider", () => {
     const result = generateAutomaticScheme(baseInput);
     expect(result.provider).toBe("BRITECH Automatic Curriculum Engine");
-    expect(result.content).toContain("| WK | LSN | STRAND |");
+    expect(result.content).toContain("| WK | LSN | STRAND | SUB-STRAND | OBJECTIVES | ACTIVITIES | KEY INQUIRY Q. | T/L AIDS | ASSESSMENT | REMARKS |");
     expect(result.content.match(/\| 2 \|/g)?.length).toBeGreaterThan(0);
     expect(result.content).toContain("| 5 | 3 |");
     expect(result.quality.checks.every(check => check.passed)).toBe(true);
@@ -44,9 +44,11 @@ describe("BRITECH Automatic Curriculum Engine", () => {
 
   it("does not invent calendar dates or post-lesson remarks", () => {
     const result = generateAutomaticScheme(baseInput);
-    expect(result.content).toContain("no dates have been invented");
-    expect(result.content).toContain("To be completed after teaching");
-    expect(result.content).toContain("Teacher reflection and follow-up");
+    expect(result.content).toContain("Teacher to confirm actual dates and interruptions");
+    expect(result.content).toContain("By the end of the lesson, the learner should be able to:");
+    expect(result.content).not.toContain("To be completed after teaching");
+    expect(result.content).toContain("| ASSESSMENT | REMARKS |");
+    expect(result.quality.checks.find(check => check.label === "Teacher remarks left blank")?.passed).toBe(true);
   });
 
   it("uses a controlled progression for Grade 8 Mathematics integers", () => {
@@ -57,9 +59,9 @@ describe("BRITECH Automatic Curriculum Engine", () => {
       weeks: 2,
       additionalInstructions: "Selected strands: Numbers. Selected topics/sub-strands: Integers. Academic year: 2027. Lessons per week: 3.",
     });
-    expect(result.content).toContain("Identify integers in different situations.");
-    expect(result.content).toContain("Represent integers on a number line");
-    expect(result.content).toContain("Add integers on a number line");
+    expect(result.content).toContain("identify integers in different situations");
+    expect(result.content).toContain("represent integers on a number line");
+    expect(result.content).toContain("carry out addition and subtraction of integers");
     expect(result.content).not.toContain("multiplication and division of integers");
   });
 });
