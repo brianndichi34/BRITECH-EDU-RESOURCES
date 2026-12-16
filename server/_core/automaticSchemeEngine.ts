@@ -114,7 +114,7 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
   const selectedTopics = extractList(details, "Selected topics/sub-strands");
   const scopeValue = extractField(details, "Additional curriculum scope");
   const scopeTopics = scopeValue && !/teacher to confirm|complete term coverage/i.test(scopeValue)
-    ? unique(scopeValue.split(/[;,\n]+"))
+    ? unique(scopeValue.split(/[;,\n]+/))
     : [];
   const finalTopic = extractField(details, "Final topic to cover up to");
   const strands = selectedStrands.length
