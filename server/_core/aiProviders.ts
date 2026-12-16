@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { recordDiagnostic } from "./diagnostics";
+import { generateAutomaticScheme } from "./automaticSchemeEngine";
 
 const inputSchema = z.object({
   level: z.string().min(1).max(50), grade: z.string().min(1).max(30),
@@ -266,6 +267,11 @@ export async function generateTeachingDocument(raw: TeachingDocumentInput) {
       failures.push(message);
       recordDiagnostic({level:"warning",category:"ai",event:"AI provider failed; trying fallback",message,code:String((error as any)?.code||"provider_error"),status});
     }
+  }
+  if (/scheme|annual teaching plan/i.test(input.docType)) {
+    const automatic = generateAutomaticScheme(input);
+    recordDiagnostic({level:"warning",category:"ai",event:"Automatic curriculum engine fallback",message:`External AI providers failed (${failures.join("; ")}). Generated a sequenced scheme without an external AI service.`});
+    return { ...automatic, provider: "BRITECH Automatic Curriculum Engine (fallback)" };
   }
   const content = localDocument(input);
   recordDiagnostic({level:"warning",category:"ai",event:"Using built-in generator fallback",message:`External AI providers failed (${failures.join("; ")}). A local editable document template was generated instead.`});
