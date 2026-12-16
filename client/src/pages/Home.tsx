@@ -347,7 +347,7 @@ export default function Home() {
       const schemeResult = /scheme|annual teaching plan/i.test(docType);
       const schemeHeader = "| WK | LSN | STRAND | SUB-STRAND | OBJECTIVES | ACTIVITIES | KEY INQUIRY Q. | T/L AIDS | ASSESSMENT | REMARKS |";
       const tableLines = content.split("\n").filter(line => line.trim().startsWith("|") && line.trim().endsWith("|"));
-      if (content.length < 300 || (schemeResult && (!content.includes(schemeHeader) || tableLines.length < 4))) {
+      if (content.length < (schemeResult ? 300 : 80) || (schemeResult && (!content.includes(schemeHeader) || tableLines.length < 4))) {
         setGenerated(false);
         setGeneratedContent("");
         setOriginalGeneratedContent("");
