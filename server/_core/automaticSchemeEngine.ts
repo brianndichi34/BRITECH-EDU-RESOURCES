@@ -37,7 +37,7 @@ function extractField(text: string, label: string): string {
 }
 
 function extractList(text: string, label: string): string[] {
-  return unique(extractField(text, label).split(/[;,\\n]+/));
+  return unique(extractField(text, label).split(/[;,\n]+/));
 }
 
 function extractRawField(text: string, label: string): string {
