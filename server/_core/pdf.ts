@@ -11,7 +11,7 @@ function pdfText(value: string): string {
 }
 function cleanMarkup(value: string): string {
   return ascii(value).replace(/\*\*/g, "").replace(/\*/g, "").replace(/`/g, "")
-    .replace(/\[(.*?)\]\([^)]*\)/g, "$1").trim();
+    .replace(/\[(.*?)\]\([^)]*\)/g, "$1").replace(/<br\s*\/?>/gi, " ").trim();
 }
 function wrap(value: string, maxChars: number): string[] {
   const words = ascii(value).split(/\s+/).filter(Boolean);
@@ -123,19 +123,21 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
       continue;
     }
     const columnCount = Math.max(1, ...block.rows.map(row => row.length));
-    const colWidth = contentWidth / columnCount;
-    const fontSize = columnCount >= 7 ? 5.8 : columnCount >= 5 ? 6.4 : 7.1;
-    const charWidth = Math.max(8, Math.floor(colWidth / (fontSize * 0.53)));
+    const colWidths = columnCount === 10
+      ? [0.04, 0.04, 0.09, 0.13, 0.17, 0.15, 0.11, 0.09, 0.11, 0.07].map(value => value * contentWidth)
+      : Array.from({ length: columnCount }, () => contentWidth / columnCount);
+    const columnX = (column: number) => margin + colWidths.slice(0, column).reduce((sum, width) => sum + width, 0);
+    const fontSize = columnCount >= 10 ? 5.7 : columnCount >= 7 ? 5.8 : columnCount >= 5 ? 6.4 : 7.1;
     const drawRow = (row: string[], isHeader: boolean, zebra: boolean) => {
       const cells = Array.from({ length: columnCount }, (_, i) => row[i] ?? "");
-      const wrapped = cells.map(cell => wrap(cell, charWidth));
+      const wrapped = cells.map((cell, index) => wrap(cell, Math.max(8, Math.floor(colWidths[index] / (fontSize * 0.53)))));
       const rowHeight = Math.max(22, Math.max(...wrapped.map(lines => lines.length)) * (fontSize + 3) + 10);
       if (y - rowHeight < bottomLimit) newPage();
       if (isHeader) commands.push("0.88 0.93 0.97 rg", margin + " " + (y - rowHeight) + " " + contentWidth + " " + rowHeight + " re f");
       else if (zebra) commands.push("0.96 0.97 0.98 rg", margin + " " + (y - rowHeight) + " " + contentWidth + " " + rowHeight + " re f");
       commands.push("0.70 0.76 0.82 RG", "0.45 w");
       for (let c = 0; c <= columnCount; c++) {
-        const x = margin + c * colWidth;
+        const x = columnX(c);
         commands.push(x + " " + (y - rowHeight) + " m " + x + " " + y + " l S");
       }
       commands.push(margin + " " + (y - rowHeight) + " m " + (margin + contentWidth) + " " + (y - rowHeight) + " l S");
@@ -143,7 +145,7 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
         const lines = wrapped[c];
         let textY = y - 10;
         for (const line of lines) {
-          commands.push(isHeader ? "0.07 0.24 0.40 rg" : "0.12 0.16 0.21 rg", "BT", (isHeader ? "/F2 " : "/F1 ") + fontSize + " Tf", (margin + c * colWidth + 4) + " " + textY + " Td", "(" + pdfText(line) + ") Tj", "ET");
+          commands.push(isHeader ? "0.07 0.24 0.40 rg" : "0.12 0.16 0.21 rg", "BT", (isHeader ? "/F2 " : "/F1 ") + fontSize + " Tf", (columnX(c) + 4) + " " + textY + " Td", "(" + pdfText(line) + ") Tj", "ET");
           textY -= fontSize + 3;
         }
       }
@@ -152,7 +154,7 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
     const header = block.rows[0];
     const rowHeightFor = (row: string[]) => {
       const cells = Array.from({ length: columnCount }, (_, i) => row[i] ?? "");
-      return Math.max(22, Math.max(...cells.map(cell => wrap(cell, charWidth).length)) * (fontSize + 3) + 10);
+      return Math.max(22, Math.max(...cells.map((cell, index) => wrap(cell, Math.max(8, Math.floor(colWidths[index] / (fontSize * 0.53)))).length)) * (fontSize + 3) + 10);
     };
     if (header) drawRow(header, true, false);
     for (let r = 1; r < block.rows.length; r++) {
