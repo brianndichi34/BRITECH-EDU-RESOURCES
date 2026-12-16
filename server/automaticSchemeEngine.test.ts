@@ -97,7 +97,7 @@ describe("BRITECH Automatic Curriculum Engine", () => {
         "Extracted textbook table of contents:",
         "Unit 1 | Laboratory safety | 12-14",
         "Unit 2 | Scientific tools | 15-18",
-      ].join("\\n"),
+      ].join("\n"),
     });
     expect(result.content).toContain("Longhorn Integrated Science Learner's Book Grade 7 (Longhorn) — Unit 1: Laboratory safety, pp. 12-14");
     expect(result.content).toContain("Longhorn Integrated Science Learner's Book Grade 7 (Longhorn) — Unit 2: Scientific tools, pp. 15-18");
@@ -115,7 +115,7 @@ describe("BRITECH Automatic Curriculum Engine", () => {
         "Selected textbook(s): Longhorn Integrated Science Learner's Book Grade 7.",
         "Extracted textbook table of contents:",
         "Unit 1 | Cells and tissues | 12-14",
-      ].join("\\n"),
+      ].join("\n"),
     });
     expect(result.content).toContain("Longhorn Integrated Science Learner's Book Grade 7");
     expect(result.content).not.toContain("pp. 12-14");
