@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { generateAutomaticScheme } from "./automaticSchemeEngine";
+import { generateAutomaticScheme } from "./_core/automaticSchemeEngine";
 
 const baseInput = {
   level: "Junior School",
