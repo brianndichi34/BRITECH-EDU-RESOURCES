@@ -256,7 +256,7 @@ function SelectField({ label, value, onChange, options }: { label: string; value
 
 export default function Home() {
   const { user, loading: authLoading, logout } = useAuth();
-  const [dashboardView, setDashboardView] = useState<"home" | "schemes" | "plans" | "profile" | "resources">("home");
+  const [dashboardView, setDashboardView] = useState<"home" | "schemes" | "plans" | "profile" | "resources" | "wallet">("home");
   const [level, setLevel] = useState<Level>("Primary School");
   const [grade, setGrade] = useState("Grade 4");
   const [pathway, setPathway] = useState<Pathway>("STEM");
