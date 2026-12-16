@@ -8,9 +8,6 @@ type SchemeLesson = {
   outcome: string;
   inquiry: string;
   experiences: string;
-  competencies: string;
-  pcis: string;
-  values: string;
   resources: string;
   assessment: string;
   remarks: string;
@@ -71,10 +68,7 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
   const topics = listFrom([...selectedTopics, ...scopeTopics, ...(finalTopic && !/teacher to specify|final topic for this term/i.test(finalTopic) ? [finalTopic] : [])].join("; "), ["Teacher-selected sub-strand — add the approved curriculum scope"]);
   const topicSequence = topics.filter((topic, index) => topics.indexOf(topic) === index);
   const resources = extractList(details, "Selected learning resources");
-  const methods = extractList(details, "Preferred methodologies");
   const assessments = extractList(details, "Assessment approaches");
-  const competencies = extractList(details, "Core competencies");
-  const values = extractList(details, "PCIs and values");
   const textbooks = extractList(details, "Selected textbook(s)");
   const calendar = details.match(/Calendar dates:\s*([^.]+)/i)?.[1]?.trim();
   const breakWeeks = new Map<number, string>();
@@ -144,11 +138,11 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
         { label: "Every teaching week allocated", passed: lessons.filter(item => item.lesson !== "").length === plannedTeachingLessons, detail: `${teachingWeekCount} teaching weeks × ${lessonsPerWeek} lessons, with ${breakWeeks.size} interruption week(s)` },
         { label: "Selected topics distributed", passed: topicSequence.length > 0 && plannedTeachingLessons > 0, detail: `${topicSequence.length} selected topics across ${plannedTeachingLessons} lessons` },
         { label: "Strands mapped to lessons", passed: strands.length > 0, detail: `${strands.length} selected strands` },
-        { label: "Learning activities included", passed: lessons.every(item => item.experiences.length > 40), detail: "Teacher and learner actions" },
-        { label: "Assessment included", passed: lessons.every(item => item.assessment.length > 20), detail: "Evidence per lesson" },
+        { label: "Learning activities included", passed: lessons.filter(item => item.lesson !== "").every(item => item.experiences.length > 40), detail: "Teacher and learner actions" },
+        { label: "Assessment included", passed: lessons.filter(item => item.lesson !== "").every(item => item.assessment.length > 20), detail: "Evidence per lesson" },
         { label: "Teacher remarks left blank", passed: lessons.every(item => item.remarks === ""), detail: "Remarks cells are intentionally empty for teacher completion" },
         { label: "No invented calendar dates", passed: true, detail: "Dates are left to teacher input" },
-        { label: "Objectives use the required lesson wording", passed: lessons.every(item => item.outcome.startsWith("By the end of the lesson, the learner should be able to:")), detail: "Each lesson has measurable learner-centred objectives" },
+        { label: "Objectives use the required lesson wording", passed: lessons.filter(item => item.lesson !== "").every(item => item.outcome.startsWith("By the end of the lesson, the learner should be able to:")), detail: "Each lesson has measurable learner-centred objectives" },
       ],
     },
   };
