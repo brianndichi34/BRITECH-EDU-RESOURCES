@@ -3,6 +3,60 @@ import { generateAutomaticScheme } from "./automaticSchemeEngine";
 
 type QualityCheck = { label: string; passed: boolean; detail: string };
 
+const genericAidLabels = new Set([
+  "resources", "learning resources", "teaching resources", "teaching aids", "learning materials",
+  "locally available materials", "appropriate materials", "digital resources", "textbook",
+  "learner book", "learners book", "learners books", "approved textbook", "charts and posters",
+]);
+
+function conciseAidCell(value: string): string {
+  const candidates = value
+    .replace(/<br\s*\/?\s*>/gi, ";")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\*\*/g, "")
+    .split(/[;\n•]+/)
+    .map(item => item.replace(/^\s*(?:[-*]|\d+[.)])\s*/, "").replace(/^(?:T\/L aids?|learning resources?|resources?)\s*:\s*/i, "").trim())
+    .filter(Boolean);
+  const kept = candidates.filter(item => {
+    const normalized = item.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    if (!normalized || genericAidLabels.has(normalized)) return false;
+    if (/\b(?:teacher|learners? will|use this|used to|to help|to support|for teaching|for demonstrating|prepare|display|explain|encourage|where appropriate|as needed|if available|select|ensure|should be|may include|such as|for example|e g)\b/i.test(item)) return false;
+    if (/\b(?:general|various|relevant|appropriate|available)\s+(?:teaching|learning|classroom)?\s*(?:aids?|resources?|materials?)\b/i.test(item)) return false;
+    return item.length <= 100;
+  });
+  return [...new Set(kept)].slice(0, 4).join("; ").slice(0, 180);
+}
+
+/** Enforces short, lesson-specific aids and keeps planned teacher remarks empty in scheme tables. */
+export function enforceConciseSchemeColumns(content: string): string {
+  const lines = content.split("\n");
+  let resourceIndex = -1;
+  let remarksIndex = -1;
+  let insideTable = false;
+  return lines.map(line => {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("|") || !trimmed.endsWith("|")) {
+      resourceIndex = -1;
+      remarksIndex = -1;
+      insideTable = false;
+      return line;
+    }
+    const cells = trimmed.slice(1, -1).split("|").map(cell => cell.trim());
+    const isHeader = cells.some(cell => /^(?:T\s*\/?\s*L\s*AIDS?|T\s*&\s*L\s*AIDS?|teaching\s*(?:and|&)\s*learning\s*aids?|learning\s*resources?)$/i.test(cell));
+    if (isHeader) {
+      resourceIndex = cells.findIndex(cell => /^(?:T\s*\/?\s*L\s*AIDS?|T\s*&\s*L\s*AIDS?|teaching\s*(?:and|&)\s*learning\s*aids?|learning\s*resources?)$/i.test(cell));
+      remarksIndex = cells.findIndex(cell => /^(?:teacher\s*)?remarks?$/i.test(cell));
+      insideTable = true;
+      return line;
+    }
+    if (!insideTable || cells.every(cell => /^:?-{3,}:?$/.test(cell))) return line;
+    if (resourceIndex >= 0 && resourceIndex < cells.length) cells[resourceIndex] = conciseAidCell(cells[resourceIndex]);
+    if (remarksIndex >= 0 && remarksIndex < cells.length) cells[remarksIndex] = "";
+    return "| " + cells.join(" | ") + " |";
+  }).join("\n");
+}
+
+
 function inspectDocument(input: TeachingDocumentInput, content: string): QualityCheck[] {
   const text = content.toLowerCase();
   const words = content.trim().split(/\s+/).filter(Boolean).length;
@@ -38,6 +92,11 @@ function inspectDocument(input: TeachingDocumentInput, content: string): Quality
       { label: "Exact ten-column scheme layout", passed: content.includes(expectedHeader), detail: "The ten required columns appear in the correct order" },
       { label: "Standard lesson objective wording", passed: /by the end of the lesson, the learner should be able to:/i.test(text), detail: "Objectives use the required learner-centred wording" },
       { label: "Blank teacher remarks", passed: hasBlankRemarks, detail: "Every lesson REMARKS cell is empty" },
+      { label: "Concise lesson-specific T/L aids", passed: tableRows.filter(line => /^\s*\|/.test(line)).slice(2).every(line => {
+        const cells = line.trim().slice(1, -1).split("|");
+        const aid = (cells[7] || "").trim();
+        return aid.length <= 180 && !/\b(?:teacher|learners? will|to help|to support|prepare|display|where appropriate|as needed|if available|such as|for example)\b/i.test(aid);
+      }), detail: "T/L AIDS contains only short resource names or is blank" },
     );
   } else if (type.includes("lesson plan")) {
     checks.push(
@@ -70,7 +129,7 @@ function criticalFailures(input: TeachingDocumentInput, checks: QualityCheck[]) 
 
 export async function generateQualityTeachingDocument(input: TeachingDocumentInput) {
   const first = await generateBase(input);
-  let content = first.content;
+  let content = input.docType.toLowerCase().includes("scheme") ? enforceConciseSchemeColumns(first.content) : first.content;
   let provider = first.provider;
   let model = first.model;
   let checks = inspectDocument(input, content);
@@ -89,9 +148,10 @@ export async function generateQualityTeachingDocument(input: TeachingDocumentInp
       ...input,
       additionalInstructions: [input.additionalInstructions, repairInstructions].filter(Boolean).join("\n\n").slice(0, 4000),
     });
-    const secondChecks = inspectDocument(input, second.content);
+    const secondContent = input.docType.toLowerCase().includes("scheme") ? enforceConciseSchemeColumns(second.content) : second.content;
+    const secondChecks = inspectDocument(input, secondContent);
     if (criticalFailures(input, secondChecks).length < failures.length || second.content.length > content.length) {
-      content = second.content;
+      content = secondContent;
       provider = second.provider;
       model = second.model;
       checks = secondChecks;
