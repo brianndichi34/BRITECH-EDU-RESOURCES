@@ -30,12 +30,18 @@ export function EmailLoginDialog({ open, onClose, defaultRole = "user" }: { open
   const authStyle = { "--auth-bg-a": appearance.backgroundColor, "--auth-bg-b": appearance.backgroundAccent, "--auth-card-bg": appearance.cardColor, "--auth-random-hue": `${randomHues[0]}deg` } as CSSProperties;
   const tabStyle = (color: string, index = 0) => ({ "--auth-tab-color": color, "--auth-random-hue": `${randomHues[index]}deg` } as CSSProperties);
   if (!open) return null;
+  const readResponse = async (response: Response): Promise<Record<string, any>> => {
+    const text = await response.text();
+    if (!text) return { error: "The server returned an empty response. Please try again." };
+    try { return JSON.parse(text) as Record<string, any>; }
+    catch { return { error: "The server did not return a valid response. Please try again." }; }
+  };
 
   const requestPassword = async () => {
     setBusy(true); setMessage("");
     try {
       const response = await fetch("/api/auth/request-temporary-password", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, role }) });
-      const body = await response.json();
+      const body = await readResponse(response);
       if (!response.ok) throw new Error(body.error || "Unable to send the temporary password.");
       setMessage("Temporary password sent. Check your email; it expires in 15 minutes.");
     } catch (error) { setMessage(error instanceof Error ? error.message : "Unable to send the temporary password."); }
@@ -46,7 +52,7 @@ export function EmailLoginDialog({ open, onClose, defaultRole = "user" }: { open
     setBusy(true); setMessage("");
     try {
       const response = await fetch("/api/auth/register", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, name, phone, referralCode }) });
-      const body = await response.json();
+      const body = await readResponse(response);
       if (!response.ok) throw new Error(body.error || "Unable to create the account.");
       setRegisterMode(false); setPassword(""); setRole("user"); setRegistrationComplete(true); setRegistrationEmailSent(body.emailSent !== false);
       setMessage(body.emailSent === false
@@ -61,7 +67,7 @@ export function EmailLoginDialog({ open, onClose, defaultRole = "user" }: { open
     setBusy(true); setMessage("");
     try {
       const response = await fetch("/api/auth/password-reset/request", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) });
-      const body = await response.json();
+      const body = await readResponse(response);
       if (!response.ok) throw new Error(body.error || "Unable to send a reset code.");
       setResetMode(true);
       setMessage("If an account exists for this email, a password reset code has been sent. Check your inbox and spam folder.");
@@ -74,7 +80,7 @@ export function EmailLoginDialog({ open, onClose, defaultRole = "user" }: { open
     setBusy(true); setMessage("");
     try {
       const response = await fetch("/api/auth/password-reset/confirm", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, token: resetToken, newPassword }) });
-      const body = await response.json();
+      const body = await readResponse(response);
       if (!response.ok) throw new Error(body.error || "Unable to reset your password.");
       setResetMode(false); setPassword(newPassword); setResetToken(""); setNewPassword(""); setConfirmNewPassword("");
       setMessage("Password reset successfully. Sign in using your new password.");
@@ -103,7 +109,7 @@ export function EmailLoginDialog({ open, onClose, defaultRole = "user" }: { open
     setBusy(true); setMessage("");
     try {
       const response = await fetch("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password, role }) });
-      const body = await response.json();
+      const body = await readResponse(response);
       if (!response.ok) throw new Error(body.error || "Unable to sign in.");
       if (body.mustChangePassword) {
         setMustChangePassword(true);
@@ -124,8 +130,8 @@ export function EmailLoginDialog({ open, onClose, defaultRole = "user" }: { open
       <div className="britech-auth-intro"><span className="britech-auth-eyebrow">YOUR TEACHING WORKSPACE</span><h2 id="britech-auth-title">{mustChangePassword ? "Create your new password" : resetMode ? "Reset your password" : registerMode ? "Create your account" : registrationComplete ? "Account created — sign in" : "Welcome back"}</h2><p>{mustChangePassword ? "Your temporary password has been verified. Set a permanent password to continue." : resetMode ? "Use the code sent to your email to choose a new password." : registerMode ? "Join educators creating better CBE learning resources." : registrationComplete ? "Confirm the temporary password email, then use it below to open your teacher dashboard." : "Sign in to continue to your BRITECH dashboard."}</p></div>
       {registrationComplete && !mustChangePassword && !resetMode && <div className="britech-auth-confirmation" role="status"><div className="britech-auth-confirmation-icon"><ShieldCheck size={20} /></div><div><strong>{registrationEmailSent ? "Check your email now" : "Your account is ready — resend the email"}</strong><span>{registrationEmailSent ? <>We sent a temporary password to <b>{email}</b>. Check Inbox and Spam/Junk. It expires in 15 minutes.</> : <>The account was created, but the temporary-password email could not be delivered. Use the resend button below.</>}</span><small>After signing in, BRITECH will ask you to create your permanent password.</small></div></div>}
       {!mustChangePassword && <div className="britech-role-tabs" role="tablist" aria-label="Account type">
-        <button type="button" role="tab" aria-selected={role === "user"} className={`teacher-tab ${role === "user" ? "active" : ""} ${modeClass}`} style={tabStyle(appearance.teacherColor, 0)} onClick={() => { setRole("user"); setMessage(""); }}><UserRound size={17} /><span>Teacher</span></button>
-        <button type="button" role="tab" aria-selected={role === "admin"} className={`admin-tab ${role === "admin" ? "active" : ""} ${modeClass}`} style={tabStyle(appearance.adminColor, 1)} onClick={() => { setRole("admin"); setRegisterMode(false); setMessage(""); }}><ShieldCheck size={17} /><span>Administrator</span></button>
+        <button type="button" role="tab" aria-selected={role === "user"} className={`teacher-tab ${role === "user" ? "active" : ""} ${modeClass}`} style={tabStyle(appearance.teacherColor, 0)} onClick={() => { setRole("user"); setRegisterMode(false); setResetMode(false); setRegistrationComplete(false); setMessage(""); }}><UserRound size={17} /><span>Teacher</span></button>
+        <button type="button" role="tab" aria-selected={role === "admin"} className={`admin-tab ${role === "admin" ? "active" : ""} ${modeClass}`} style={tabStyle(appearance.adminColor, 1)} onClick={() => { setRole("admin"); setRegisterMode(false); setResetMode(false); setRegistrationComplete(false); setMessage(""); }}><ShieldCheck size={17} /><span>Administrator</span></button>
       </div>}
       {registerMode && role === "user" && <label className="britech-auth-field">Full name<input autoComplete="name" value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Jane Teacher" /></label>}
       {registerMode && role === "user" && <label className="britech-auth-field">Phone number<input type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={e => setPhone(e.target.value)} placeholder="0712 345 678" /></label>}
