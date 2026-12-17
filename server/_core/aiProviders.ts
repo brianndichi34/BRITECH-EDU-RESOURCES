@@ -209,7 +209,72 @@ ${table(["Week","Lesson","Strand","Sub-strand / topic","Specific learning outcom
   } else if (docType === "Lesson Plans") {
     body = `## Lesson preparation\n- **Strand/sub-strand:** To be selected from the approved curriculum design\n- **Specific learning outcome:** By the end of the lesson, learners should be able to demonstrate or explain a selected concept/skill in ${subject}..\n- ** Success criteria:** Learners can explain the idea, complete a relevant task and apply it to a familiar situation.\n- **Resources:** Textbook, locally available materials, board, charts and learner exercise books.\n\n## Lesson sequence\n\n| Stage | Suggested time | Teacher activities | Learner activities | Assessment |\n|---|---:|---|---|---|\n| Introduction | 5 min | Connect the topic to prior learning and a familiar experience. | Share ideas and ask questions. | Diagnostic oral questions. |\n| Exploration | 10 min | Demonstrate or present examples; guide safe investigation. | Observe, discuss and make predictions. | Targeted questions. |\n| Development | 15 min | Model the key process and facilitate guided practice. | Work individually or collaboratively on tasks. | Observation and feedback. |\n| Application | 7 min | Set a contextual problem or practical task. | Apply the learning and explain reasoning. | Task rubric/checklist. |\n| Closure | 3 min | Summarise and assign a short follow-up task. | State what they learned and identify questions. | Exit ticket. |\n\n## Differentiation and inclusion\n- Provide worked examples, visuals and guided steps for learners needing support.\n- Offer extension problems or independent investigation to learners ready for greater challenge.\n- Use accessible language, varied participation methods and locally available resources.\n\n## Teacher reflection\nWhat worked? What evidence showed learning? Who needs support? What will be adjusted next lesson?\n`;
   } else if (docType === "Lesson Notes") {
-    body = `## Learning focus\nPrepare notes on the specific concept in ${subject} selected from the approved ${grade} curriculum design.\n\n## Key vocabulary\n- **Term 1:** Definition to be completed from the approved textbook/curriculum source.\n- **Term 2:** Definition to be completed from the approved textbook/curriculum source.\n- **Term 3:** Definition to be completed from the approved textbook/curriculum source.\n\n## Concept explanation\n1. Introduce the concept using a familiar Kenyan context.\n2. Explain the main principles in clear, sequenced steps.\n3. Include labelled diagrams, worked examples or demonstrations where appropriate.\n4. Connect the concept to practical applications and prior learning.\n\n## Learner activity\nAsk learners to discuss a real-life example, complete a short practical or written task, and explain their reasoning.\n\n## Check for understanding\n1. Define or describe the key concept in your own words.\n2. Give one relevant example from everyday life.\n3. Apply the concept to a new situation.\n\n## Common misconceptions and correction\nRecord misconceptions observed during the lesson and address each using a counter-example, demonstration or guided practice.\n`;
+    const topic = selectedTopics[0] || scopeItems[0] || targetEndTopic || subStrandFocus;
+    const cleanTopic = topic.replace(/^\s*(?:strand|sub-strand|topic)\s*[:\-]?\s*/i, "").trim();
+    const isMaths = /math/i.test(subject);
+    const isBiology = /biology/i.test(subject);
+    const isScience = /science|chemistry|physics/i.test(subject);
+    const example = isMaths
+      ? `Worked example: Use a simple problem involving ${cleanTopic.toLowerCase()}. Write the given information, identify the rule or operation required, show each calculation step, and check the answer using the inverse operation or estimation. Learners should copy the method and solve a similar question independently.`
+      : isBiology || isScience
+        ? `Example: Relate ${cleanTopic.toLowerCase()} to an observable organism, material or process in the local environment. Identify what is observed, describe the relevant features, explain the process in the correct sequence, and state why it matters in everyday life. Use a labelled drawing or safe demonstration where it clarifies the explanation.`
+        : `Example: Apply ${cleanTopic.toLowerCase()} to a familiar home, school or community situation. Identify the key information, explain the idea in a logical sequence, and support the explanation with a clear example learners can discuss or write about.`;
+    body = `## Lesson focus
+**Topic:** ${cleanTopic}
+**Learning area:** ${subject} · **Grade:** ${grade} · **Term:** ${term}
+
+## Learning outcomes
+By the end of the lesson, learners should be able to:
+1. Explain the meaning and main features of ${cleanTopic.toLowerCase()}.
+2. Identify or describe the important parts, steps or rules involved.
+3. Apply the knowledge to a relevant question or familiar real-life situation.
+
+## Key vocabulary
+- **${cleanTopic}:** The main idea or area of study explored in this lesson. Learners should be able to explain it in their own words and recognise it in examples.
+- **Example:** A specific case, object, situation or process that makes the idea clear.
+- **Application:** Using the knowledge or skill to solve a problem or explain something in a new situation.
+
+## Teaching notes
+
+### 1. Introduction to the concept
+${cleanTopic} is studied in ${subject} because it helps learners describe, understand and respond to situations involving this area of knowledge. Begin with what learners already know, then introduce the new idea using a familiar Kenyan home, school or community example. State the key idea clearly before moving to details.
+
+### 2. Main explanation
+- Identify the important features or parts of ${cleanTopic}.
+- Explain each feature in a clear sequence, using correct subject vocabulary.
+- Show how the features are connected and why the concept or process is important.
+- Distinguish the main idea from examples that may look similar but are different.
+- Connect the explanation to prior learning and a practical use.
+
+### 3. Worked or contextual example
+${example}
+
+## Learner activity
+1. Write a short explanation of ${cleanTopic} using the key vocabulary.
+2. Work with a partner to identify an example from the school or local community.
+3. Complete a subject-related question or practical task and explain the steps or reasoning used.
+4. Share answers and correct them using evidence from the lesson.
+
+## Check for understanding
+1. What is meant by ${cleanTopic}?
+2. State two important features, stages or rules related to the topic.
+3. Give one relevant example and explain how it demonstrates the concept.
+4. Apply the idea to a new question or situation.
+
+## Common misconceptions
+Learners may confuse the meaning of a new term with an example, omit an important step, or apply a rule in an unsuitable situation. Ask learners to explain their reasoning, compare a correct and incorrect example, and practise the correct method with guidance.
+
+## Summary
+The key learning is that ${cleanTopic.toLowerCase()} can be explained through its meaning, important features and practical application. Learners should be able to describe the concept, recognise a suitable example and use the knowledge in a related task.
+
+## Short assessment
+1. Define or explain ${cleanTopic}.
+2. List or describe two important features or steps.
+3. Answer one question applying the topic to a familiar situation.
+
+## Further practice
+Write one original example or solve one additional question based on ${cleanTopic}. Review the explanation and correct any errors before the next lesson.
+`;
   } else if (docType === "Records of Work") {
     body = `## Record of curriculum implementation\n\n${table(["Date","Week","Strand","Sub-strand/topic","Lesson/content covered","Reference/resources","Learner activities","Assessment/evidence","Teacher remarks"], weeklyRows.map((r,i)=>[ "To complete",r[0],r[2],r[3],"To be completed after teaching","Approved curriculum design/textbook","To be completed","Learner work/observation","To complete"]))}\n`;
   } else {
