@@ -143,7 +143,7 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
       }
       if (options.variant === "receipt" && /^PAYMENT STATUS:/i.test(text)) {
         if (y - 24 < bottomLimit) newPage();
-        commands.push("0.88 0.96 0.91 rg", margin + " " + (y - 17) + " 158 22 re f");
+        commands.push("0.88 0.96 0.91 rg", margin + " " + (y - 17) + " 220 22 re f");
         commands.push("0.08 0.43 0.27 rg", "BT", "/F2 8.5 Tf", (margin + 9) + " " + (y - 10) + " Td", "(" + pdfText(text) + ") Tj", "ET");
         y -= 29;
         continue;
