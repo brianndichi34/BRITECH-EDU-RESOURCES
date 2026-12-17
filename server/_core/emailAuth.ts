@@ -216,10 +216,9 @@ export async function registerTeacher(emailInput: unknown, nameInput: unknown, p
   const email = normalizeEmail(emailInput);
   const name = typeof nameInput === "string" ? nameInput.trim().slice(0, 120) : "";
   const referredByCode = typeof referralInput === "string" ? referralInput.trim().slice(0, 32) : "";
-  const phone = typeof phoneInput === "string" ? phoneInput.replace(/[\\s()-]/g, "").slice(0, 20) : "";
   if (!EMAIL_RE.test(email)) throw new Error("Enter a valid email address.");
   if (name.length < 2) throw new Error("Enter your name.");
-  if (!/^\\+?\\d{9,15}$/.test(phone)) throw new Error("Enter a valid phone number including country code where needed.");
+  const phone = normalizeKenyanPhone(phoneInput);
   if (await getUserByEmail(email)) throw new Error("An account with this email already exists. Request a temporary password instead.");
   const user = await createEmailUser(email, name, "user", referredByCode || undefined, phone);
   if (!user) throw new Error("Unable to create the account.");
