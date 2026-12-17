@@ -649,7 +649,7 @@ export default function Home() {
       }
       if (typeof draft.level === "string" && draft.level in gradeOptions) setLevel(draft.level as Level);
       if (typeof draft.grade === "string") setGrade(draft.grade);
-      if (typeof draft.pathway === "string" && draft.pathway in pathwaySubjects) setPathway(draft.pathway as Pathway);
+      if (typeof draft.pathway === "string" && draft.pathway in pathwaySubjects) { setPathway(draft.pathway as Pathway); setPathwayConfirmed(true); }
       if (typeof draft.subject === "string") { setSubject(draft.subject); setSelectedLearningAreas(Array.isArray(draft.selectedLearningAreas) && draft.selectedLearningAreas.length ? draft.selectedLearningAreas : [draft.subject]); }
       if (typeof draft.strand === "string") setStrand(draft.strand);
       if (typeof draft.subStrand === "string") setSubStrand(draft.subStrand);
@@ -784,7 +784,7 @@ export default function Home() {
       if (typeof metadata.academicYear === "string") setAcademicYear(metadata.academicYear);
       if (typeof metadata.teacher === "string") setTeacher(metadata.teacher);
       if (typeof metadata.school === "string") setSchool(metadata.school);
-      if (typeof metadata.pathway === "string" && Object.prototype.hasOwnProperty.call(pathwaySubjects, metadata.pathway)) setPathway(metadata.pathway as Pathway);
+      if (typeof metadata.pathway === "string" && Object.prototype.hasOwnProperty.call(pathwaySubjects, metadata.pathway)) { setPathway(metadata.pathway as Pathway); setPathwayConfirmed(true); }
     }
     setGenerated(Boolean(item.content));
     setDashboardView("home");
@@ -866,7 +866,7 @@ export default function Home() {
       if (!p) { setPreferencesMessage("No saved preferences were found on this device."); return; }
       if (p.level && p.level in gradeOptions) setLevel(p.level);
       if (typeof p.grade === "string") setGrade(p.grade);
-      if (typeof p.pathway === "string" && p.pathway in pathwaySubjects) setPathway(p.pathway);
+      if (typeof p.pathway === "string" && p.pathway in pathwaySubjects) { setPathway(p.pathway); setPathwayConfirmed(true); }
       if (Array.isArray(p.customReferenceBooks)) setCustomReferenceBooks(p.customReferenceBooks.filter((item: unknown): item is string => typeof item === "string"));
       if (typeof p.subject === "string") setSubject(p.subject);
       if (Array.isArray(p.selectedLearningAreas)) setSelectedLearningAreas(p.selectedLearningAreas.filter((item: unknown): item is string => typeof item === "string"));
