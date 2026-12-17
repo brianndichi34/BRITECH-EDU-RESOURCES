@@ -130,7 +130,7 @@ function normalizeKenyanPhone(value: unknown): string {
   // dots, or other harmless separators. Store one canonical international form.
   const digits = raw.replace(/\D/g, "");
   const normalized = digits.startsWith("254") ? `+${digits}` : digits.startsWith("0") ? `+254${digits.slice(1)}` : `+254${digits}`;
-  if (!/^\+254[17]\d{8}$/.test(normalized)) throw new Error("Enter a valid Kenyan mobile number, e.g. 0712 345 678.");
+  if (!/^\+254[17]\d{8}$/.test(normalized)) throw new Error("Enter a valid Kenyan mobile number, e.g. 0712 345 678 or 0112 345 678.");
   return normalized;
 }
 
