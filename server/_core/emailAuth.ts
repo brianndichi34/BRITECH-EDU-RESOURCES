@@ -225,8 +225,16 @@ export async function registerTeacher(emailInput: unknown, nameInput: unknown, p
   if (!user) throw new Error("Unable to create the account.");
   const password = generateTemporaryPassword();
   await setTemporaryPassword(user.id, await hashPassword(password), new Date(Date.now() + TEMP_PASSWORD_TTL_MS));
-  await sendTemporaryPasswordEmail(email, password, "user");
-  return { ok: true, expiresInMinutes: 15 };
+  let emailSent = true;
+  try {
+    await sendTemporaryPasswordEmail(email, password, "user");
+  } catch (error) {
+    // The account remains valid if the provider is temporarily unavailable;
+    // the sign-in dialog can request a fresh temporary password safely.
+    emailSent = false;
+    console.error("[Email] Registration password delivery failed:", error instanceof Error ? error.message : error);
+  }
+  return { ok: true, email, emailSent, expiresInMinutes: 15 };
 }
 
 
