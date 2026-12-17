@@ -5,7 +5,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { EmailLoginDialog } from "@/components/EmailLoginDialog";
 import { BrandLogo } from "@/components/BrandLogo";
 import { TeacherToolkit } from "@/components/TeacherToolkit";
-import { generateOfflineLessonResource } from "@/lib/offlineLessonGenerator";
+import { generateOfflineDocumentResource } from "@/lib/offlineLessonGenerator";
 import {
   ArrowRight, BookOpen, CalendarDays, Check, ChevronDown, CircleHelp, ClipboardCheck,
   Clock3, Download, FileText, FlaskConical, GraduationCap, LayoutDashboard, LockKeyhole,
@@ -20,7 +20,6 @@ type Pathway = "STEM" | "Social Sciences" | "Arts and Sports Science";
 type SchemeDocumentType = "Schemes of Work" | "Annual Teaching Plans";
 
 const isSchemeDocumentType = (value: string): value is SchemeDocumentType => value === "Schemes of Work" || value === "Annual Teaching Plans";
-const isOfflineDocumentType = (value: string) => value === "Lesson Plans" || value === "Lesson Notes";
 
 const gradeOptions: Record<Level, string[]> = {
   "Primary School": ["PP1", "PP2", "Grade 1", "Grade 2", "Grade 3", "Grade 4", "Grade 5", "Grade 6"],
@@ -757,7 +756,7 @@ export default function Home() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
   const isScheme = docType === "Schemes of Work";
-  const isOfflineLessonDocument = isOfflineDocumentType(docType);
+  const isFreeDocumentEngine = !isSchemeDocumentType(docType);
   const exactSchemeFlow = isScheme && selectedDocumentTypes.length === 1;
   const schemeTopicGroups = strands.map(topic => ({ topic, subtopics: subStrandOptions[topic] ?? subStrandOptions.default }));
   const schemeBookOptions = approvedBookCatalog.filter(book => book.grade === grade && book.subject.toLowerCase() === subject.toLowerCase());
@@ -921,8 +920,8 @@ export default function Home() {
       for (let index = 0; index < types.length; index++) {
         const type = types[index]; setDocType(type); setBatchProgress(`Generating ${index + 1} of ${types.length}: ${type}`);
         const generationInput = { level, grade, pathway, subject, docType: type, term, weeks: weekCount, teacher, school, additionalInstructions: `${planningDetails}\\n${additionalInstructions}` };
-        const result = /^(Lesson Plans|Lesson Notes)$/.test(type)
-          ? { content: generateOfflineLessonResource({ level, grade, subject, term, weeks: weekCount, teacher, school, docType: type, additionalInstructions: generationInput.additionalInstructions, lessonDuration: Number(lessonDuration), lessonsPerWeek: Number(lessonsPerWeek) }), quality: null }
+        const result = !isSchemeDocumentType(type)
+          ? { content: generateOfflineDocumentResource({ level, grade, subject, term, weeks: weekCount, teacher, school, docType: type, additionalInstructions: generationInput.additionalInstructions, lessonDuration: Number(lessonDuration), lessonsPerWeek: Number(lessonsPerWeek) }), quality: null }
           : (schemeGenerationMode === "smart" && isSchemeDocumentType(type))
             ? await automaticScheme.mutateAsync({ ...generationInput, docType: type })
             : await generateDocument.mutateAsync(generationInput);
@@ -958,8 +957,8 @@ export default function Home() {
     const automaticCoverageInstruction = automaticTopicSelection ? `AUTOMATIC TERM COVERAGE: No strands or sub-strands were manually selected. Select and sequence the appropriate strands and sub-strands for ${grade} ${subject} in ${term}, distributing coverage across ${weeks} teaching weeks. Do not limit the plan to the first/default strand. ` : "";
     const planningDetails = `${automaticCoverageInstruction}Coverage mode: ${automaticTermCoverage ? "automatic full-term selection" : "teacher-edited selection"}. Curriculum focus: Strand ${strandsForPlan.join("; ")}; Sub-strand ${topicsForPlan.join("; ")}. Selected strands: ${strandsForPlan.join("; ")}. Selected topics/sub-strands: ${topicsForPlan.join("; ")}. Final topic to cover up to: ${targetEndTopic || topicsForPlan[topicsForPlan.length - 1] || "Not specified"}. Additional curriculum scope: ${curriculumScope || ""}. Academic year: ${academicYear}. Term date range: ${termStartDate || "Not supplied"} to ${termEndDate || "Not supplied"}. Teaching weeks: ${weeks}. Lesson frequency: ${lessonsPerWeek} per week; lesson duration: ${lessonDuration} minutes. Schedule begins at week ${startWeek}, lesson ${startLesson}, and ends at week ${Number(startWeek) + Number(weeks) - 1}, lesson ${lessonsPerWeek}. Non-teaching weeks / breaks: ${breaksOverride || nonTeachingWeeks || "None specified"}. Reference scheme/template ID: ${referenceTemplateId || "Not supplied"}. Calendar dates: ${calendarDates || "Not supplied"}. Calendar view: ${calendarView}. School events: ${schoolEvents.map(event => event.title + " (" + event.category + ") " + event.date + (event.endDate ? " to " + event.endDate : "") + (event.repeat ? " weekly" : "") + (event.notes ? " — " + event.notes : "")).join("; ")}. Selected learning resources: ${selectedResources.join("; ")}. Selected textbook(s): ${selectedTextbooks.map(title => { const book = approvedBookCatalog.find(item => item.title === title); return book ? `${title} (${book.publisher})` : title; }).join("; ")}. Textbook page(s)/reference range: ${textbookPages}. Additional textbooks: ${additionalTextbooks}. Verified textbook reference data (internal only): ${textbookTocText}. Use it only to verify printed page ranges for the first selected textbook; never guess page numbers or attribute them to another book. If no verified match exists, use the selected book title without a page number. Do not copy this instruction, textbook contents, page-matching guidance, or metadata into the generated Learning Resources cell. Additional available resources: ${availableResources}. Learning Resources must contain concrete lesson-specific details for every teaching lesson: the exact selected textbook and verified printed pages where available, plus the equipment, charts, diagrams, specimens, worksheets, exercise books or other materials actually needed for that lesson. Use short comma-separated resource names, not instructions or explanations. Never copy page-matching guidance or metadata into this cell. Do not leave it blank unless the row is a break/interruption row. Keep teacher remarks blank. Preferred methodologies: ${methodology.join("; ")}. Assessment approaches: ${assessmentApproach.join("; ")}. Core competencies: ${competencies.join("; ")}. PCIs and values: ${pciValues.join("; ")}. Layout: ${documentLayout}. ${grade === "Grade 8" && subject.trim().toLowerCase() === "mathematics" && topicsForPlan.some(topic => /integers/i.test(topic)) ? "For Grade 8 Mathematics Integers, preserve the approved specific learning outcomes and build a six-lesson progression using number lines, Kenyan real-life contexts and observable assessment." : ""}`;
     const generationInput = { level, grade, pathway, subject, docType, term, weeks: weekCount, teacher, school, additionalInstructions: `${planningDetails}\\n${additionalInstructions}` };
-    if (isOfflineLessonDocument) {
-      const content = generateOfflineLessonResource({ level, grade, subject, term, weeks: weekCount, teacher, school, docType, additionalInstructions: generationInput.additionalInstructions, lessonDuration: Number(lessonDuration), lessonsPerWeek: Number(lessonsPerWeek) });
+    if (!isSchemeDocumentType(docType)) {
+      const content = generateOfflineDocumentResource({ level, grade, subject, term, weeks: weekCount, teacher, school, docType, additionalInstructions: generationInput.additionalInstructions, lessonDuration: Number(lessonDuration), lessonsPerWeek: Number(lessonsPerWeek) });
       setGenerationQuality(null);
       setGeneratedContent(content);
       setOriginalGeneratedContent(content);
@@ -967,7 +966,7 @@ export default function Home() {
       resetPaymentForPreview();
       setGenerationError("");
       setDraftSaved(false);
-      setPaymentStatus("Offline preview created. No API key or AI service was used.");
+      setPaymentStatus("Free BRITECH preview created locally. No API key or external AI service was used.");
       return;
     }
     if (isScheme && schemeGenerationMode === "smart" && isSchemeDocumentType(docType)) automaticScheme.mutate({ ...generationInput, docType });
@@ -1288,10 +1287,10 @@ body{font:14px Arial,Helvetica,sans-serif;color:#17324d;background:#edf3fb;margi
                 <div className="review-summary-card"><span>LESSON STRUCTURE</span><strong>{weeks} weeks · {lessonsPerWeek} lessons/week</strong><small>{lessonDuration} minutes per lesson · Starts week {startWeek}</small><button onClick={() => setActiveStep(3)}>Change</button></div>
                 <div className="review-summary-card"><span>RESOURCES</span><strong>{selectedTextbooks.length} textbook(s) selected</strong><small>{selectedResources.join(", ") || "No additional resources selected"}</small><button onClick={() => setActiveStep(3)}>Change</button></div>
               </div>
-              <div className="review-engine-note"><Sparkles size={17} /><span><strong>{isOfflineLessonDocument ? "BRITECH Offline Teaching Engine" : isScheme ? (schemeGenerationMode === "smart" ? "BRITECH Automatic Curriculum Engine" : "AI-assisted generation with automatic fallback") : "BRITECH multi-provider AI generation"}</strong><small>{isOfflineLessonDocument ? "Lesson Notes and Lesson Plans are generated directly in your browser using built-in teaching templates. No AI API key or external AI provider is required; generation runs locally after the portal has loaded." : isScheme ? "The built-in engine can generate your scheme without depending on a single AI provider. If AI-first is selected, configured providers are tried before automatic fallback." : "Configured AI providers are tried in sequence. Failed or unavailable providers are skipped automatically."}</small></span></div>
+              <div className="review-engine-note"><Sparkles size={17} /><span><strong>{isFreeDocumentEngine ? "BRITECH Free Document Engine" : isScheme ? (schemeGenerationMode === "smart" ? "BRITECH Automatic Curriculum Engine" : "AI-assisted generation with automatic fallback") : "BRITECH multi-provider AI generation"}</strong><small>{isFreeDocumentEngine ? "This document uses a built-in document-specific template and generates directly in your browser. No API key or external AI provider is required." : isScheme ? "The built-in engine can generate your scheme without depending on a single AI provider. If AI-first is selected, configured providers are tried before automatic fallback." : "Configured AI providers are tried in sequence. Failed or unavailable providers are skipped automatically."}</small></span></div>
               <div className="form-actions review-actions"><button className="back-link" onClick={() => setActiveStep(3)}>Back to planning</button><Button onClick={() => requestGeneration()} disabled={generateDocument.isPending || automaticScheme.isPending || batchGenerating || !Number(weeks)}><Sparkles size={16} /> {(generateDocument.isPending || automaticScheme.isPending) ? (schemeGenerationMode === "smart" ? "Building your scheme…" : "Trying AI providers…") : generated ? "Regenerate preview" : "Generate preview"}</Button>{selectedDocumentTypes.length > 1 && <Button variant="outline" onClick={generateSelectedDocuments} disabled={batchGenerating || generateDocument.isPending || automaticScheme.isPending}><FileText size={15} /> {batchGenerating ? "Generating batch…" : `Generate all ${selectedDocumentTypes.length} selected`}</Button>}</div>
               {generationError && <p className="generation-error">{generationError}</p>}{batchProgress && <p className="preferences-message" role="status">{batchProgress}</p>}
-              <div className="draft-actions"><button onClick={saveDraft}><Pencil size={13} /> {draftSaved ? "Draft saved" : "Save draft"}</button><span>{aiProviderStatus.data?.configuredCount ?? 0} external AI provider(s) configured · BRITECH offline notes and lesson plans ready · automatic scheme engine ready · fallback {aiProviderStatus.data?.fallbackEnabled ? "on" : "off"} · {lastAutoSaved ? `Auto-saved ${lastAutoSaved.toLocaleTimeString()}` : "Autosave ready"}</span></div>
+              <div className="draft-actions"><button onClick={saveDraft}><Pencil size={13} /> {draftSaved ? "Draft saved" : "Save draft"}</button><span>{aiProviderStatus.data?.configuredCount ?? 0} external AI provider(s) configured · BRITECH free document engines ready · automatic scheme engine ready · fallback {aiProviderStatus.data?.fallbackEnabled ? "on" : "off"} · {lastAutoSaved ? `Auto-saved ${lastAutoSaved.toLocaleTimeString()}` : "Autosave ready"}</span></div>
               <p className="form-disclaimer"><LockKeyhole size={13} /> Your draft is private. No account needed to preview.</p>
             </div>}
           </div>

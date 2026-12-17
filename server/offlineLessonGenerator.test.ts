@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { generateOfflineLessonResource } from "../client/src/lib/offlineLessonGenerator";
+import { generateOfflineDocumentResource, generateOfflineLessonResource } from "../client/src/lib/offlineLessonGenerator";
 
 const input = {
   level: "Junior School",
@@ -61,5 +61,15 @@ describe("BRITECH Offline Teaching Engine", () => {
     const content = generateOfflineLessonResource({ ...input, additionalInstructions: "" });
     expect(content).toContain("CONNECT TO PRIOR KNOWLEDGE");
     expect(content).toContain("APPLY IN A NEW CONTEXT");
+  });
+
+  it("generates representative non-scheme resources locally without an API", () => {
+    const types = ["Records of Work", "Assessment Rubrics", "CATs & Exams", "Marking Schemes", "CBE Assessment Records", "Individual Support Plans", "Practical Activity Guides", "Timetables", "Homework & Revision", "Resource Lists", "Attendance Registers", "Reflection Journals", "Observation Forms", "Teacher Professional Portfolio"];
+    for (const docType of types) {
+      const content = generateOfflineDocumentResource({ ...input, docType });
+      expect(content, docType).toContain(`# ${docType}`);
+      expect(content.length, docType).toBeGreaterThan(500);
+      expect(content, docType).toContain("Laboratory safety");
+    }
   });
 });
