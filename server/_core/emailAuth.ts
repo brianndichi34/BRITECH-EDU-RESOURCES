@@ -126,8 +126,10 @@ function normalizeEmail(value: unknown): string {
 
 function normalizeKenyanPhone(value: unknown): string {
   const raw = typeof value === "string" ? value.trim() : "";
-  const digits = raw.replace(/[\s()-]/g, "");
-  const normalized = digits.startsWith("+") ? digits : digits.startsWith("254") ? `+${digits}` : digits.startsWith("0") ? `+254${digits.slice(1)}` : `+254${digits}`;
+  // Teachers may enter a Kenyan number with +, spaces, brackets, hyphens,
+  // dots, or other harmless separators. Store one canonical international form.
+  const digits = raw.replace(/\D/g, "");
+  const normalized = digits.startsWith("254") ? `+${digits}` : digits.startsWith("0") ? `+254${digits.slice(1)}` : `+254${digits}`;
   if (!/^\+254[17]\d{8}$/.test(normalized)) throw new Error("Enter a valid Kenyan mobile number, e.g. 0712 345 678.");
   return normalized;
 }
