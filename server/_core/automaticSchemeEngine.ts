@@ -62,6 +62,27 @@ function parseTextbookToc(text: string): TextbookTocEntry[] {
   }).filter((entry): entry is TextbookTocEntry => Boolean(entry));
 }
 
+function lessonSpecificResources(topic: string, candidates: string[]): string[] {
+  const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const ignored = new Set(["and", "the", "of", "in", "to", "for", "with", "an", "a", "from", "using", "use", "lesson", "learning"]);
+  const topicWords = new Set(normalize(topic).split(" ").filter(word => word.length > 2 && !ignored.has(word)));
+  const relevantPatterns: Array<{ topic: RegExp; aid: RegExp }> = [
+    { topic: /integer|number line|whole number|fraction|decimal|ratio|algebra/i, aid: /number line|number cards?|counters?|fraction strips?|place value cards?|base ten blocks?/i },
+    { topic: /angle|geometry|shape|measurement|perimeter|area|volume|length/i, aid: /ruler|protractor|compass|measuring tape|geometry set|measuring cylinder|measuring jug|measuring cup/i },
+    { topic: /laboratory|scientific tool|measurement|temperature|heat|force|magnet|electric|mixture|substance|microscope|specimen/i, aid: /microscope|specimen|thermometer|stopwatch|spring balance|magnet|battery|bulb|wire|beaker|test tube|measuring cylinder|safety goggles|gloves/i },
+    { topic: /plant|crop|soil|seed|livestock|farm|germination/i, aid: /seed|soil sample|hoe|watering can|potted plant|specimen|farm tool/i },
+    { topic: /map|location|direction|environment|weather|climate|landform/i, aid: /map|atlas|globe|compass|weather instrument|photograph/i },
+    { topic: /reading|phonics|vocabulary|grammar|writing|story|poem/i, aid: /reader|word cards?|letter cards?|flashcards?|dictionary|storybook/i },
+  ];
+  return unique(candidates).filter(candidate => {
+    const label = normalize(candidate);
+    if (!label || /learner.?s books?|textbooks?|curriculum design|general materials|locally available materials|digital resources|charts? and posters?/i.test(candidate)) return false;
+    const words = label.split(" ").filter(word => word.length > 2 && !ignored.has(word));
+    if (words.some(word => topicWords.has(word))) return true;
+    return relevantPatterns.some(rule => rule.topic.test(topic) && rule.aid.test(candidate));
+  });
+}
+
 function matchTextbookTopic(topic: string, entries: TextbookTocEntry[]): TextbookTocEntry | undefined {
   const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   const ignored = new Set(["and", "the", "of", "in", "to", "for", "with", "an", "a", "introduction"]);
@@ -211,11 +232,11 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
         if (index === 0 && pages) return `${book} — teacher-supplied reference, ${pages}`;
         return book;
       });
-      const resourceList = unique([
-        ...textbookReferences,
+      const specificAids = lessonSpecificResources(topic, [
         ...resources,
-        ...additionalResources.split(/[;,\n]+/),
+        ...additionalResources.split(/[;,\\n]+/),
       ]);
+      const resourceList = unique([...textbookReferences, ...specificAids]);
       lessons.push({
         week,
         lesson: lessonNumber,
