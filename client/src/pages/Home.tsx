@@ -351,6 +351,23 @@ export default function Home() {
   const cloudDocuments = trpc.documents.list.useQuery(undefined, { enabled: Boolean(user), staleTime: 15000 });
   const saveCloudDocument = trpc.documents.save.useMutation();
   const deleteCloudDocument = trpc.documents.delete.useMutation({ onSuccess: () => cloudDocuments.refetch() });
+  // Every generated resource gets its own typed library entry immediately.
+  // Signed-in teachers get a cloud copy; guests retain a device copy.
+  const persistGeneratedResource = (type: string, content: string) => {
+    const savedAt = new Date().toISOString();
+    const metadata = { level, grade, pathway, subject, term, weeks, teacher, school, docType: type };
+    const item = { id: `generated-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, title: type, content, savedAt, meta: `${grade} · ${subject} · ${term}`, metadata };
+    setRecentDocuments(current => {
+      const next = [item, ...current.filter(existing => !(existing.title === type && existing.content === content))].slice(0, 100);
+      try { localStorage.setItem("britech-document-library", JSON.stringify(next.filter(entry => !entry.cloudId))); } catch { /* Keep the in-memory library available. */ }
+      return next;
+    });
+    if (user) {
+      void saveCloudDocument.mutateAsync({ documentType: type, level, grade, pathway, subject, title: `${type} - ${grade} - ${subject}`, content, metadata })
+        .then(() => cloudDocuments.refetch())
+        .catch(() => setPreferencesMessage("Saved on this device. Cloud sync could not finish; sign in again and retry Save to account."));
+    }
+  };
   const changePasswordMutation = trpc.auth.changePassword.useMutation({
     onSuccess: () => {
       setCurrentPassword("");
@@ -374,12 +391,15 @@ export default function Home() {
         setGenerationError("BRITECH received an incomplete scheme response and stopped it from showing as a blank document. Please try Generate again; the automatic engine will rebuild the full lesson table.");
         return;
       }
+      setDocType(activeDocType);
       setGenerationQuality(result.quality ?? null);
       setGeneratedContent(content);
       setOriginalGeneratedContent(content);
       setGenerated(true);
       setGenerationError("");
-      setDraftSaved(false);
+      setDraftSaved(true);
+      setPaymentVerified(false); setPurchaseId(null); setCheckoutRequestId(null); setAutoDownloadDone(false);
+      persistGeneratedResource(activeDocType, content);
     },
     onError: error => {
       setGenerated(false);
@@ -400,12 +420,15 @@ export default function Home() {
         setGenerationError("The automatic engine returned an incomplete scheme. No blank preview was saved. Try again after checking the selected grade, subject and topics.");
         return;
       }
+      setDocType(activeDocType);
       setGenerationQuality(result.quality ?? null);
       setGeneratedContent(content);
       setOriginalGeneratedContent(content);
       setGenerated(true);
       setGenerationError("");
-      setDraftSaved(false);
+      setDraftSaved(true);
+      setPaymentVerified(false); setPurchaseId(null); setCheckoutRequestId(null); setAutoDownloadDone(false);
+      persistGeneratedResource(activeDocType, content);
     },
     onError: error => { setGenerated(false); setGeneratedContent(""); setGenerationError(error.message || "The automatic scheme engine could not complete this plan."); },
   });
@@ -761,8 +784,10 @@ export default function Home() {
       setOriginalGeneratedContent(content);
       setGenerated(true);
       setGenerationError("");
-      setDraftSaved(false);
-      setPaymentStatus("Offline preview created. No API key or AI service was used.");
+      setDraftSaved(true);
+      setPaymentVerified(false); setPurchaseId(null); setCheckoutRequestId(null); setAutoDownloadDone(false);
+      persistGeneratedResource(docType, content);
+      setPaymentStatus("Offline preview created and saved to Recent work. No API key or AI service was used.");
       return;
     }
     if (isScheme && schemeGenerationMode === "smart") automaticScheme.mutate(generationInput);
