@@ -117,9 +117,9 @@ describe("BRITECH Automatic Curriculum Engine", () => {
         "Selected textbook(s): KLB Mathematics Learner's Book Grade 8.",
         "Selected learning resources: Number line; Counters; Microscope; Charts; Learner's books.",
         "Additional available resources: Number cards; Projector; General teaching materials.",
-      ].join("\\n"),
+      ].join("\n"),
     });
-    const aidCells = result.content.split("\\n").filter(line => line.startsWith("| 1 |") || line.startsWith("| 2 |")).map(line => line.split("|")[8].trim());
+    const aidCells = result.content.split("\n").filter(line => line.startsWith("| 1 |") || line.startsWith("| 2 |")).map(line => line.split("|")[8].trim());
     expect(aidCells.length).toBeGreaterThan(0);
     for (const cell of aidCells) {
       expect(cell).toContain("KLB Mathematics Learner's Book Grade 8");
