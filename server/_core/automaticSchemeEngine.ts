@@ -62,7 +62,7 @@ function parseTextbookToc(text: string): TextbookTocEntry[] {
   }).filter((entry): entry is TextbookTocEntry => Boolean(entry));
 }
 
-function lessonSpecificResources(topic: string, subject: string, candidates: string[]): string[] {
+function lessonSpecificResources(topic: string, candidates: string[]): string[] {
   const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   const ignored = new Set(["and", "the", "of", "in", "to", "for", "with", "an", "a", "from", "using", "use", "lesson", "learning"]);
   const topicWords = new Set(normalize(topic).split(" ").filter(word => word.length > 2 && !ignored.has(word)));
@@ -232,7 +232,7 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
         if (index === 0 && pages) return `${book} — teacher-supplied reference, ${pages}`;
         return book;
       });
-      const specificAids = lessonSpecificResources(topic, input.subject, [
+      const specificAids = lessonSpecificResources(topic, [
         ...resources,
         ...additionalResources.split(/[;,\\n]+/),
       ]);
