@@ -39,6 +39,7 @@ describe("BRITECH Offline Teaching Engine", () => {
     expect(content).toContain("60 minutes");
     expect(content).toContain("Teaching and learning sequence");
     expect(content).toContain("Reflection after the lesson");
+    expect(content.match(/## Lesson \d+ of 36/g)?.length).toBe(36);
   });
 
   it("uses a mathematics process diagram for mathematics topics", () => {
@@ -53,7 +54,8 @@ describe("BRITECH Offline Teaching Engine", () => {
 
   it("keeps the timed activity segments within a short lesson period", () => {
     const content = generateOfflineLessonResource({ ...input, docType: "Lesson Plans", lessonDuration: 10 });
-    const rows = [...content.matchAll(/\| (\d+) min · (?:Engage|Explain|Practise|Apply|Reflect) \|/g)];
+    const firstLesson = content.split("\n---\n")[0];
+    const rows = [...firstLesson.matchAll(/\| (\d+) min · (?:Engage|Explain|Practise|Apply|Reflect) \|/g)];
     expect(rows.length).toBe(5);
     expect(rows.reduce((sum, row) => sum + Number(row[1]), 0)).toBe(10);
   });

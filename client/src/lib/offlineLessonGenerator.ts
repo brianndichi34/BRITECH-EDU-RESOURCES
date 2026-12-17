@@ -90,28 +90,124 @@ function documentHeader(input: OfflineLessonInput, topics: string[], engineName:
   return `# ${input.docType}: ${titleCase(topics[0] || input.subject)}\n\n**School:** ${input.school || "________________"}  \n**Teacher:** ${input.teacher || "________________"}  \n**Level / Grade:** ${input.level} · ${input.grade}  \n**Learning area:** ${input.subject}  \n**Term:** ${input.term}  \n**Academic year:** ${new Date().getFullYear()}  \n**Focus:** ${topicLabel(topics)}\n\n> ${engineName}. This editable BRITECH draft uses the selected curriculum context and should be checked against the current KICD design and school policy before use.\n${breakSection}`;
 }
 
+function parseBreakWeeks(details: string): Set<number> {
+  const breaks = extractBreaks(details);
+  const weeks = new Set<number>();
+  for (const item of breaks) {
+    for (const match of item.matchAll(/week\s*(\d+)/gi)) weeks.add(Number(match[1]));
+  }
+  return weeks;
+}
+
+function lessonCount(input: OfflineLessonInput, breakWeeks: Set<number>): number {
+  const weeks = boundedWeeks(input.weeks);
+  const frequency = Math.max(1, Math.min(20, Number(input.lessonsPerWeek) || 5));
+  const interrupted = [...breakWeeks].filter(week => week >= 1 && week <= weeks).length;
+  return Math.max(1, (weeks - interrupted) * frequency);
+}
+
+function lessonSchedule(input: OfflineLessonInput): Array<{ number: number; week: number; period: number }> {
+  const weeks = boundedWeeks(input.weeks);
+  const frequency = Math.max(1, Math.min(20, Number(input.lessonsPerWeek) || 5));
+  const breaks = parseBreakWeeks(input.additionalInstructions);
+  const result: Array<{ number: number; week: number; period: number }> = [];
+  let number = 0;
+  for (let week = 1; week <= weeks; week += 1) {
+    if (breaks.has(week)) continue;
+    for (let period = 1; period <= frequency; period += 1) result.push({ number: ++number, week, period });
+  }
+  return result;
+}
+
+function subjectStrategy(subject: string, topic: string): { activity: string; evidence: string; resource: string } {
+  const s = subject.toLowerCase();
+  if (/math/.test(s)) return {
+    activity: `Use a worked example on ${topic}, then give pairs graduated problems and ask learners to explain the operation or strategy before solving independently.`,
+    evidence: "correct method, accurate working, explanation of a choice and a checked answer",
+    resource: "number line, counters or locally available objects, board and exercise books",
+  };
+  if (/science|biology|chemistry|physics/.test(s)) return {
+    activity: `Present a local phenomenon related to ${topic}; learners observe, predict, investigate safely in groups, record evidence and justify a conclusion.`,
+    evidence: "accurate observation, labelled record, safe procedure and evidence-based conclusion",
+    resource: "safe local materials, chart or specimen, learner book and observation record",
+  };
+  if (/english|language|kiswahili/.test(s)) return {
+    activity: `Model the language feature in a meaningful text about ${topic}; learners identify examples, rehearse orally, produce their own response and give peer feedback.`,
+    evidence: "accurate vocabulary or structure, clear communication and a purposeful written or oral product",
+    resource: "short approved text, word cards, board and learner exercise books",
+  };
+  if (/social|history|geography|religious|business|agriculture/.test(s)) return {
+    activity: `Use a familiar community situation to introduce ${topic}; learners interpret a source, discuss in groups, apply the idea to a case and present a reasoned response.`,
+    evidence: "relevant facts, interpretation of evidence, respectful discussion and justified application",
+    resource: "local map, picture, object or source, chart and learner book",
+  };
+  return {
+    activity: `Connect ${topic} to learners' experience, model the key process, then let groups practise and apply it to a new school, home or community situation.`,
+    evidence: "accurate vocabulary, observable performance, explanation of reasoning and completed application task",
+    resource: "board, approved learner materials, visual prompt and locally available teaching aid",
+  };
+}
+
+function planMinutes(duration: number): string[][] {
+  const weights = [0.12, 0.23, 0.3, 0.23, 0.12];
+  const names = ["Engage", "Explain", "Practise", "Apply", "Reflect"];
+  const minutes = weights.map(weight => Math.max(1, Math.floor(duration * weight)));
+  let remainder = duration - minutes.reduce((sum, value) => sum + value, 0);
+  for (let i = 0; remainder > 0; i = (i + 1) % minutes.length, remainder -= 1) minutes[i] += 1;
+  while (minutes.reduce((sum, value) => sum + value, 0) > duration) {
+    const index = minutes.findIndex(value => value > 1);
+    if (index < 0) break;
+    minutes[index] -= 1;
+  }
+  return names.map((name, index) => [String(minutes[index]), name]);
+}
+
+function measurableOutcomes(topic: string, lesson: number): string[] {
+  return [
+    `identify and correctly use the key idea or vocabulary in ${topic}`,
+    `demonstrate the skill or process for ${topic} in a guided task`,
+    `apply ${topic} to a new example and explain the evidence or reasoning`,
+  ].map(item => `By the end of lesson ${lesson}, learners should be able to ${item}.`);
+}
+
 export function generateOfflineLessonResource(input: OfflineLessonInput): string {
   const topics = findTopics(input.additionalInstructions, input.subject);
-  const topic = topics.join(", ");
   const duration = Math.max(10, Math.min(240, Number(input.lessonDuration) || 40));
   const frequency = Math.max(1, Math.min(20, Number(input.lessonsPerWeek) || 5));
   const isNotes = /lesson notes/i.test(input.docType);
+  const breaks = parseBreakWeeks(input.additionalInstructions);
+  const schedule = lessonSchedule(input);
+  const total = lessonCount(input, breaks);
+  const competencies = clean(input.additionalInstructions.match(/Core competencies:\s*([^.]*)/i)?.[1] || "Communication, collaboration, critical thinking and problem solving");
+  const values = clean(input.additionalInstructions.match(/PCIs and values:\s*([^.]*)/i)?.[1] || "Respect, responsibility, integrity and care for the environment");
+  const methods = clean(input.additionalInstructions.match(/Preferred methodologies:\s*([^.]*)/i)?.[1] || "Inquiry, demonstration, discussion, guided practice and collaborative learning");
+  const selectedResources = clean(input.additionalInstructions.match(/Selected learning resources:\s*([^.]*)/i)?.[1] || "Board, learner materials and locally available teaching aids");
+  const header = documentHeader(input, topics, `BRITECH Free ${isNotes ? "Lesson Notes" : "Lesson Plan"} Engine`);
   const diagram = diagramFor(input.subject, topics);
-  const competencies = input.additionalInstructions.match(/Core competencies:\s*([^.]*)/i)?.[1] || "Communication, collaboration, critical thinking and problem solving";
-  const values = input.additionalInstructions.match(/PCIs and values:\s*([^.]*)/i)?.[1] || "Respect, responsibility, integrity and care for the environment";
-  const methods = input.additionalInstructions.match(/Preferred methodologies:\s*([^.]*)/i)?.[1] || "Inquiry, demonstration, discussion, guided practice and collaborative learning";
-  const resources = input.additionalInstructions.match(/Selected learning resources:\s*([^.]*)/i)?.[1] || "Board, learner materials and locally available teaching aids";
-  const header = documentHeader(input, topics, "BRITECH Free Lesson Engine");
-  const shared = `\n## Connect to prior knowledge\nBegin with a short question, example or demonstration that links **${topic}** to what learners already know. Invite learners to share prior experiences, identify familiar vocabulary and raise questions before introducing new ideas.\n\n## Learning intention\nLearners will develop understanding of **${topic}** and use the knowledge or skill in a familiar classroom, home or community situation.\n\n## Suggested specific learning outcomes\nBy the end of the learning experience, learners should be able to:\n1. **Identify and describe** the main ideas and essential vocabulary related to ${topics[0]}.\n2. **Explain or demonstrate** the process, rule or relationship using an example.\n3. **Apply** the learning to a new task and give a reason for their response.\n\n## Key vocabulary\n${topics.slice(0, 5).map(item => `- **${titleCase(item)}** — explain the term in the context of the lesson.`).join("\n")}\n\n## Core competencies and values\n- **Competencies:** ${clean(competencies)}.\n- **Values / pertinent issues:** ${clean(values)}.\n- **Teaching approaches:** ${clean(methods)}.\n\n## Concept diagram\n${diagram}\n\n## Worked / contextual example\nUse a familiar Kenyan context (school, home, farm, market or local environment) to demonstrate **${topics[0]}**. Model the steps aloud, invite learners to predict the next step, then compare the result with the evidence or accepted rule.\n\n## Assessment for learning\n1. Ask a recall question to check prerequisite knowledge.\n2. Observe learners completing a short individual or group task.\n3. Ask learners to explain one decision or step.\n4. Use an exit ticket: *What did I learn? What evidence shows I can do it? What do I still need to practise?*\n`;
-  if (isNotes) {
-    return header + shared + `\n## Teacher explanation and learner notes\n### 1. Build the idea\nBegin with what learners already know. Introduce **${topics[0]}** using a simple example, picture, object or short demonstration. Explain each new word before using it in a longer explanation.\n\n### 2. Explain the process or principle\nBreak the concept into small, logically ordered steps. Model one example, pause to ask learners what they notice, and explain why each step matters. Link the explanation to the concept diagram above.\n\n### 3. Guided example\nWork through one example with the class. Invite learners to predict, explain, draw or demonstrate the next step.\n\n### 4. Independent practice\nLearners complete a short task individually. Ask them to show their thinking, label a diagram or give evidence for their answer.\n\n## Learner practice\n1. State the meaning of **${topics[0]}** in your own words.\n2. Give one correct example and explain why it fits.\n3. Draw, label or describe the sequence shown in the concept diagram.\n4. Apply the idea to a different everyday situation.\n\n## Quick answer guide for the teacher\nLook for accurate use of vocabulary, a logically ordered explanation, a relevant example and a reason supported by evidence. Accept alternative correct methods where the learning outcome allows them.\n\n## Teacher preparation checklist\n- Check the current curriculum design and approved learner's book.\n- Prepare the listed visual / practical resources and accessible alternatives.\n- Anticipate vocabulary barriers and common misconceptions.\n- Plan how learners will demonstrate the outcome.\n`;
-  }
-  const engage = Math.max(1, Math.floor(duration * 0.12));
-  const model = Math.max(1, Math.floor(duration * 0.23));
-  const guided = Math.max(1, Math.floor(duration * 0.3));
-  const independent = Math.max(1, Math.floor(duration * 0.23));
-  const closure = duration - engage - model - guided - independent;
-  return header + shared + `\n## Lesson preparation\n**Duration:** ${duration} minutes · **Lessons per week:** ${frequency}  \n**Resources:** ${clean(resources)}  \n**Prior knowledge:** learners should recall a related idea or skill. Use a short diagnostic question to identify gaps.\n\n## Teaching and learning sequence\n| Time | Teacher activities | Learner activities | Assessment evidence |\n|---|---|---|---|\n| ${engage} min · Engage | Present a local example, question, object or short challenge linked to ${topics[0]}. Share the learning intention. | Observe, predict, discuss prior knowledge and share ideas. | Oral responses reveal prior knowledge and misconceptions. |\n| ${model} min · Explain | Explain key vocabulary and model the concept step by step. Use the concept diagram and a worked example. | Listen actively, ask questions, annotate or reproduce the model. | Targeted questions and observation of explanations. |\n| ${guided} min · Practise | Facilitate paired or group activity; give prompts and feedback. | Complete a guided task, compare approaches and explain decisions. | Checklist: participation, accuracy, reasoning and collaboration. |\n| ${independent} min · Apply | Set an individual task that transfers learning to a new example. | Work independently and show working, labels or evidence. | Review learner work against the success criteria. |\n| ${closure} min · Reflect | Revisit the learning intention and give an exit ticket. | Summarise one key idea and identify one next step. | Exit ticket informs reteaching or progression. |\n\n## Success criteria\nLearners can explain the key idea using appropriate vocabulary, complete the task with increasing independence and support an answer with a relevant example or reason.\n\n## Differentiation\n- **Support:** provide a partially completed model, word bank, visual prompt, concrete materials and teacher/peer scaffolding.\n- **Core:** complete the expected task and explain the method.\n- **Extension:** transfer learning to a novel context or compare alternative solutions.\n\n## Reflection after the lesson\nWhat did learners demonstrate? Which part caused difficulty? Which teaching approach was effective? What will be retaught, extended or changed in the next lesson?\n`;
+  const progression = `\n## Scheme-linked lesson coverage\nThis document contains **${total} separate ${isNotes ? "lesson notes" : "lesson plans"}**, one for each instructional lesson in the scheme: **${boundedWeeks(input.weeks)} weeks × ${frequency} lessons per week**, less the selected interruption weeks. Lesson numbers follow the scheme sequence; break weeks are not assigned normal lessons.\n\n## Concept pathway\n${diagram}\n\n${table(["Lesson", "Scheme week", "Period", "Focus", "Progression purpose"], schedule.map(item => [String(item.number), String(item.week), String(item.period), topics[(item.number - 1) % topics.length], item.number === 1 ? "Activate prior knowledge and establish the foundation" : item.number === total ? "Consolidate, assess and apply the term learning" : "Build from the preceding lesson and prepare for the next"])).replace(/\n/g, "\n")}`;
+  const lessons = schedule.map(item => {
+    const topic = topics[(item.number - 1) % topics.length];
+    const previous = topics[(item.number - 2 + topics.length) % topics.length];
+    const next = topics[item.number % topics.length];
+    const strategy = subjectStrategy(input.subject, topic);
+    const outcomes = measurableOutcomes(topic, item.number);
+    const timeline = planMinutes(duration);
+    const timelineRows = timeline.map(([minutes, phase]) => {
+      const details: Record<string, [string, string]> = {
+        "Engage": [`Review lesson ${Math.max(1, item.number - 1)} through a retrieval question, then connect ${topic} to a familiar Kenyan school, home or community context.`, "Oral responses, quick diagnostic task and learner questions reveal prior knowledge."],
+        "Explain": [`State the learning intention and model the essential concept or process for ${topic} using ${strategy.resource}. Think aloud and address one likely misconception.`, `Targeted questions check whether learners can explain the key step in ${topic}.`],
+        "Practise": [strategy.activity, `Teacher observation checklist: ${strategy.evidence}.`],
+        "Apply": [`Set an individual task with one core item and one transfer item on ${topic}; confer with learners who need support.`, `Collect the task and judge it against the success criteria.`],
+        "Reflect": [`Learners share a solution, practical product or explanation, then preview ${next} and state one next step.`, "Exit ticket: one idea learned, evidence of success and one question remaining."],
+      };
+      const [teacher, evidence] = details[phase];
+      return [minutes + " min · " + phase, teacher, `Learners ${phase.toLowerCase()}; explain choices, practise the skill and use feedback.`, evidence];
+    });
+    const common = `\n## Lesson ${item.number} of ${total} — Week ${item.week}, Period ${item.period}\n**Strand / sub-strand focus:** ${topic}\n**Duration:** ${duration} minutes\n**Previous learning:** ${item.number === 1 ? "Prerequisite knowledge identified through the diagnostic warm-up." : `Lesson ${item.number - 1}: ${previous}`}\n**Next connection:** ${next}\n\n### Learning outcomes\n${outcomes.map(outcome => `- ${outcome}`).join("\n")}\n\n### Competencies, values and approach\n- **Core competencies:** ${competencies}\n- **Values / PCIs:** ${values}\n- **Approach:** ${methods}\n- **Resources:** ${selectedResources}; ${strategy.resource}\n\n### Success criteria\nLearners can use the key vocabulary accurately, complete the core task with the expected method or process, and explain or apply their answer using relevant evidence.\n\n### Teaching and learning sequence\n${table(["Time / phase", "Teacher activity", "Learner activity", "Assessment evidence"], timelineRows)}\n\n### Differentiation and inclusion\n- **Support:** pre-teach vocabulary, provide a worked first example, visual/physical materials, sentence starters or a partially completed response; allow additional processing time.\n- **Core:** complete the expected task independently and explain the method or evidence.\n- **Extension:** compare methods, solve a novel case or justify a conclusion using additional evidence.\n- **Participation:** use pairs and groups deliberately; provide an accessible oral, written or practical way for every learner to demonstrate the outcome.\n\n### Reflection after the lesson\n### Teacher reflection and next action\n- Learners who met the outcomes: ____________________\n- Misconception or barrier observed: ____________________\n- Learners requiring reteaching / enrichment: ____________________\n- Adjustment before lesson ${item.number + 1}: ____________________\n`;
+    if (!isNotes) return common;
+    return common + `\n### Teacher explanation and learner notes\n### Lesson notes for teaching and learner reference\n**Key idea:** ${topic} is learned through a clear example, guided practice and application; learners should be able to explain not only the answer but also the reason or evidence behind it.\n\n**Teacher explanation:** Introduce the vocabulary in context, demonstrate the process in small steps, pause after each step for a checking question, and connect the example to learners' experience. Do not move to independent work until learners can explain the model or demonstrate the prerequisite skill.\n\n**Guided example:** Work through one carefully chosen example on ${topic}. Ask: *What do we notice? What is the first step? Why is that step appropriate? How can we check the result?*\n\n**Learner practice:** 1. State the key idea in your own words. 2. Complete one familiar example. 3. Apply it to a new situation. 4. Explain the evidence, method or reasoning.\n\n**Quick answer guide for the teacher:** Accept an alternative correct method where it meets the outcome. Look for accurate vocabulary, a logical sequence, observable evidence and increasing independence. Record the exact error or misconception rather than only a score.\n`;
+  }).join("\n---\n");
+  return header + progression + "\n" + lessons;
 }
 
 /**
