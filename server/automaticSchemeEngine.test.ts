@@ -173,7 +173,7 @@ describe("BRITECH Automatic Curriculum Engine", () => {
         "Lessons per week: 2.",
       ].join(" "),
     });
-    const lessonRows = result.content.split("\\n").filter(line => /^\\| \\d+ \\| \\d+ \\|/.test(line));
+    const lessonRows = result.content.split("\n").filter(line => /^\| \d+ \| \d+ \|/.test(line));
     const simpleCount = lessonRows.filter(line => line.includes("| Safety |")).length;
     const demandingCount = lessonRows.filter(line => line.includes("Investigating and evaluating environmental conservation through fieldwork")).length;
     expect(demandingCount).toBeGreaterThan(simpleCount);
