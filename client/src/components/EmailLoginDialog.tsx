@@ -105,6 +105,29 @@ export function EmailLoginDialog({ open, onClose, defaultRole = "user" }: { open
     }
   };
 
+  const continueWithExistingSignIn = () => {
+    setRegisterMode(false);
+    setResetMode(false);
+    setRegistrationComplete(false);
+
+    // Prefer the configured single-sign-on flow when it is available. Some
+    // deployments use BRITECH's email/password accounts without an OAuth
+    // portal, so keep that existing sign-in path available as a fallback.
+    const config = window.__MANUS_CONFIG__;
+    if (config?.oauthPortalUrl && config.projectId) {
+      try {
+        startLogin();
+        return;
+      } catch {
+        setMessage("Single sign-in is unavailable right now. Use your existing email and password below.");
+      }
+    } else {
+      setMessage("Enter your existing BRITECH email and password above, then select Sign in.");
+    }
+
+    document.getElementById("britech-auth-email")?.focus();
+  };
+
   const signIn = async () => {
     setBusy(true); setMessage("");
     try {
@@ -135,7 +158,7 @@ export function EmailLoginDialog({ open, onClose, defaultRole = "user" }: { open
       </div>}
       {registerMode && role === "user" && <label className="britech-auth-field">Full name<input autoComplete="name" value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Jane Teacher" /></label>}
       {registerMode && role === "user" && <label className="britech-auth-field">Phone number<input type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={e => setPhone(e.target.value)} placeholder="0712 345 678 or 0112 345 678" /></label>}
-      <label className="britech-auth-field">Email address <span className="optional">(required for sign-in, receipts and purchased documents)</span><input type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="you@school.ac.ke" /></label>
+      <label className="britech-auth-field">Email address <span className="optional">(required for sign-in, receipts and purchased documents)</span><input type="email" autoComplete="email" required id="britech-auth-email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@school.ac.ke" /></label>
       {registerMode && role === "user" && <label className="britech-auth-field">Referral code <span className="optional">(optional)</span><input value={referralCode} onChange={e => setReferralCode(e.target.value)} placeholder="Enter code if you have one" /></label>}
       {!registerMode && !resetMode && <label className="britech-auth-field">Password<input type="password" autoFocus={registrationComplete} autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Paste the temporary password from your email" readOnly={mustChangePassword} /></label>}
       {mustChangePassword && <><label className="britech-auth-field">New password<input type="password" autoComplete="new-password" minLength={8} value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="At least 8 characters" /></label><label className="britech-auth-field">Confirm new password<input type="password" autoComplete="new-password" value={confirmNewPassword} onChange={e => setConfirmNewPassword(e.target.value)} placeholder="Re-enter your new password" /></label></>}
@@ -145,7 +168,7 @@ export function EmailLoginDialog({ open, onClose, defaultRole = "user" }: { open
       <div className="britech-auth-bottom">{!resetMode && !mustChangePassword && role === "user" && <button className={`auth-mode-tab ${modeClass}`} style={tabStyle(appearance.registerColor)} onClick={() => { setRegisterMode(!registerMode); setRegistrationComplete(false); setRegistrationEmailSent(true); setMessage(""); }}>{registerMode ? "Already registered? Sign in" : "New to BRITECH? Create a teacher account"}</button>}
       {!registerMode && !resetMode && !mustChangePassword && <button className={`auth-mode-tab ${modeClass}`} style={tabStyle(appearance.resetColor)} onClick={requestResetCode}>Forgot your password? Reset it</button>}
       {resetMode && <button className={`auth-mode-tab ${modeClass}`} onClick={() => { setResetMode(false); setMessage(""); }}>Back to sign in</button>}
-      {!mustChangePassword && <button className={`auth-mode-tab ${modeClass}`} style={tabStyle(appearance.signInColor)} onClick={() => startLogin()}>Continue with existing sign-in</button>}</div>
+      {!mustChangePassword && <button type="button" className={`auth-mode-tab ${modeClass}`} style={tabStyle(appearance.signInColor)} onClick={continueWithExistingSignIn}>Continue with existing sign-in</button>}</div>
       <div className="britech-auth-foot"><BookOpen size={14} /> Made for Kenya's Competency-Based Education</div>
       <p className="britech-auth-security">Passwords are securely hashed. Reset codes expire after 30 minutes and can only be used once.</p>
     </div>
