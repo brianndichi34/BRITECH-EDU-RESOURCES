@@ -31,7 +31,7 @@ describe("BRITECH receipt PDF", () => {
     expect(pdf).toContain("AMOUNT PAID: KSh 250");
     expect(pdf).toContain("PAID");
     expect(pdf).toContain("QWERTY1234");
-    expect(pdf).toContain("BRIAN NDICHI");
+    expect(pdf).toContain("Brian Ndichi");
   });
 
   it("keeps the receipt stationery on every page", () => {
