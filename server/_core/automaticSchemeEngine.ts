@@ -22,6 +22,7 @@ const FIELD_LABELS = [
   "Additional curriculum scope", "Academic year", "Lessons per week", "Lesson duration",
   "Starting week", "Calendar dates", "Selected learning resources", "Selected textbook(s)",
   "Textbook page(s)/reference range", "Additional textbooks", "Extracted textbook table of contents",
+  "Verified textbook reference data (internal only)",
   "Additional available resources", "Preferred methodologies", "Assessment approaches",
   "Core competencies", "PCIs and values", "Layout",
 ];
@@ -207,7 +208,11 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
   const assessments = extractList(details, "Assessment approaches");
   const textbooks = unique([...extractList(details, "Selected textbook(s)"), ...extractList(details, "Additional textbooks")]);
   const pages = extractField(details, "Textbook page(s)/reference range");
-  const tocEntries = parseTextbookToc(extractRawField(details, "Extracted textbook table of contents"));
+  const tocText = (extractRawField(details, "Verified textbook reference data (internal only)")
+    || extractRawField(details, "Extracted textbook table of contents"))
+    .split(/\.?\s+Use it only to verify/i)[0]
+    .trim();
+  const tocEntries = parseTextbookToc(tocText);
   const additionalResources = extractField(details, "Additional available resources");
   const methodologies = extractList(details, "Preferred methodologies");
   const calendar = extractField(details, "Calendar dates");

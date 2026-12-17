@@ -248,6 +248,31 @@ Include a short note for any cropped, blurred or unreadable portion. Do not repr
   return { text };
 }
 
+function cleanLearningResourceCell(value: string): string {
+  const internalGuidance = /(?:verify|verified|page[- ]matching|printed page|page range|textbook contents|table of contents|never guess|attribute .* book|selected book|metadata|internal only|if no .* match|matching guidance|do not copy|supplied contents|exact selected book|book and edition)/i;
+  return value
+    .replace(/<br\s*\/?>/gi, ", ")
+    .split(/[;,]+/)
+    .map(item => item.replace(/^\s*[-*]\s*/, "").replace(/\s+/g, " ").trim())
+    .filter(item => item && !internalGuidance.test(item))
+    .join(", ");
+}
+
+function sanitizeSchemeResources(content: string): string {
+  const lines = content.split("\n");
+  const headerIndex = lines.findIndex(line => /\|\s*Learning Resources\s*\|/i.test(line));
+  if (headerIndex < 0) return content;
+  const resourceIndex = lines[headerIndex].split("|").findIndex(cell => /learning resources/i.test(cell));
+  if (resourceIndex < 0) return content;
+  return lines.map((line, index) => {
+    if (index <= headerIndex || !/^\s*\|/.test(line)) return line;
+    const cells = line.split("|");
+    if (resourceIndex >= cells.length) return line;
+    cells[resourceIndex] = ` ${cleanLearningResourceCell(cells[resourceIndex])} `;
+    return cells.join("|");
+  }).join("\n");
+}
+
 export async function generateTeachingDocument(raw: TeachingDocumentInput) {
   const input=inputSchema.parse(raw), ready=configured();
   if (!ready.length) {
@@ -263,7 +288,8 @@ export async function generateTeachingDocument(raw: TeachingDocumentInput) {
   const failures:string[]=[];
   for (const provider of ready) {
     try {
-      const content=await callProvider(provider,buildPrompt(input));
+      const rawContent=await callProvider(provider,buildPrompt(input));
+      const content=/scheme|annual teaching plan/i.test(input.docType) ? sanitizeSchemeResources(rawContent) : rawContent;
       recordDiagnostic({level:"info",category:"ai",event:"Document generated",message:`Generation succeeded using ${provider.name}`});
       return {content,provider:provider.name,model:provider.model};
     } catch (error) {
