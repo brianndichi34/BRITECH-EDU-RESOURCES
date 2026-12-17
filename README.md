@@ -116,3 +116,14 @@ Paid teaching resources are exported as genuine PDF 1.4 files rather than HTML f
 9. Sanitised, descriptive .pdf filenames.
 
 The paid download endpoint checks the purchase and checkout request before returning PDF bytes. The browser downloads the file with the application/pdf MIME type; successful payment continues to trigger the automatic download flow. Purchase emails attach the verified receipt as PDF and, when the administrator has enabled document delivery, attach the purchased teaching resource as PDF too. The preview no longer offers a misleading TXT export as the main download option.
+
+## Primary and Senior School reference books and pathways
+
+The document generator offers reference-book selection for Primary and Senior School. The embedded catalogue includes a starter set of Primary titles and KICD-listed Grade 10 titles; it is not represented as a complete or permanently current list. Teachers can search titles, select multiple books, add the exact title and edition used by their school, enter page references, and upload a contents page for page matching. Teacher-entered titles are retained with the draft and are not labelled as KICD-verified. Always confirm the current approved edition through the [KICD approved course materials catalogue](https://kicd.ac.ke/cbc-materials/approved-cbc-course-materials/).
+
+For Senior School, the generator requires a pathway choice before showing grade and learning-area selections:
+- STEM
+- Social Sciences
+- Arts and Sports Science
+
+The learning-area choices are grouped from the KICD Senior School subject families. The generator allows teachers to select related learning areas, but it does not claim to validate official subject-combination or school-specific eligibility rules. Confirm the current pathway and subject-combination requirements against KICD and Ministry of Education guidance.
