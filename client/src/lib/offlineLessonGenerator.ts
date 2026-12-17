@@ -77,8 +77,17 @@ const table = (headers: string[], rows: string[][]) => [
 const boundedWeeks = (value: number) => Math.max(1, Math.min(52, Number(value) || 13));
 const topicLabel = (topics: string[]) => topics.slice(0, 4).join(", ");
 
+function extractBreaks(details: string): string[] {
+  const value = details.match(/Non-teaching weeks \/ breaks:\s*([\s\S]*?)(?:\. Reference scheme\/template ID:|$)/i)?.[1] || "";
+  return value.split(/[;\n]+/).map(clean).filter(item => item && !/none specified/i.test(item));
+}
+
 function documentHeader(input: OfflineLessonInput, topics: string[], engineName: string) {
-  return `# ${input.docType}: ${titleCase(topics[0] || input.subject)}\n\n**School:** ${input.school || "________________"}  \n**Teacher:** ${input.teacher || "________________"}  \n**Level / Grade:** ${input.level} · ${input.grade}  \n**Learning area:** ${input.subject}  \n**Term:** ${input.term}  \n**Academic year:** ${new Date().getFullYear()}  \n**Focus:** ${topicLabel(topics)}\n\n> ${engineName}. This editable BRITECH draft uses the selected curriculum context and should be checked against the current KICD design and school policy before use.\n`;
+  const breaks = extractBreaks(input.additionalInstructions);
+  const breakSection = breaks.length
+    ? `\n## Term breaks and interruptions\n${breaks.map(item => `- ${item}`).join("\n")}\n\nThe break weeks above are excluded from normal lesson delivery and should be used for the stated interruption only.\n`
+    : "\n## Term breaks and interruptions\n- No breaks or interruptions were selected for this document.\n";
+  return `# ${input.docType}: ${titleCase(topics[0] || input.subject)}\n\n**School:** ${input.school || "________________"}  \n**Teacher:** ${input.teacher || "________________"}  \n**Level / Grade:** ${input.level} · ${input.grade}  \n**Learning area:** ${input.subject}  \n**Term:** ${input.term}  \n**Academic year:** ${new Date().getFullYear()}  \n**Focus:** ${topicLabel(topics)}\n\n> ${engineName}. This editable BRITECH draft uses the selected curriculum context and should be checked against the current KICD design and school policy before use.\n${breakSection}`;
 }
 
 export function generateOfflineLessonResource(input: OfflineLessonInput): string {

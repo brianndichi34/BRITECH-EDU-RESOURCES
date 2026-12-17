@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { generateOfflineDocumentResource, generateOfflineLessonResource } from "../client/src/lib/offlineLessonGenerator";
+import { generateAutomaticScheme } from "./_core/automaticSchemeEngine";
 
 const input = {
   level: "Junior School",
@@ -71,5 +72,23 @@ describe("BRITECH Offline Teaching Engine", () => {
       expect(content.length, docType).toBeGreaterThan(500);
       expect(content, docType).toContain("Laboratory safety");
     }
+  });
+
+  it("applies selected breaks and only emits verified first-book pages", () => {
+    const result = generateAutomaticScheme({
+      level: "Junior School",
+      grade: "Grade 7",
+      subject: "Integrated Science",
+      term: "Term 1",
+      weeks: 6,
+      teacher: "Teacher",
+      school: "Sample JSS",
+      docType: "Schemes of Work",
+      additionalInstructions: "Lessons per week: 2. Selected strands: Scientific Investigation. Selected topics/sub-strands: Laboratory safety. Selected textbook(s): Verified Science Learner's Book Grade 7. Additional textbooks: Another Science Book. Non-teaching weeks / breaks: Midterm Break (Week 3, Exactly 1 week). Reference scheme/template ID: none. Verified textbook reference data (internal only): Chapter 1 | Laboratory safety | 34-38. Use it only to verify printed pages for the first selected textbook. Additional available resources: safety goggles; first-aid kit.",
+    });
+    expect(result.content).toContain("MIDTERM BREAK");
+    expect(result.content).toContain("pp. 34-38");
+    expect(result.content).not.toMatch(/never guess|page-matching|internal only|Use it only to verify/i);
+    expect(result.content).toContain("Another Science Book");
   });
 });

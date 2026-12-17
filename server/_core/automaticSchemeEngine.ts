@@ -23,7 +23,7 @@ const FIELD_LABELS = [
   "Starting week", "Calendar dates", "Selected learning resources", "Selected textbook(s)",
   "Textbook page(s)/reference range", "Additional textbooks", "Extracted textbook table of contents",
   "Verified textbook reference data (internal only)",
-  "Additional available resources", "Preferred methodologies", "Assessment approaches",
+  "Non-teaching weeks / breaks", "Reference scheme/template ID", "Additional available resources", "Preferred methodologies", "Assessment approaches",
   "Core competencies", "PCIs and values", "Layout",
 ];
 
@@ -216,12 +216,18 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
   const additionalResources = extractField(details, "Additional available resources");
   const methodologies = extractList(details, "Preferred methodologies");
   const calendar = extractField(details, "Calendar dates");
+  const nonTeachingBreaks = extractField(details, "Non-teaching weeks / breaks");
   const breakWeeks = new Map<number, string>();
   for (const match of calendar.matchAll(/(?:Week|Wk)\s*(\d+)\s*:\s*([^;,]+)/gi)) {
     const weekNumber = Number(match[1]);
     if (Number.isInteger(weekNumber) && weekNumber >= startWeek && weekNumber < startWeek + input.weeks) {
       breakWeeks.set(weekNumber, clean(match[2]));
     }
+  }
+  for (const match of nonTeachingBreaks.matchAll(/(?:^|[;\n])\s*(?:(?:Week|Wk)\s*)?(\d+)\s*[:\-]\s*([^;\n]+)|([^;\n]+?)\s*\(\s*(?:Week|Wk)\s*(\d+)\s*,\s*([^\)]+)\)/gi)) {
+    const weekNumber = Number(match[1] || match[4]);
+    const label = clean(match[2] || `${match[3] || "Term interruption"} (${match[5] || "break"})`);
+    if (Number.isInteger(weekNumber) && weekNumber >= startWeek && weekNumber < startWeek + input.weeks) breakWeeks.set(weekNumber, label);
   }
   const teachingWeekCount = input.weeks - breakWeeks.size;
   const plannedTeachingLessons = teachingWeekCount * lessonsPerWeek;
