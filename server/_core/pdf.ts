@@ -79,23 +79,40 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
 
   const startPage = (pageIndex: number) => {
     commands = ["q"];
-    if (options.variant !== "scheme") {
+    if (options.variant === "receipt") {
+      // Premium receipt stationery: double frame, navy header, teal and gold accents.
+      commands.push("0.90 0.93 0.95 RG", "1.1 w", "18 18 " + (pageWidth - 36) + " " + (pageHeight - 36) + " re S");
+      commands.push("0.04 0.17 0.29 RG", "2.2 w", "23 23 " + (pageWidth - 46) + " " + (pageHeight - 46) + " re S");
+      commands.push("0.04 0.17 0.29 rg", margin + " " + (pageHeight - 128) + " " + contentWidth + " 88 re f");
+      commands.push("0.02 0.58 0.57 rg", margin + " " + (pageHeight - 132) + " " + contentWidth + " 4 re f");
+      commands.push("0.91 0.70 0.32 rg", (pageWidth - margin - 116) + " " + (pageHeight - 83) + " 104 27 re f");
+      commands.push("1 1 1 rg", "BT", "/F2 12 Tf", (margin + 14) + " " + (pageHeight - 65) + " Td", "(" + pdfText("BRITECH EDU RESOURCES") + ") Tj", "ET");
+      commands.push("0.83 0.90 0.95 rg", "BT", "/F1 8 Tf", (margin + 14) + " " + (pageHeight - 83) + " Td", "(" + pdfText("OFFICIAL PAYMENT RECEIPT") + ") Tj", "ET");
+      commands.push("0.04 0.17 0.29 rg", "BT", "/F2 7 Tf", (pageWidth - margin - 108) + " " + (pageHeight - 66) + " Td", "(" + pdfText("BRITECH ORIGINAL") + ") Tj", "ET");
+      commands.push("0.04 0.17 0.29 rg", "BT", "/F2 7 Tf", (pageWidth - margin - 108) + " " + (pageHeight - 76) + " Td", "(" + pdfText("AUTHENTIC RECORD") + ") Tj", "ET");
+      if (options.subtitle) {
+        commands.push("0.83 0.90 0.95 rg", "BT", "/F1 7 Tf", (margin + 14) + " " + (pageHeight - 111) + " Td", "(" + pdfText(options.subtitle) + ") Tj", "ET");
+      }
+      y = pageHeight - 151;
+    } else if (options.variant !== "scheme") {
       commands.push("0.07 0.24 0.40 rg", "BT", "/F2 9 Tf", margin + " " + (pageHeight - 27) + " Td", "(" + pdfText("BRITECH EDU RESOURCES") + ") Tj", "ET");
       commands.push("0.78 0.84 0.89 RG", margin + " " + (pageHeight - 37) + " m " + (pageWidth - margin) + " " + (pageHeight - 37) + " l S");
-    }
-    y = options.variant === "scheme" ? pageHeight - 48 : topLimit;
-    if (pageIndex === 0 && options.variant !== "scheme") {
-      const titleLines = wrap(options.title, landscape ? 76 : 48).slice(0, 3);
-      y = options.variant === "receipt" ? pageHeight - 102 : pageHeight - 76;
-      for (const line of titleLines) {
-        commands.push("0.07 0.24 0.40 rg", "BT", "/F2 17 Tf", margin + " " + y + " Td", "(" + pdfText(line) + ") Tj", "ET");
-        y -= 21;
+      y = topLimit;
+      if (pageIndex === 0) {
+        const titleLines = wrap(options.title, landscape ? 76 : 48).slice(0, 3);
+        y = pageHeight - 76;
+        for (const line of titleLines) {
+          commands.push("0.07 0.24 0.40 rg", "BT", "/F2 17 Tf", margin + " " + y + " Td", "(" + pdfText(line) + ") Tj", "ET");
+          y -= 21;
+        }
+        if (options.subtitle) {
+          commands.push("0.30 0.38 0.46 rg", "BT", "/F1 8.5 Tf", margin + " " + y + " Td", "(" + pdfText(options.subtitle) + ") Tj", "ET");
+          y -= 18;
+        }
+        y -= 7;
       }
-      if (options.subtitle) {
-        commands.push("0.30 0.38 0.46 rg", "BT", "/F1 8.5 Tf", margin + " " + y + " Td", "(" + pdfText(options.subtitle) + ") Tj", "ET");
-        y -= 18;
-      }
-      y -= 7;
+    } else {
+      y = pageHeight - 48;
     }
   };
   const finishPage = () => { commands.push("Q"); pages.push(commands); };
@@ -116,12 +133,27 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
     }
     if (block.type === "paragraph") {
       const text = (block.bullet ? "- " : "") + block.text;
+      if (options.variant === "receipt" && /^AMOUNT PAID:/i.test(text)) {
+        if (y - 54 < bottomLimit) newPage();
+        commands.push("0.91 0.96 0.96 rg", margin + " " + (y - 42) + " " + contentWidth + " 42 re f");
+        commands.push("0.02 0.58 0.57 RG", "1.2 w", margin + " " + (y - 42) + " " + contentWidth + " 42 re S");
+        commands.push("0.04 0.17 0.29 rg", "BT", "/F2 15 Tf", (margin + 14) + " " + (y - 27) + " Td", "(" + pdfText(text) + ") Tj", "ET");
+        y -= 55;
+        continue;
+      }
+      if (options.variant === "receipt" && /^PAYMENT STATUS:/i.test(text)) {
+        if (y - 24 < bottomLimit) newPage();
+        commands.push("0.88 0.96 0.91 rg", margin + " " + (y - 17) + " 220 22 re f");
+        commands.push("0.08 0.43 0.27 rg", "BT", "/F2 8.5 Tf", (margin + 9) + " " + (y - 10) + " Td", "(" + pdfText(text) + ") Tj", "ET");
+        y -= 29;
+        continue;
+      }
       const lines = wrap(text, landscape ? 128 : 88);
       for (const line of lines) {
         if (y - 12 < bottomLimit) newPage();
         const centered = options.variant === "scheme" && line.length > 0 && line.toUpperCase() === line;
         const textX = centered ? Math.max(margin, (pageWidth - line.length * 8.3 * 0.52) / 2) : margin;
-        commands.push("0.12 0.16 0.21 rg", "BT", "/F1 8.3 Tf", textX + " " + y + " Td", "(" + pdfText(line) + ") Tj", "ET");
+        commands.push(options.variant === "receipt" ? "0.20 0.27 0.34 rg" : "0.12 0.16 0.21 rg", "BT", "/F1 8.3 Tf", textX + " " + y + " Td", "(" + pdfText(line) + ") Tj", "ET");
         y -= 12;
       }
       y -= 3;
@@ -138,7 +170,7 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
       const wrapped = cells.map((cell, index) => wrap(cell, Math.max(8, Math.floor(colWidths[index] / (fontSize * 0.53)))));
       const rowHeight = Math.max(22, Math.max(...wrapped.map(lines => lines.length)) * (fontSize + 3) + 10);
       if (y - rowHeight < bottomLimit) newPage();
-      if (isHeader) commands.push("0.88 0.93 0.97 rg", margin + " " + (y - rowHeight) + " " + contentWidth + " " + rowHeight + " re f");
+      if (isHeader) commands.push(options.variant === "receipt" ? "0.86 0.93 0.95 rg" : "0.88 0.93 0.97 rg", margin + " " + (y - rowHeight) + " " + contentWidth + " " + rowHeight + " re f");
       else if (zebra) commands.push("0.96 0.97 0.98 rg", margin + " " + (y - rowHeight) + " " + contentWidth + " " + rowHeight + " re f");
       commands.push("0.70 0.76 0.82 RG", "0.45 w");
       for (let c = 0; c <= columnCount; c++) {
@@ -150,7 +182,7 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
         const lines = wrapped[c];
         let textY = y - 10;
         for (const line of lines) {
-          commands.push(isHeader ? "0.07 0.24 0.40 rg" : "0.12 0.16 0.21 rg", "BT", (isHeader ? "/F2 " : "/F1 ") + fontSize + " Tf", (columnX(c) + 4) + " " + textY + " Td", "(" + pdfText(line) + ") Tj", "ET");
+          commands.push(isHeader ? (options.variant === "receipt" ? "0.02 0.36 0.39 rg" : "0.07 0.24 0.40 rg") : "0.12 0.16 0.21 rg", "BT", (isHeader ? "/F2 " : "/F1 ") + fontSize + " Tf", (columnX(c) + 4) + " " + textY + " Td", "(" + pdfText(line) + ") Tj", "ET");
           textY -= fontSize + 3;
         }
       }
