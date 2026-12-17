@@ -681,6 +681,7 @@ export default function Home() {
       if (typeof draft.documentLayout === "string") setDocumentLayout(draft.documentLayout);
       if (typeof draft.content === "string") setOriginalGeneratedContent(draft.content);
       if (typeof draft.docType === "string") setDocType(draft.docType);
+      if (Array.isArray(draft.customReferenceBooks)) setCustomReferenceBooks(draft.customReferenceBooks.filter((item: unknown): item is string => typeof item === "string"));
       if (typeof draft.term === "string") setTerm(draft.term);
       if (typeof draft.weeks === "string") setWeeks(draft.weeks);
       if (typeof draft.teacher === "string") setTeacher(draft.teacher);
@@ -856,7 +857,7 @@ export default function Home() {
     focusDocumentGenerator();
   };
   const savePreferences = () => {
-    try { localStorage.setItem("britech-teacher-preferences", JSON.stringify({ level, grade, pathway, subject, selectedLearningAreas, strand, subStrand, selectedStrands, selectedSubStrands, automaticTermCoverage, targetEndTopic, term, weeks, teacher, school, academicYear, lessonsPerWeek, lessonDuration, startWeek, startLesson, termStartDate, termEndDate, nonTeachingWeeks, referenceTemplateId, calendarDates, calendarView, schoolEvents, availableResources, selectedResources, selectedTextbooks, textbookPages, textbookTocText, additionalTextbooks, methodology, assessmentApproach, competencies, pciValues, documentLayout, curriculumScope, additionalInstructions })); setPreferencesMessage("Your teaching preferences have been saved on this device."); }
+    try { localStorage.setItem("britech-teacher-preferences", JSON.stringify({ level, grade, pathway, customReferenceBooks, subject, selectedLearningAreas, strand, subStrand, selectedStrands, selectedSubStrands, automaticTermCoverage, targetEndTopic, term, weeks, teacher, school, academicYear, lessonsPerWeek, lessonDuration, startWeek, startLesson, termStartDate, termEndDate, nonTeachingWeeks, referenceTemplateId, calendarDates, calendarView, schoolEvents, availableResources, selectedResources, selectedTextbooks, textbookPages, textbookTocText, additionalTextbooks, methodology, assessmentApproach, competencies, pciValues, documentLayout, curriculumScope, additionalInstructions })); setPreferencesMessage("Your teaching preferences have been saved on this device."); }
     catch { setPreferencesMessage("This browser does not allow local storage. Your current selections remain active until you leave."); }
   };
   const applyPreferences = () => {
