@@ -62,6 +62,19 @@ function parseTextbookToc(text: string): TextbookTocEntry[] {
   }).filter((entry): entry is TextbookTocEntry => Boolean(entry));
 }
 
+function defaultResourcesForTopic(topic: string, subject: string): string[] {
+  const value = `${topic} ${subject}`.toLowerCase();
+  if (/electric|circuit|bulb|wire|energy/i.test(value)) return ["dry cells", "connecting wires", "bulbs", "switches", "circuit diagrams/charts"];
+  if (/safety|laboratory|lab|hazard|first aid/i.test(value)) return ["safety rules chart", "safety goggles", "protective gloves", "first-aid kit"];
+  if (/cell|microscope|specimen|tissue/i.test(value)) return ["microscope", "prepared slides/specimens", "cell diagrams/charts", "exercise books"];
+  if (/plant|crop|soil|seed|germination|farm|livestock/i.test(value)) return ["soil samples", "seeds or plant specimens", "hand tools", "watering can", "observation charts"];
+  if (/integer|number|fraction|decimal|ratio|algebra|count|place value/i.test(value)) return ["number line", "number cards", "counters", "exercise books"];
+  if (/angle|shape|geometry|measurement|perimeter|area|volume|length/i.test(value)) return ["ruler", "protractor", "geometry set", "measuring tape", "shape cards"];
+  if (/map|location|direction|environment|weather|climate|landform|history|community/i.test(value)) return ["map or atlas", "photographs/charts", "local environment observations", "exercise books"];
+  if (/reading|phonics|vocabulary|grammar|writing|story|poem|language/i.test(value)) return ["reader or storybook", "word cards", "dictionary", "exercise books"];
+  return ["approved learner's book or curriculum design", "topic charts/diagrams", "exercise books", "board and markers"];
+}
+
 function lessonSpecificResources(topic: string, candidates: string[]): string[] {
   const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   const ignored = new Set(["and", "the", "of", "in", "to", "for", "with", "an", "a", "from", "using", "use", "lesson", "learning"]);
@@ -236,7 +249,7 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
         ...resources,
         ...additionalResources.split(/[;,\\n]+/),
       ]);
-      const resourceList = unique([...textbookReferences, ...specificAids]);
+      const resourceList = unique([...textbookReferences, ...specificAids, ...(textbookReferences.length || specificAids.length ? [] : defaultResourcesForTopic(topic, input.subject))]);
       lessons.push({
         week,
         lesson: lessonNumber,
@@ -258,7 +271,7 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
   }
 
   const actualLessons = lessons.filter(item => item.lesson !== "");
-  const headers = ["WK", "LSN", "STRAND", "SUB-STRAND", "OBJECTIVES", "ACTIVITIES", "KEY INQUIRY Q.", "T/L AIDS", "ASSESSMENT", "REMARKS"];
+  const headers = ["WK", "LSN", "STRAND", "SUB-STRAND", "OBJECTIVES", "ACTIVITIES", "KEY INQUIRY Q.", "Learning Resources", "ASSESSMENT", "REMARKS"];
   const rows = lessons.map(row => [
     String(row.week), String(row.lesson), row.strand, row.topic, row.outcome,
     row.experiences, row.inquiry, row.resources, row.assessment, row.remarks,

@@ -4,7 +4,7 @@ import { enforceConciseSchemeColumns } from "./_core/documentQuality";
 describe("scheme column cleanup", () => {
   it("keeps only concise named aids and clears teacher remarks", () => {
     const source = [
-      "| WK | LSN | STRAND | SUB-STRAND | OBJECTIVES | ACTIVITIES | KEY INQUIRY Q. | T/L AIDS | ASSESSMENT | REMARKS |",
+      "| WK | LSN | STRAND | SUB-STRAND | OBJECTIVES | ACTIVITIES | KEY INQUIRY Q. | Learning Resources | ASSESSMENT | REMARKS |",
       "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
       "| 1 | 1 | Numbers | Integers | Identify integers | Place integers on a number line | What is an integer? | Teacher should prepare suitable charts and explain using them; Number line; Counters; use locally available materials where appropriate | Oral questions | To be completed after teaching |",
     ].join("\n");
@@ -19,7 +19,7 @@ describe("scheme column cleanup", () => {
 
   it("leaves the aids cell blank when it contains only generic suggestions", () => {
     const source = [
-      "| WK | LSN | STRAND | SUB-STRAND | OBJECTIVES | ACTIVITIES | KEY INQUIRY Q. | T/L AIDS | ASSESSMENT | REMARKS |",
+      "| WK | LSN | STRAND | SUB-STRAND | OBJECTIVES | ACTIVITIES | KEY INQUIRY Q. | Learning Resources | ASSESSMENT | REMARKS |",
       "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
       "| 1 | 1 | Numbers | Integers | Identify integers | Pair work | What is an integer? | Locally available materials; use charts where appropriate; teacher to prepare resources | Oral questions | |",
     ].join("\n");

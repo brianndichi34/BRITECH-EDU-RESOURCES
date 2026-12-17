@@ -29,7 +29,7 @@ describe("BRITECH Automatic Curriculum Engine", () => {
   it("allocates every selected week and lesson without an AI provider", () => {
     const result = generateAutomaticScheme(baseInput);
     expect(result.provider).toBe("BRITECH Automatic Curriculum Engine");
-    expect(result.content).toContain("| WK | LSN | STRAND | SUB-STRAND | OBJECTIVES | ACTIVITIES | KEY INQUIRY Q. | T/L AIDS | ASSESSMENT | REMARKS |");
+    expect(result.content).toContain("| WK | LSN | STRAND | SUB-STRAND | OBJECTIVES | ACTIVITIES | KEY INQUIRY Q. | Learning Resources | ASSESSMENT | REMARKS |");
     expect(result.content.match(/\| 2 \|/g)?.length).toBeGreaterThan(0);
     expect(result.content).toContain("| 5 | 3 |");
     expect(result.quality.checks.every(check => check.passed)).toBe(true);
@@ -82,11 +82,11 @@ describe("BRITECH Automatic Curriculum Engine", () => {
     expect(result.content.trim().length).toBeGreaterThan(500);
     expect(result.content).toContain("Laboratory safety");
     expect(result.content).toContain("Scientific tools");
-    expect(result.content).toContain("| WK | LSN | STRAND | SUB-STRAND | OBJECTIVES | ACTIVITIES | KEY INQUIRY Q. | T/L AIDS | ASSESSMENT | REMARKS |");
+    expect(result.content).toContain("| WK | LSN | STRAND | SUB-STRAND | OBJECTIVES | ACTIVITIES | KEY INQUIRY Q. | Learning Resources | ASSESSMENT | REMARKS |");
     expect(result.quality.checks.find(check => check.label === "Non-empty scheme content")?.passed).toBe(true);
   });
 
-  it("matches verified textbook contents pages to the relevant sub-strand in T/L aids", () => {
+  it("matches verified textbook contents pages to the relevant sub-strand in Learning Resources", () => {
     const result = generateAutomaticScheme({
       ...baseInput,
       additionalInstructions: [
@@ -146,7 +146,7 @@ describe("BRITECH Automatic Curriculum Engine", () => {
     expect(result.content).not.toContain("pp. 12-14");
   });
 
-  it("leaves T/L aids empty instead of adding generic resources when none were selected", () => {
+  it("leaves Learning Resources empty instead of adding generic resources when none were selected", () => {
     const result = generateAutomaticScheme({
       ...baseInput,
       additionalInstructions: "Selected strands: Scientific Investigation. Selected topics/sub-strands: Laboratory safety. Lessons per week: 2.",

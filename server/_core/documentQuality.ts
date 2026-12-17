@@ -85,7 +85,7 @@ function inspectDocument(input: TeachingDocumentInput, content: string): Quality
 
   const type = input.docType.toLowerCase();
   if (type.includes("scheme")) {
-    const expectedHeader = "| WK | LSN | STRAND | SUB-STRAND | OBJECTIVES | ACTIVITIES | KEY INQUIRY Q. | T/L AIDS | ASSESSMENT | REMARKS |";
+    const expectedHeader = "| WK | LSN | STRAND | SUB-STRAND | OBJECTIVES | ACTIVITIES | KEY INQUIRY Q. | Learning Resources | ASSESSMENT | REMARKS |";
     const tableRows = content.split("\n").filter(line => line.trim().startsWith("|") && line.trim().endsWith("|"));
     const hasBlankRemarks = tableRows.length >= 3 && tableRows.slice(2).every(line => /\|\s*\|\s*$/.test(line));
     checks.push(
@@ -93,11 +93,11 @@ function inspectDocument(input: TeachingDocumentInput, content: string): Quality
       { label: "Exact ten-column scheme layout", passed: content.includes(expectedHeader), detail: "The ten required columns appear in the correct order" },
       { label: "Standard lesson objective wording", passed: /by the end of the lesson, the learner should be able to:/i.test(text), detail: "Objectives use the required learner-centred wording" },
       { label: "Blank teacher remarks", passed: hasBlankRemarks, detail: "Every lesson REMARKS cell is empty" },
-      { label: "Concise lesson-specific T/L aids", passed: tableRows.filter(line => /^\s*\|/.test(line)).slice(2).every(line => {
+      { label: "Detailed lesson-specific Learning Resources", passed: tableRows.filter(line => /^\s*\|/.test(line)).slice(2).filter(line => !/\|\s*\|\s*$/.test(line)).every(line => {
         const cells = line.trim().slice(1, -1).split("|");
-        const aid = (cells[7] || "").trim();
-        return aid.length <= 180 && !/\b(?:teacher|learners? will|to help|to support|prepare|display|where appropriate|as needed|if available|such as|for example)\b/i.test(aid);
-      }), detail: "T/L AIDS contains only short resource names or is blank" },
+        const resources = (cells[7] || "").trim();
+        return resources.length >= 8 && resources.length <= 240 && !/\b(?:teacher|learners? will|to help|to support|prepare|display|where appropriate|as needed|if available|such as|for example)\b/i.test(resources);
+      }), detail: "Every teaching lesson lists concrete resource details without instructions or filler" },
     );
   } else if (type.includes("lesson plan")) {
     checks.push(
