@@ -11,6 +11,7 @@ const scrypt = promisify(scryptCallback);
 const TEMP_PASSWORD_TTL_MS = 15 * 60 * 1000;
 const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const OFFICIAL_WEBSITE_URL = "https://schemes.briantech.eu.cc/";
 
 type TransactionalEmail = {
   to: string;
@@ -46,8 +47,9 @@ async function sendTransactionalEmail(message: TransactionalEmail): Promise<void
     from,
     to: [message.to],
     subject: message.subject,
-    text: message.text,
-    html: message.html,
+    // Add the official website to every transactional email in both formats.
+    text: `${message.text.trim()}\n\nBRITECH official website: ${OFFICIAL_WEBSITE_URL}`,
+    html: `${message.html}<div style="margin:24px auto 0;padding:16px 12px;border-top:1px solid #dce8f1;text-align:center;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.6;color:#64748b"><strong style="color:#123d65">BRITECH EDU RESOURCES</strong><br><a href="${OFFICIAL_WEBSITE_URL}" style="color:#14558f;font-weight:700;text-decoration:underline">Visit our official website: schemes.briantech.eu.cc</a><br><span>Official BRITECH website</span></div>`,
     tags: [{ name: "category", value: message.category }],
   };
   if (replyTo) payload.reply_to = replyTo;
@@ -162,7 +164,7 @@ function generateTemporaryPassword(): string {
 }
 
 async function sendTemporaryPasswordEmail(email: string, password: string, role: Role) {
-  const appUrl = (process.env.APP_URL ?? "https://britech-edu-resources.vercel.app").replace(/\/$/, "");
+  const appUrl = (process.env.APP_URL ?? OFFICIAL_WEBSITE_URL).replace(/\/$/, "");
   const accountType = role === "admin" ? "administrator" : "teacher";
   await sendTransactionalEmail({
     to: email,
