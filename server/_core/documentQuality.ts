@@ -6,7 +6,7 @@ type QualityCheck = { label: string; passed: boolean; detail: string };
 const genericAidLabels = new Set([
   "resources", "learning resources", "teaching resources", "teaching aids", "learning materials",
   "locally available materials", "appropriate materials", "digital resources", "textbook",
-  "learner book", "learners book", "learners books", "approved textbook", "charts and posters",
+  "learner book", "learners book", "learners books", "approved textbook", "charts and posters", "chart", "charts", "poster", "posters", "digital device", "digital devices", "online resources",
 ]);
 
 function conciseAidCell(value: string): string {
