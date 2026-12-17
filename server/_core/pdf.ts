@@ -141,6 +141,16 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
 
   const startPage = (pageIndex: number) => {
     commands = ["q"];
+    if (options.variant === "receipt") {
+      const frameX = margin - 14;
+      const frameY = 24;
+      const frameWidth = contentWidth + 28;
+      const frameHeight = pageHeight - 48;
+      commands.push("0.96 0.98 1.00 rg", "0 0 " + pageWidth + " " + pageHeight + " re f");
+      commands.push("0.07 0.24 0.40 RG", "1.8 w", frameX + " " + frameY + " " + frameWidth + " " + frameHeight + " re S");
+      commands.push("0.07 0.24 0.40 rg", frameX + " " + (pageHeight - 62) + " " + frameWidth + " 8 re f");
+      commands.push("0.08 0.53 0.62 rg", frameX + " " + (pageHeight - 70) + " " + frameWidth + " 4 re f");
+    }
     if (options.variant !== "scheme") {
       commands.push("0.07 0.24 0.40 rg", "BT", "/F2 9 Tf", margin + " " + (pageHeight - 27) + " Td", "(" + pdfText("BRITECH EDU RESOURCES") + ") Tj", "ET");
       commands.push("0.78 0.84 0.89 RG", margin + " " + (pageHeight - 37) + " m " + (pageWidth - margin) + " " + (pageHeight - 37) + " l S");
@@ -149,6 +159,10 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
     if (pageIndex === 0 && options.variant !== "scheme") {
       const titleLines = wrap(options.title, landscape ? 76 : 48).slice(0, 3);
       y = options.variant === "receipt" ? pageHeight - 102 : pageHeight - 76;
+      if (options.variant === "receipt") {
+        commands.push("0.88 0.97 0.92 rg", margin + " " + (pageHeight - 88) + " 178 18 re f");
+        commands.push("0.03 0.47 0.28 rg", "BT", "/F2 8 Tf", (margin + 9) + " " + (pageHeight - 82) + " Td", "(" + pdfText("VERIFIED PAYMENT RECEIPT") + ") Tj", "ET");
+      }
       for (const line of titleLines) {
         commands.push("0.07 0.24 0.40 rg", "BT", "/F2 17 Tf", margin + " " + y + " Td", "(" + pdfText(line) + ") Tj", "ET");
         y -= 21;
