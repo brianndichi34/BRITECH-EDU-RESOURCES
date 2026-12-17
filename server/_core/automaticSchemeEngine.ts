@@ -252,7 +252,7 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
     }
     for (let lessonIndex = 0; lessonIndex < lessonsPerWeek; lessonIndex++) {
       const topic = topicLessonSchedule[globalIndex] || topicSequence[0];
-      const topicIndex = Math.max(0, topicSequence.indexOf(topic));
+      const topicIndex = Math.max(0, topicSequence.indexOf(topic.split("; ")[0]));
       const strandIndex = Math.min(strands.length - 1, Math.floor(topicIndex * strands.length / topicSequence.length));
       const lessonNumber = lessonIndex + 1;
       const matchedToc = matchTextbookTopic(topic, tocEntries);
