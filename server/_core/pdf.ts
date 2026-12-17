@@ -1,4 +1,66 @@
-type PdfOptions = { title: string; subtitle?: string; content: string; orientation?: "portrait" | "landscape"; variant?: "standard" | "receipt" | "scheme" };
+export type PdfOptions = { title: string; subtitle?: string; content: string; orientation?: "portrait" | "landscape"; variant?: "standard" | "receipt" | "scheme" };
+
+export type PurchaseDocumentPdfInput = {
+  title: string;
+  documentType?: string | null;
+  grade?: string | null;
+  subject?: string | null;
+  content: string;
+};
+
+export type VerifiedReceiptInput = {
+  purchaseId: number;
+  customerName?: string | null;
+  amountKes: string | number;
+  mpesaReceipt?: string | null;
+  phoneNumber?: string | null;
+  documentTitle?: string | null;
+  grade?: string | null;
+  subject?: string | null;
+  verifiedAt?: Date | string | null;
+};
+
+export function isSchemeDocument(documentType: string | null | undefined, title?: string | null): boolean {
+  return /scheme|annual teaching plan/i.test(`${documentType ?? ""} ${title ?? ""}`);
+}
+
+export function purchasedDocumentPdfOptions(input: PurchaseDocumentPdfInput): PdfOptions {
+  const scheme = isSchemeDocument(input.documentType, input.title);
+  return {
+    title: scheme ? "" : input.title,
+    subtitle: scheme ? undefined : [input.grade, input.subject, "BRITECH EDU RESOURCES"].filter(Boolean).join(" · "),
+    content: input.content,
+    orientation: scheme ? "landscape" : "portrait",
+    variant: scheme ? "scheme" : "standard",
+  };
+}
+
+export function verifiedReceiptMarkdown(input: VerifiedReceiptInput): string {
+  const paidAt = input.verifiedAt
+    ? new Date(input.verifiedAt).toLocaleString("en-KE", { timeZone: "Africa/Nairobi", dateStyle: "medium", timeStyle: "short" })
+    : "Verified";
+  return [
+    "## PAYMENT CONFIRMATION",
+    "| Receipt detail | Verified information |",
+    "| --- | --- |",
+    `| Receipt number | BR-${input.purchaseId} |`,
+    `| Customer | ${String(input.customerName || "Teacher")} |`,
+    `| Amount paid | KSh ${String(input.amountKes)} |`,
+    `| M-Pesa receipt code | ${String(input.mpesaReceipt || "Verified")} |`,
+    `| Payment phone | ${String(input.phoneNumber || "—")} |`,
+    `| Purchased resource | ${String(input.documentTitle || "Teaching resource")} |`,
+    `| Grade / class | ${String(input.grade || "—")} |`,
+    `| Learning area | ${String(input.subject || "—")} |`,
+    `| Payment date | ${paidAt} (East Africa Time) |`,
+    "",
+    "## AUTHENTICITY AND RECORD",
+    "Payment status: SUCCESSFULLY VERIFIED",
+    "Payment method: Safaricom M-Pesa STK Push",
+    "This receipt is generated from a successful server-verified payment record.",
+    "",
+    "Thank you for choosing BRITECH EDU RESOURCES. Keep this receipt for your records.",
+  ].join("\n");
+}
 
 function ascii(value: string): string {
   return value.replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"')

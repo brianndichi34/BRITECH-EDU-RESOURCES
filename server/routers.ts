@@ -10,7 +10,7 @@ import { generateAutomaticScheme } from "./_core/automaticSchemeEngine";
 import { z } from "zod";
 import { attachMpesaTestCheckout, attachPurchaseCheckout, createDocumentPurchase, createMpesaTestTransaction, failMpesaTestInitiation, getMpesaTestTransaction, getPricingForDocument, getPurchaseStatus, getPurchaseEmailDetails, listMpesaTestTransactions, listPaymentSummary, listDocumentPrices, getSiteAppearance, saveSiteAppearance, upsertDocumentPrice, getPurchaseEmailPreferences, savePurchaseEmailPreferences, getTeacherWalletDashboard } from "./db";
 import { getDownloadContent, getMpesaConfigurationStatus, initiateTillStkPush, isMpesaConfigured } from "./_core/mpesa";
-import { createPdfBuffer, safePdfFileName } from "./_core/pdf";
+import { createPdfBuffer, safePdfFileName, purchasedDocumentPdfOptions, verifiedReceiptMarkdown } from "./_core/pdf";
 import { deleteTeacherDocumentDraft, listAdminTeacherAccounts, listTeacherDocumentDrafts, saveTeacherDocumentDraft, listAdminMedia, saveAdminMedia } from "./db";
 import { storagePutPublic } from "./storage";
 
@@ -179,14 +179,7 @@ export const appRouter = router({
       if (!payment || payment.status !== "success") throw new Error("The document becomes available after M-Pesa payment is verified.");
       const document = await getDownloadContent(input.purchaseId);
       if (!document?.content) throw new Error("The purchased document could not be found. Contact BRITECH support.");
-      const isScheme = /scheme|annual teaching plan/i.test(String(document.documentType ?? document.title));
-      const pdf = createPdfBuffer({
-        title: isScheme ? "" : document.title,
-        subtitle: isScheme ? undefined : [document.grade, document.subject, "BRITECH EDU RESOURCES"].filter(Boolean).join(" · "),
-        content: document.content,
-        orientation: isScheme ? "landscape" : "portrait",
-        variant: isScheme ? "scheme" : "standard",
-      });
+      const pdf = createPdfBuffer(purchasedDocumentPdfOptions(document));
       return { fileName: safePdfFileName(document.title), contentBase64: pdf.toString("base64"), mimeType: "application/pdf" as const };
     }),
     downloadReceiptPdf: publicProcedure.input(z.object({ purchaseId: z.number().int().positive(), checkoutRequestId: z.string().min(10).max(120) })).mutation(async ({ input }) => {
@@ -194,28 +187,7 @@ export const appRouter = router({
       if (!payment || payment.status !== "success") throw new Error("Your receipt is available after M-Pesa payment verification.");
       const details = await getPurchaseEmailDetails(input.purchaseId);
       if (!details) throw new Error("The verified payment receipt could not be found.");
-      const paidAt = details.verifiedAt ? new Date(details.verifiedAt as string | Date).toLocaleString("en-KE", { timeZone: "Africa/Nairobi", dateStyle: "medium", timeStyle: "short" }) : "Verified";
-      const receiptText = [
-        "## PAYMENT CONFIRMATION",
-        "| Receipt detail | Verified information |",
-        "| --- | --- |",
-        "| Receipt number | BR-" + input.purchaseId + " |",
-        "| Customer | " + String(details.customerName || "Teacher") + " |",
-        "| Amount paid | KSh " + String(details.amountKes) + " |",
-        "| M-Pesa receipt code | " + String(details.mpesaReceipt || "Verified") + " |",
-        "| Payment phone | " + String(details.phoneNumber || "—") + " |",
-        "| Purchased resource | " + String(details.documentTitle || "Teaching resource") + " |",
-        "| Grade / class | " + String(details.grade || "—") + " |",
-        "| Learning area | " + String(details.subject || "—") + " |",
-        "| Payment date | " + paidAt + " (East Africa Time) |",
-        "",
-        "## AUTHENTICITY AND RECORD",
-        "Payment status: SUCCESSFULLY VERIFIED",
-        "Payment method: Safaricom M-Pesa STK Push",
-        "This receipt is generated from a successful server-verified payment record.",
-        "",
-        "Thank you for choosing BRITECH EDU RESOURCES. Keep this receipt for your records."
-      ].join("\n");
+      const receiptText = verifiedReceiptMarkdown({ purchaseId: input.purchaseId, customerName: String(details.customerName || "Teacher"), amountKes: String(details.amountKes), mpesaReceipt: String(details.mpesaReceipt || "Verified"), phoneNumber: String(details.phoneNumber || "—"), documentTitle: String(details.documentTitle || "Teaching resource"), grade: String(details.grade || "—"), subject: String(details.subject || "—"), verifiedAt: details.verifiedAt as string | Date | null });
       const pdf = createPdfBuffer({ title: "BRITECH Payment Receipt", subtitle: "Official verified payment record · BR-" + input.purchaseId, content: receiptText, orientation: "portrait", variant: "receipt" });
       return { fileName: "BRITECH-receipt-" + input.purchaseId + ".pdf", contentBase64: pdf.toString("base64"), mimeType: "application/pdf" as const };
     }),

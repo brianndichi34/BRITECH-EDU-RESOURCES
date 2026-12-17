@@ -415,3 +415,10 @@ button:disabled{cursor:not-allowed;opacity:.55}
 .receipt-actions button{border-radius:9px}
 @media(max-width:720px){.payment-receipt-card{padding:17px}.payment-receipt-card:after{font-size:28px}}
 @media print{.payment-receipt-card{box-shadow:none;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+
+
+/* Persistent wizard controls: keep the three primary actions visible and visually distinct. */
+.wizard-action-bar{position:sticky;top:76px;z-index:5;display:grid;grid-template-columns:1fr 1fr 1.15fr;gap:8px;margin:-8px 0 19px;padding:8px;border:1px solid #d8e5f2;border-radius:12px;background:rgba(248,252,255,.96);box-shadow:0 8px 20px rgba(18,68,112,.08);backdrop-filter:blur(8px)}
+.wizard-action{display:flex;align-items:center;gap:9px;min-height:43px;padding:7px 10px;border:1px solid transparent;border-radius:9px;text-align:left;transition:transform .15s ease,filter .15s ease}.wizard-action span{display:block;font-size:11px;font-weight:900}.wizard-action small{display:block;font-size:9px;opacity:.82;margin-top:2px}.wizard-action svg{margin-left:auto;flex:none}.wizard-action:hover:not(:disabled){transform:translateY(-1px);filter:saturate(1.08)}.wizard-action:disabled{opacity:.48;cursor:not-allowed}
+.wizard-back{background:#fff1f1;border-color:#f0c6c6;color:#a32626}.wizard-preview{background:#fff8e6;border-color:#efd58e;color:#8b6108}.wizard-next{background:#1264b2;border-color:#1264b2;color:#fff;box-shadow:0 6px 14px rgba(18,100,178,.18)}
+@media(max-width:700px){.wizard-action-bar{top:65px;grid-template-columns:repeat(3,1fr);margin:0 -4px 16px;padding:6px}.wizard-action{justify-content:center;min-height:46px;padding:6px}.wizard-action span{font-size:10px}.wizard-action small{display:none}.wizard-action svg{margin-left:2px;width:13px}}

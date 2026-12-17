@@ -1,4 +1,4 @@
-import { createPdfBuffer, safePdfFileName } from "./pdf";
+import { createPdfBuffer, safePdfFileName, purchasedDocumentPdfOptions, verifiedReceiptMarkdown } from "./pdf";
 import { randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import type { Request, Response } from "express";
@@ -95,35 +95,16 @@ export async function sendPurchaseReceiptEmail(input: {
   if (!EMAIL_RE.test(email)) throw new Error("The account does not have a valid email address.");
   const esc = (value: unknown) => String(value ?? "—").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const paidAt = input.verifiedAt ? new Date(input.verifiedAt).toLocaleString("en-KE", { timeZone: "Africa/Nairobi", dateStyle: "medium", timeStyle: "short" }) : new Date().toLocaleString("en-KE", { timeZone: "Africa/Nairobi", dateStyle: "medium", timeStyle: "short" });
-  const receiptText = [
-    "PAYMENT RECEIPT - PAID",
-    "Customer: " + (input.customerName || "Teacher"),
-    "Receipt number: BR-" + input.purchaseId,
-    "Amount paid: KSh " + input.amountKes,
-    "M-Pesa receipt: " + input.mpesaReceipt,
-    "Phone number: " + input.phoneNumber,
-    "Purchased document: " + input.documentTitle,
-    "Grade: " + input.grade,
-    "Learning area: " + input.subject,
-    "Paid on: " + paidAt + " (EAT)",
-    "Payment verified successfully.",
-    "Thank you for choosing BRITECH EDU RESOURCES."
-  ].join("\n");
+  const receiptText = verifiedReceiptMarkdown({ purchaseId: input.purchaseId, customerName: input.customerName, amountKes: input.amountKes, mpesaReceipt: input.mpesaReceipt, phoneNumber: input.phoneNumber, documentTitle: input.documentTitle, grade: input.grade, subject: input.subject, verifiedAt: input.verifiedAt });
   const attachments: Array<{ filename: string; content: string; content_type: string }> = [{
     filename: "BRITECH-receipt-" + input.purchaseId + ".pdf",
-    content: createPdfBuffer({ title: "BRITECH Payment Receipt", subtitle: "Verified M-Pesa payment · BR-" + input.purchaseId, content: receiptText, orientation: "portrait" }).toString("base64"),
+    content: createPdfBuffer({ title: "BRITECH Payment Receipt", subtitle: "Official verified payment record · BR-" + input.purchaseId, content: receiptText, orientation: "portrait", variant: "receipt" }).toString("base64"),
     content_type: "application/pdf",
   }];
   if (input.attachDocument) {
-    const isScheme = /scheme|annual teaching plan/i.test(input.documentTitle);
     attachments.push({
       filename: safePdfFileName(input.documentTitle),
-      content: createPdfBuffer({
-        title: input.documentTitle,
-        subtitle: input.grade + " · " + input.subject + " · BRITECH EDU RESOURCES",
-        content: input.documentContent,
-        orientation: isScheme ? "landscape" : "portrait",
-      }).toString("base64"),
+      content: createPdfBuffer(purchasedDocumentPdfOptions({ title: input.documentTitle, documentType: input.documentTitle, grade: input.grade, subject: input.subject, content: input.documentContent })).toString("base64"),
       content_type: "application/pdf",
     });
   }
@@ -132,7 +113,7 @@ export async function sendPurchaseReceiptEmail(input: {
     subject: `BRITECH receipt for purchase #${input.purchaseId}`,
     category: "purchase-receipt",
     text: `Your M-Pesa payment of KSh ${input.amountKes} was verified. M-Pesa receipt: ${input.mpesaReceipt}. Document: ${input.documentTitle}. ${input.attachDocument ? "Your purchased document is attached." : "Your document is available in your BRITECH account."}`,
-    html: `<p>Hello ${esc(input.customerName || "Teacher")},</p><p>Your M-Pesa payment of <strong>KSh ${esc(input.amountKes)}</strong> has been verified.</p><p>Receipt: <strong>BR-${input.purchaseId}</strong> · M-Pesa code: <strong>${esc(input.mpesaReceipt)}</strong></p><p>Document: ${esc(input.documentTitle)} — ${esc(input.grade)} — ${esc(input.subject)}.</p><p>${input.attachDocument ? "Your purchased document is attached to this email." : "Your document is available in your BRITECH account."}</p><p>Thank you for choosing BRITECH EDU RESOURCES.</p>`,
+    html: `<div style="margin:0;background:#eef4fa;padding:28px 12px;font-family:Arial,Helvetica,sans-serif;color:#17324d"><div style="max-width:620px;margin:auto;background:#fff;border:1px solid #d6e4f0;border-radius:18px;overflow:hidden;box-shadow:0 12px 35px rgba(16,55,91,.12)"><div style="height:7px;background:linear-gradient(90deg,#123c66,#087e9b,#13a77a,#f3b33d)"></div><div style="padding:28px"><div style="font-size:18px;font-weight:900;letter-spacing:1px;color:#123c66">BRITECH EDU RESOURCES</div><div style="font-size:10px;letter-spacing:1.5px;color:#73869a;margin-top:5px">BRIAN TECH EDUCATION · OFFICIAL PAYMENT RECEIPT</div><div style="margin:24px 0 16px;padding:10px 13px;display:inline-block;border:1px solid #9bd9b8;border-radius:24px;background:#e4f8ee;color:#087747;font-weight:900;font-size:11px">✓ PAYMENT SUCCESSFUL · VERIFIED</div><div style="padding:20px;border-radius:14px;background:linear-gradient(120deg,#103d68,#126da0 62%,#138a83);color:#fff"><div style="font-size:10px;letter-spacing:1.5px;opacity:.85;text-transform:uppercase">Total amount received</div><div style="font-size:34px;font-weight:900;margin-top:5px">KSh ${esc(Number(input.amountKes).toLocaleString("en-KE"))}</div><div style="font-size:10px;opacity:.85;margin-top:4px">One-time payment · Safaricom M-Pesa</div></div><h3 style="font-size:11px;letter-spacing:1.1px;text-transform:uppercase;color:#0d5485;margin:22px 0 8px">Transaction details</h3><div style="border:1px solid #dce6f0;border-radius:12px;overflow:hidden"><div style="padding:12px 14px;background:#f6f9fc"><span style="color:#6b7f93;font-size:11px">Customer</span><strong style="float:right;color:#1c3550;font-size:11px">${esc(input.customerName || "Teacher")}</strong></div><div style="padding:12px 14px"><span style="color:#6b7f93;font-size:11px">Purchased resource</span><strong style="float:right;color:#1c3550;font-size:11px">${esc(input.documentTitle)} · ${esc(input.grade)} · ${esc(input.subject)}</strong></div><div style="padding:12px 14px;background:#f6f9fc"><span style="color:#6b7f93;font-size:11px">M-Pesa receipt code</span><strong style="float:right;color:#1c3550;font-size:11px">${esc(input.mpesaReceipt)}</strong></div><div style="padding:12px 14px"><span style="color:#6b7f93;font-size:11px">Payment date</span><strong style="float:right;color:#1c3550;font-size:11px">${esc(paidAt)} (EAT)</strong></div><div style="padding:12px 14px;background:#f6f9fc"><span style="color:#6b7f93;font-size:11px">Payment method</span><strong style="float:right;color:#1c3550;font-size:11px">Safaricom M-Pesa STK Push</strong></div></div><div style="margin-top:18px;padding:13px;border:1px solid #b8e1ce;border-radius:12px;background:#effaf4;color:#087747;font-size:11px;line-height:1.5"><strong>VERIFIED PAYMENT RECORD</strong><br><span style="color:#567466">This receipt was generated after successful server-side payment verification. ${input.attachDocument ? "Your purchased document is attached as a PDF." : "Your document remains available in your BRITECH account."}</span></div><p style="text-align:center;color:#73869a;font-size:10px;line-height:1.7;margin:24px 0 0"><strong style="color:#1a557d">Thank you for choosing BRITECH EDU RESOURCES.</strong><br>Supporting teachers with quality CBE teaching resources.</p></div></div></div>`,
     attachments,
   });
 }
