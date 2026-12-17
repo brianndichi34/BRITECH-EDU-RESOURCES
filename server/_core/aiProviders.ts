@@ -16,6 +16,18 @@ const guidance: Record<string,string> = {
   "Lesson Plans": "Create a complete lesson plan with lesson details, specific learning outcomes, success criteria, resources, introduction, timed learning activities, differentiation, assessment for learning, closure, and teacher reflection.",
   "Lesson Notes": "Create structured teacher notes with key vocabulary, accurate explanations, worked examples, learner activities, misconceptions, checks for understanding, and a short assessment."
 };
+const annualCoverageGuidance = `
+AUTOMATIC THREE-TERM CURRICULUM PLANNING AND STRAND SELECTION:
+- Establish the complete curriculum scope for the exact grade and learning area from the current KICD curriculum design. Use actual strand names, sub-strands, specific learning outcomes and suggested learning experiences; never invent or rename official strands.
+- If the teacher has not selected strands/sub-strands, automatically select appropriate strands and sub-strands from that official design. Do not output "teacher to select", generic curriculum placeholders, or an arbitrary single strand.
+- Plan the academic year as Term 1, Term 2 and Term 3 before preparing the requested term. Spread the expected curriculum content across all three terms so required strands and learning outcomes are covered by year end without unnecessary repetition.
+- Allocate content by teaching workload, not equal heading counts: consider the number and complexity of specific learning outcomes, breadth of each sub-strand, practical/investigation time, prerequisite skills, assessment evidence and depth of learner practice. Give demanding sub-strands more lessons and concise/familiar sub-strands fewer.
+- Respect actual instructional capacity: use supplied teaching weeks, lessons per week, lesson duration, school calendar, holidays, mid-term breaks and examination weeks. Exclude interruptions from teaching capacity. If term lengths for all three terms are supplied, use them; if not, make a provisional balanced annual allocation and clearly limit the generated scheme to the requested term. Never invent dates or claim an assumed calendar is official.
+- Sequence learning from foundations and concrete experiences to guided application, complex problem-solving/investigation, independent performance and consolidation. Observe prerequisites and grade-to-grade progression in the KICD design.
+- Within the requested term, distribute lesson slots proportionally to sub-strand workload. Do not squeeze every outcome into one lesson, repeat a sub-strand without progression, or leave required content unallocated. If the available lessons cannot cover the scope, flag the shortfall and prioritize required outcomes transparently.
+- Keep term boundaries meaningful: do not pull later-term content forward to fill empty weeks, and do not repeat completed earlier-term content except for brief prerequisite retrieval or planned revision.
+- For annual plans, show a concise three-term coverage overview and workload rationale before the detailed scheme. For a single-term scheme, include only a short note showing how this term fits the annual sequence; do not add extra table columns.
+- Explicit teacher selections take precedence, but check their workload against available lessons and retain the correct official parent-strand mapping. `;
 const grade8IntegersOutcomes = [
   "a) identify integers in different situations",
   "b) represent integers on a number line in different situations",
@@ -57,6 +69,7 @@ Context: Curriculum section ${i.level}; Grade ${i.grade}; Pathway ${i.pathway ||
 Official curriculum reference: KICD Junior School curriculum design library for Grades 7–9: https://kicd.ac.ke/cbc-materials/curriculum-designs/junior-school-designs/
 Assessment reference: KNEC official website and current CBE/KJSEA assessment guidance: https://knec.ac.ke/
 Requirements: ${guidance[i.docType] ?? `Create a professional ${i.docType} suitable for a Kenyan teacher.`}
+${/scheme|annual teaching plan/i.test(i.docType) ? annualCoverageGuidance : ""}
 ${isGrade8Integers ? grade8IntegersFocus : ""}
 Quality standard — apply all relevant items to this document:
 1. Correct document type and professional title page.
