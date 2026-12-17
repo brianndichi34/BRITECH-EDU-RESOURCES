@@ -289,6 +289,15 @@ button:disabled{cursor:not-allowed;opacity:.55}
 .multi-select-option:has(input:checked){border-color:var(--primary,#2563eb);background:color-mix(in srgb,var(--primary,#2563eb) 7%,white)}
 .multi-select-option input{width:17px;height:17px;flex:0 0 17px;margin:1px 0 0;accent-color:var(--primary,#2563eb)}
 .multi-select-option span{min-width:0;overflow-wrap:anywhere}
+.coverage-mode-card{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:10px 0 14px;padding:12px 14px;border:1px solid #d9e6f1;border-radius:12px;background:#fff8ed;color:#5b421d}
+.coverage-mode-card.automatic{border-color:#b9dfc8;background:#f1fbf4;color:#205b3a}
+.coverage-mode-card>div:first-child{display:grid;gap:4px}
+.coverage-mode-card strong{font-size:12px}
+.coverage-mode-card small{font-size:11px;line-height:1.45;color:#647b8d}
+.coverage-mode-actions{display:flex;flex:none}
+.coverage-mode-actions button{border:1px solid #28784f;border-radius:8px;padding:8px 10px;background:#fff;color:#17643e;font-size:11px;font-weight:800;cursor:pointer;white-space:nowrap}
+.coverage-mode-actions button:hover,.coverage-mode-actions button:focus-visible{background:#eaf7ef;outline-offset:2px}
+@media(max-width:640px){.coverage-mode-card{align-items:stretch;flex-direction:column}.coverage-mode-actions button{width:100%}}
 @media(max-width:640px){.multi-select-options{grid-template-columns:1fr;max-height:260px}.multi-select-option{padding:12px;min-height:44px}}
 
 /* BRITECH phase-two teacher workspace enhancements */
@@ -340,6 +349,10 @@ button:disabled{cursor:not-allowed;opacity:.55}
 .textbook-selection-preview strong{font-size:12px}
 .textbook-selection-preview ul{margin:7px 0;padding-left:19px}
 .textbook-selection-preview li,.textbook-selection-preview small{font-size:11px;line-height:1.5}
+.textbook-selection-preview li{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0}
+.textbook-selection-preview li span{min-width:0;overflow-wrap:anywhere}
+.textbook-selection-preview li button{flex:none;border:0;border-radius:6px;padding:4px 7px;background:#fff;color:#9a3f36;font-size:10px;font-weight:800;cursor:pointer}
+.textbook-selection-preview li button:hover,.textbook-selection-preview li button:focus-visible{background:#ffe9e5;outline-offset:2px}
 .textbook-selection-preview small{display:block;color:#56748d}
 
 
