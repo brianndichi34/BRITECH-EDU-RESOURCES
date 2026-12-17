@@ -86,7 +86,7 @@ function lessonSpecificResources(topic: string, candidates: string[]): string[] 
 function estimateTopicWorkload(topic: string): number {
   const words = topic.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
   const demanding = (topic.match(/investigat|experiment|design|construct|analyse|analy[sz]e|evaluate|calculate|solve|demonstrat|project|fieldwork|practical|interpret|classif|measure|compose|model|apply|compare/gi) || []).length;
-  const breadth = (topic.match(/\\b(?:and|including|with|through)\\b|[,/]/gi) || []).length;
+  const breadth = (topic.match(/(?:and|including|with|through)|[,/]/gi) || []).length;
   return 1 + Math.min(1.25, Math.max(0, words.length - 2) * 0.12) + Math.min(1.75, demanding * 0.35) + Math.min(0.8, breadth * 0.2);
 }
 
