@@ -354,6 +354,7 @@ export default function Home() {
   // Every generated resource gets its own typed library entry immediately.
   // Signed-in teachers get a cloud copy; guests retain a device copy.
   const persistGeneratedResource = (type: string, content: string) => {
+    if (batchGenerating) return; // Batch generation saves each result in its own loop.
     const savedAt = new Date().toISOString();
     const metadata = { level, grade, pathway, subject, term, weeks, teacher, school, docType: type };
     const item = { id: `generated-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, title: type, content, savedAt, meta: `${grade} · ${subject} · ${term}`, metadata };
