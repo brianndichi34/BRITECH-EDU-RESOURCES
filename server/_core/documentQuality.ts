@@ -42,10 +42,11 @@ export function enforceConciseSchemeColumns(content: string): string {
       return line;
     }
     const cells = trimmed.slice(1, -1).split("|").map(cell => cell.trim());
-    const isHeader = cells.some(cell => /^(?:T\s*\/?\s*L\s*AIDS?|T\s*&\s*L\s*AIDS?|teaching\s*(?:and|&)\s*learning\s*aids?|learning\s*resources?)$/i.test(cell));
+    const headerLabels = cells.map(cell => cell.replace(/[ *_]/g, "").trim());
+    const isHeader = headerLabels.some(cell => /^(?:T\\/?LAIDS?|T&LAIDS?|teaching(?:and|&)learningaids?|learningresources?)$/i.test(cell));
     if (isHeader) {
-      resourceIndex = cells.findIndex(cell => /^(?:T\s*\/?\s*L\s*AIDS?|T\s*&\s*L\s*AIDS?|teaching\s*(?:and|&)\s*learning\s*aids?|learning\s*resources?)$/i.test(cell));
-      remarksIndex = cells.findIndex(cell => /^(?:teacher\s*)?remarks?$/i.test(cell));
+      resourceIndex = headerLabels.findIndex(cell => /^(?:T\\/?LAIDS?|T&LAIDS?|teaching(?:and|&)learningaids?|learningresources?)$/i.test(cell));
+      remarksIndex = headerLabels.findIndex(cell => /^(?:teacher)?remarks?$/i.test(cell));
       insideTable = true;
       return line;
     }
