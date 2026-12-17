@@ -29,8 +29,8 @@ const gradeOptions: Record<Level, string[]> = {
 
 const subjects: Record<Level, Record<string, string[]>> = {
   "Primary School": {
-    PP1: ["Language Activities", "Mathematical Activities", "Environmental Activities", "Creative Activities"],
-    PP2: ["Language Activities", "Mathematical Activities", "Environmental Activities", "Creative Activities"],
+    PP1: ["Language Activities", "Mathematical Activities", "Environmental Activities", "Creative Activities", "Christian Religious Education", "Hindu Religious Education", "Islamic Religious Education", "Indigenous Language"],
+    PP2: ["Language Activities", "Mathematical Activities", "Environmental Activities", "Creative Activities", "Christian Religious Education", "Hindu Religious Education", "Islamic Religious Education", "Indigenous Language"],
     "Grade 1": ["English", "Kiswahili", "Mathematical Activities", "Environmental Activities", "Creative Activities", "Christian Religious Education", "Hindu Religious Education", "Islamic Religious Education", "Indigenous Languages"],
     "Grade 2": ["English", "Kiswahili", "Mathematical Activities", "Environmental Activities", "Creative Activities", "Christian Religious Education", "Hindu Religious Education", "Islamic Religious Education", "Indigenous Languages"],
     "Grade 3": ["English", "Kiswahili", "Mathematical Activities", "Environmental Activities", "Creative Activities", "Christian Religious Education", "Hindu Religious Education", "Islamic Religious Education", "Indigenous Languages"],
