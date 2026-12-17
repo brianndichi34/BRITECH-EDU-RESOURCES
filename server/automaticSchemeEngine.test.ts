@@ -105,6 +105,31 @@ describe("BRITECH Automatic Curriculum Engine", () => {
     expect(result.content).not.toContain("Teacher-supplied page reference");
   });
 
+  it("lists only lesson-specific equipment alongside the selected textbook", () => {
+    const result = generateAutomaticScheme({
+      ...baseInput,
+      grade: "Grade 8",
+      subject: "Mathematics",
+      additionalInstructions: [
+        "Selected strands: Numbers.",
+        "Selected topics/sub-strands: Integers.",
+        "Lessons per week: 2.",
+        "Selected textbook(s): KLB Mathematics Learner's Book Grade 8.",
+        "Selected learning resources: Number line; Counters; Microscope; Charts; Learner's books.",
+        "Additional available resources: Number cards; Projector; General teaching materials.",
+      ].join("\\n"),
+    });
+    const aidCells = result.content.split("\\n").filter(line => line.startsWith("| 1 |") || line.startsWith("| 2 |")).map(line => line.split("|")[8].trim());
+    expect(aidCells.length).toBeGreaterThan(0);
+    for (const cell of aidCells) {
+      expect(cell).toContain("KLB Mathematics Learner's Book Grade 8");
+      expect(cell).toContain("Number line");
+      expect(cell).toContain("Counters");
+      expect(cell).not.toMatch(/Microscope|Charts|Projector|General teaching materials|Learner's books/);
+      expect(cell.length).toBeLessThan(180);
+    }
+  });
+
   it("does not invent textbook page numbers when the supplied contents do not match", () => {
     const result = generateAutomaticScheme({
       ...baseInput,
