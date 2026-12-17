@@ -197,11 +197,12 @@ export const appRouter = router({
       const paidAt = details.verifiedAt ? new Date(details.verifiedAt as string | Date).toLocaleString("en-KE", { timeZone: "Africa/Nairobi", dateStyle: "medium", timeStyle: "short" }) : "Verified";
       const receiptText = [
         "## PAYMENT CONFIRMATION",
+        "PAYMENT STATUS: PAID · SUCCESSFULLY VERIFIED",
+        "AMOUNT PAID: KSh " + String(details.amountKes),
         "| Receipt detail | Verified information |",
         "| --- | --- |",
         "| Receipt number | BR-" + input.purchaseId + " |",
         "| Customer | " + String(details.customerName || "Teacher") + " |",
-        "| Amount paid | KSh " + String(details.amountKes) + " |",
         "| M-Pesa receipt code | " + String(details.mpesaReceipt || "Verified") + " |",
         "| Payment phone | " + String(details.phoneNumber || "—") + " |",
         "| Purchased resource | " + String(details.documentTitle || "Teaching resource") + " |",
@@ -210,11 +211,11 @@ export const appRouter = router({
         "| Payment date | " + paidAt + " (East Africa Time) |",
         "",
         "## AUTHENTICITY AND RECORD",
-        "Payment status: SUCCESSFULLY VERIFIED",
         "Payment method: Safaricom M-Pesa STK Push",
         "This receipt is generated from a successful server-verified payment record.",
+        "BRITECH ORIGINAL · Keep this receipt for your records.",
         "",
-        "Thank you for choosing BRITECH EDU RESOURCES. Keep this receipt for your records."
+        "Thank you for choosing BRITECH EDU RESOURCES."
       ].join("\n");
       const pdf = createPdfBuffer({ title: "BRITECH Payment Receipt", subtitle: "Official verified payment record · BR-" + input.purchaseId, content: receiptText, orientation: "portrait", variant: "receipt" });
       return { fileName: "BRITECH-receipt-" + input.purchaseId + ".pdf", contentBase64: pdf.toString("base64"), mimeType: "application/pdf" as const };
