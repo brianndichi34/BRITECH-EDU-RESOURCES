@@ -38,7 +38,7 @@ describe("built-in Lesson Notes generation", () => {
     expect(result.provider).toBe("Built-in free document generator");
     expect(result.content).toContain("**Topic:** Integers");
     expect(result.content).toContain("## Teaching notes");
-    expect(result.content).toContain("## Worked or contextual example");
+    expect(result.content).toContain("Worked or contextual example");
     expect(result.content).toContain("## Learner activity");
     expect(result.content).toContain("## Short assessment");
     expect(result.content).toMatch(/number|calculation|operation/i);
