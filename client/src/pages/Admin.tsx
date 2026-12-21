@@ -5,6 +5,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import {
   BarChart3,
   CreditCard,
+  Download,
   FileText,
   LockKeyhole,
   ImagePlus,
@@ -23,8 +24,10 @@ const resources = [
   "Lesson Notes",
   "Records of Work",
   "Assessment Tools",
+  "CATs",
   "CATs & Exams",
   "Marking Schemes",
+  "KNEC Past Paper Practice",
   "Question Banks",
   "Assessment Rubrics", "Learner Progress Reports", "Individual Support Plans", "Remedial Teaching Plans", "Enrichment Activities", "Practical Activity Guides", "Project-Based Learning Guides", "CBE Assessment Records", "Teacher PD Plans", "Departmental Work Plans", "Termly Teaching Reports", "Annual Teaching Plans", "Timetables", "Homework & Revision", "Resource Lists", "Intervention Reports", "Co-curricular Plans", "Attendance Registers", "Reflection Journals", "Observation Forms", "Classroom Observation Reports", "Teacher Professional Portfolio",
 ];
@@ -52,6 +55,7 @@ export default function Admin() {
   const [bulkPrice, setBulkPrice] = useState("2");
   const [settingsError, setSettingsError] = useState("");
   const [loginOpen, setLoginOpen] = useState(true);
+  const [adminFreeDownload, setAdminFreeDownload] = useState<boolean>(() => { try { return localStorage.getItem("britech-admin-free-download") === "on"; } catch { return false; } });
   const [logCategory, setLogCategory] = useState("all");
   const [paymentSearch, setPaymentSearch] = useState("");
   const [userSearch, setUserSearch] = useState("");
@@ -375,6 +379,11 @@ export default function Admin() {
             <div className="admin-log-actions payment-report-tools"><input value={userSearch} onChange={event => setUserSearch(event.target.value)} placeholder="Search name, email, phone or role" aria-label="Search teacher accounts" /><span className="admin-note">{accountRows.length} latest accounts</span></div>
             {accountsQuery.isLoading ? <p className="admin-log-empty">Loading accounts…</p> : accountsQuery.error ? <p className="admin-log-empty">Unable to load teacher accounts.</p> : <div className="admin-log-table-wrap"><table className="admin-log-table"><thead><tr><th>Teacher / member</th><th>Phone</th><th>Role</th><th>Sign-in method</th><th>Registered</th><th>Last sign-in</th><th>Password action</th></tr></thead><tbody>{accountRows.filter(account => [account.name,account.email,account.phone,account.role,account.loginMethod].join(" ").toLowerCase().includes(userSearch.trim().toLowerCase())).map(account => <tr key={account.id}><td><strong>{account.name || "Name not provided"}</strong><small>{account.email || "No email recorded"} · ID #{account.id}</small></td><td>{account.phone || "Not provided"}</td><td><b className={account.role === "admin" ? "log-level log-info" : "log-level log-warning"}>{String(account.role).toUpperCase()}</b></td><td>{account.loginMethod || "Email / password"}</td><td>{account.createdAt ? new Date(account.createdAt).toLocaleDateString("en-KE") : "—"}</td><td>{account.lastSignedIn ? new Date(account.lastSignedIn).toLocaleString("en-KE") : "—"}</td><td>{account.mustChangePassword ? "Password reset required" : "Normal"}</td></tr>)}</tbody></table></div>}
             {accountRows.length === 0 && <p className="admin-log-empty">No teacher accounts found.</p>}
+          </article>
+          <article className="admin-card admin-wide">
+            <div className="admin-card-heading"><span><Download size={17} /><strong>Admin free dashboard</strong><small>Admin-only: download your own generated documents free, or switch off to pay like other teachers. The server checks your admin role on every free download.</small></span></div>
+            <label className="admin-free-toggle"><input type="checkbox" checked={adminFreeDownload} onChange={event => { setAdminFreeDownload(event.target.checked); try { localStorage.setItem("britech-admin-free-download", event.target.checked ? "on" : "off"); } catch { /* storage unavailable */ } }} /> Admin free download {adminFreeDownload ? "ON — downloads in the teacher workspace are free for you" : "OFF — you pay like other teachers"}</label>
+            <p><a href="/">Open teacher workspace to generate and download</a></p>
           </article>
           <article className="admin-card admin-wide">
             <div className="admin-card-heading">
