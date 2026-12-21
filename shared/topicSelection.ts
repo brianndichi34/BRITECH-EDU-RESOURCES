@@ -148,3 +148,41 @@ export function autoSelectTermContent(input: {
     topics: block.map(item => item.topic),
   };
 }
+
+/**
+ * First-arrival guard for automatic term selection.
+ *
+ * Bug: re-entering Step 4 with the same grade/subject/term as a restored
+ * draft cleared the selection (resetCurriculumFocus) while
+ * automaticTermCoverage was already true and grade/subject/term/strands
+ * were unchanged — so the auto-select effect never re-ran and Step 4
+ * showed "automatic … selected (0 sub-strands)" with Continue disabled.
+ * The effect must therefore also react to the selection itself: while
+ * automatic mode is on, an empty or stale selection is (re)filled with
+ * the automatic term workload. Manual mode (automatic=false) is never
+ * touched, so a teacher's reselect/clear always wins.
+ */
+export function automaticSelectionNeedsFill(input: {
+  automatic: boolean;
+  selectedSubStrands: readonly string[];
+  autoTopics: readonly string[];
+}): boolean {
+  if (!input.automatic || !input.autoTopics.length) return false;
+  if (!input.selectedSubStrands.length) return true;
+  const selected = new Set(input.selectedSubStrands);
+  return input.autoTopics.length !== selected.size || input.autoTopics.some(topic => !selected.has(topic));
+}
+
+/**
+ * Automatic/manual state for a restored draft or saved preferences.
+ * An explicit saved flag wins; a legacy draft with a non-empty
+ * selection is a manual selection and is respected; a legacy draft
+ * with an empty selection re-auto-selects (never dead-ends at 0).
+ */
+export function restoredAutomaticTermCoverage(input: {
+  savedFlag?: unknown;
+  selectedSubStrands?: readonly string[] | null;
+}): boolean {
+  if (typeof input.savedFlag === "boolean") return input.savedFlag;
+  return !(input.selectedSubStrands?.length);
+}
