@@ -99,8 +99,8 @@ describe("BRITECH Automatic Curriculum Engine", () => {
         "Unit 2 | Scientific tools | 15-18",
       ].join("\n"),
     });
-    expect(result.content).toContain("Longhorn Integrated Science Learner's Book Grade 7 (Longhorn) — Unit 1: Laboratory safety, pp. 12-14");
-    expect(result.content).toContain("Longhorn Integrated Science Learner's Book Grade 7 (Longhorn) — Unit 2: Scientific tools, pp. 15-18");
+    expect(result.content).toContain("Longhorn Integrated Science Learner's Book Grade 7 (Longhorn), pp. 12-14");
+    expect(result.content).toContain("Longhorn Integrated Science Learner's Book Grade 7 (Longhorn), pp. 15-18");
     expect(result.content).not.toContain("Current curriculum design; learner materials");
     expect(result.content).not.toContain("Teacher-supplied page reference");
   });

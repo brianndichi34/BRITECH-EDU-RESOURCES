@@ -1,4 +1,5 @@
 import type { TeachingDocumentInput } from "./aiProviders";
+import { sanitizeGeneratedContent } from "../../shared/schemeContent";
 
 type SchemeLesson = {
   week: number;
@@ -21,7 +22,8 @@ const FIELD_LABELS = [
   "Selected strands", "Selected topics/sub-strands", "Final topic to cover up to",
   "Additional curriculum scope", "Academic year", "Lessons per week", "Lesson duration",
   "Starting week", "Calendar dates", "Selected learning resources", "Selected textbook(s)",
-  "Textbook page(s)/reference range", "Additional textbooks", "Extracted textbook table of contents",
+  "Textbook page(s)/reference range", "Auto-selected textbook pages by sub-strand", "In every lesson/week row", "Additional textbooks", "Extracted textbook table of contents",
+  "Learning areas/sections", "Primary curriculum focus", "Term date range", "Teaching weeks", "Lesson frequency", "Schedule begins", "School events", "Calendar view",
   "Verified textbook reference data (internal only)",
   "Non-teaching weeks / breaks", "Reference scheme/template ID", "Additional available resources", "Preferred methodologies", "Assessment approaches",
   "Core competencies", "PCIs and values", "Layout",
@@ -237,7 +239,16 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
   const resources = extractList(details, "Selected learning resources");
   const assessments = extractList(details, "Assessment approaches");
   const textbooks = unique([...extractList(details, "Selected textbook(s)"), ...extractList(details, "Additional textbooks")]);
-  const pages = extractField(details, "Textbook page(s)/reference range");
+  const rawPages = extractField(details, "Textbook page(s)/reference range");
+  const pages = /^(?:pp?\.?|pages?)\s*\d/i.test(rawPages) ? rawPages : "";
+  const autoSelectedPages: TextbookTocEntry[] = extractField(details, "Auto-selected textbook pages by sub-strand").split(/\.?\s+In every lesson\/week row/i)[0]
+    .split(";")
+    .map(part => part.trim())
+    .map(part => {
+      const match = /^(.+?):\s*(?:pp?\.?|pages?)\s*(\d+(?:\s*[-\u2013\u2014]\s*\d+)?)$/i.exec(part);
+      return match ? { chapter: "", topic: match[1].trim(), pages: match[2].replace(/\s+/g, "") } : null;
+    })
+    .filter((entry): entry is TextbookTocEntry => Boolean(entry));
   const tocText = (extractRawField(details, "Verified textbook reference data (internal only)")
     || extractRawField(details, "Extracted textbook table of contents"))
     .split(/\.?\s+Use it only to verify/i)[0]
@@ -279,19 +290,20 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
       const topicIndex = Math.max(0, topicSequence.indexOf(topic.split("; ")[0]));
       const strandIndex = Math.min(strands.length - 1, Math.floor(topicIndex * strands.length / topicSequence.length));
       const lessonNumber = lessonIndex + 1;
-      const matchedToc = matchTextbookTopic(topic, tocEntries);
+      const matchedToc = matchTextbookTopic(topic, tocEntries) || matchTextbookTopic(topic, autoSelectedPages);
       const textbookReferences = textbooks.map((book, index) => {
-        if (index === 0 && matchedToc) {
-          return `${book} — ${matchedToc.chapter}: ${matchedToc.topic}, pp. ${matchedToc.pages}`;
-        }
-        if (index === 0 && pages) return `${book} — teacher-supplied reference, ${pages}`;
+        if (index === 0 && matchedToc) return `${book}, pp. ${matchedToc.pages}`;
+        if (index === 0 && pages) return `${book}, ${pages}`;
         return book;
       });
       const specificAids = lessonSpecificResources(topic, [
         ...resources,
         ...additionalResources.split(/[;,\\n]+/),
       ]);
-      const resourceList = unique([...textbookReferences, ...specificAids, ...(textbookReferences.length || specificAids.length ? [] : defaultResourcesForTopic(topic, input.subject))]);
+      const suggestedAids = textbookReferences.length || specificAids.length
+        ? defaultResourcesForTopic(topic, input.subject).filter(aid => !/learner.?s book|curriculum design/i.test(aid)).slice(0, 3)
+        : [];
+      const resourceList = unique([...textbookReferences, ...specificAids, ...suggestedAids]);
       lessons.push({
         week,
         lesson: lessonNumber,
@@ -330,17 +342,33 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
     "",
     table(headers, rows),
     "",
+    "## Planning summary",
+    `- Specific learning outcomes: stated per lesson in the OBJECTIVES column.`,
+    `- Key inquiry questions: stated per lesson in the KEY INQUIRY Q. column.`,
+    `- Learner experiences: stated per lesson in the ACTIVITIES column.`,
+    `- Core competencies: ${extractList(details, "Core competencies").join(", ") || "Communication and collaboration; critical thinking and problem solving; creativity and imagination; digital literacy"}.`,
+    `- PCIs and values: ${extractList(details, "PCIs and values").join(", ") || "Safety and environmental awareness; integrity, respect and responsibility"}.`,
+    `- Assessment evidence: observation, oral questions and learner work reviewed per lesson (ASSESSMENT column).`,
+    `- Learning resources: selected textbook(s) with exact pages where available, plus lesson aids (Learning Resources column).`,
+    "",
+    "## Teacher reflection (end of term)",
+    "- Coverage completed / not completed: ________________________________________",
+    "- Learner achievement and evidence: ________________________________________",
+    "- Challenges and support needed: ________________________________________",
+    "- Next term priorities: ________________________________________",
+    "",
     `_Teaching plan: ${input.weeks} weeks · ${lessonsPerWeek} lessons per week · ${actualLessons.length} planned lessons · ${breakWeeks.size} interruption week(s). School calendar: ${calendar || "Teacher to confirm actual dates and interruptions"}._`,
     "",
     "_Automatically prepared by BRITECH EDU RESOURCES. Review learning outcomes against the current approved curriculum design before classroom use._",
   ].join("\n");
+  const cleanContent = sanitizeGeneratedContent(content);
 
-  if (!content.trim() || content.length < 500 || actualLessons.length === 0) {
+  if (!cleanContent.trim() || cleanContent.length < 500 || actualLessons.length === 0) {
     throw new Error("BRITECH could not build a complete scheme because no teaching lessons were allocated. Check the number of teaching weeks and remove any calendar entries that mark every week as a break, then try again.");
   }
 
   const checks = [
-    { label: "Non-empty scheme content", passed: content.trim().length > 500 && actualLessons.length > 0, detail: `${content.length} characters and ${actualLessons.length} teaching lessons` },
+    { label: "Non-empty scheme content", passed: cleanContent.trim().length > 500 && actualLessons.length > 0, detail: `${cleanContent.length} characters and ${actualLessons.length} teaching lessons` },
     { label: "Every teaching week allocated", passed: new Set(lessons.map(item => item.week)).size === input.weeks && actualLessons.length === plannedTeachingLessons, detail: `${teachingWeekCount} teaching weeks × ${lessonsPerWeek} lessons, with ${breakWeeks.size} interruption week(s)` },
     { label: "Selected topics distributed by workload", passed: topicSequence.length > 0 && actualLessons.every(item => Boolean(item.topic)) && topicSequence.every(topic => actualLessons.some(item => item.topic.split("; ").includes(topic))), detail: `${topicSequence.length} curriculum topic(s) allocated across ${actualLessons.length} lessons using estimated scope complexity; multiple sub-strands are combined when lesson capacity is lower than scope` },
     { label: "Strands mapped to lessons", passed: strands.length > 0 && actualLessons.every(item => Boolean(item.strand)), detail: `${strands.length} strand(s) available for lesson mapping` },
@@ -351,7 +379,7 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
   ];
   const passed = checks.filter(check => check.passed).length;
   return {
-    content,
+    content: cleanContent,
     provider: "BRITECH Automatic Curriculum Engine",
     model: "curriculum-sequencer-v2",
     quality: {
