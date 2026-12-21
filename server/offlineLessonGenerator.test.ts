@@ -19,10 +19,12 @@ const input = {
 describe("BRITECH Offline Teaching Engine", () => {
   it("creates detailed lesson notes without an API", () => {
     const content = generateOfflineLessonResource(input);
+    expect(content).toContain("# COMPLETE NOTES — BY BRITECH");
     expect(content).toContain("# Lesson Notes");
     expect(content).toContain("Laboratory safety");
-    expect(content).toContain("Worked / contextual example");
-    expect(content).toContain("Answer guide for the teacher");
+    expect(content).toContain("**Worked example**");
+    expect(content).toContain("Check yourself");
+    expect(content).not.toMatch(/answer guide for the teacher|learning outcomes/i);
     expect(content.length).toBeGreaterThan(1500);
   });
 

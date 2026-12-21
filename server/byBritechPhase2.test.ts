@@ -15,7 +15,9 @@ describe("BY BRITECH document format", () => {
     expect(notes).toContain("STRANDS COVERED");
     expect(notes).toMatch(/## STRAND 1: CONSERVATION OF RESOURCES/);
     expect(notes).toMatch(/### 1\.1 /);
-    expect(notes).toContain("Questions and answers");
+    expect(notes).toContain("Check yourself");
+    expect(notes).toContain("Assignment — Strand 1");
+    expect(notes).not.toMatch(/learning outcomes|core competencies|organisation of learning/i);
     expect(notes.trim().endsWith("_BY BRITECH · BRITECH EDU RESOURCES_")).toBe(true);
     expect(notes).not.toMatch(/vyntex/i);
   });

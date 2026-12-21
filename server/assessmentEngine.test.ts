@@ -181,14 +181,16 @@ describe("assessment engine", () => {
   });
 });
 
-describe("lesson notes improvements", () => {
-  it("includes vocabulary table, worked example, misconceptions, summary box and revision pointers", () => {
+describe("student notes improvements", () => {
+  it("includes vocabulary table, worked example, mistakes, summary, revision and glossary", () => {
     const doc = generateLessonDocument({ ...base, docType: "Lesson Notes", lessonsPerWeek: 4, lessonDuration: 40 });
-    expect(doc).toContain("| Word / phrase | Meaning in this lesson |");
-    expect(doc).toContain("Worked / contextual example");
-    expect(doc).toContain("Common misconceptions and correction");
-    expect(doc).toContain("### Summary box");
-    expect(doc).toContain("### Revision questions (with answer pointers)");
-    expect(doc).toContain("*(Pointer:");
+    expect(doc).toContain("| Word / phrase | Meaning |");
+    expect(doc).toContain("**Worked example**");
+    expect(doc).toContain("**Common mistakes to avoid**");
+    expect(doc).toContain("**Summary**");
+    expect(doc).toContain("## Revision questions");
+    expect(doc).toContain("**Revision answers**");
+    expect(doc).toContain("## Glossary");
+    expect(doc).not.toMatch(/learning outcomes|core competencies|teacher/i);
   });
 });

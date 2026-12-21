@@ -117,7 +117,7 @@ describe("BRITECH Lesson Engine", () => {
     expect(content).not.toMatch(/Term 1:.*Definition to be completed/);
   });
 
-  it("builds structured Primary lesson notes, distinct from the plan format", () => {
+  it("builds student Primary notes learners can copy, distinct from the plan format", () => {
     const content = generateLessonDocument({
       ...seniorInput,
       level: "Primary School",
@@ -128,14 +128,17 @@ describe("BRITECH Lesson Engine", () => {
       additionalInstructions:
         "Selected strands: Numbers. Selected topics/sub-strands: Fractions; Addition. Selected textbook(s): . Textbook page(s)/reference range: . Additional textbooks: My Grade 3 Maths Book (Teacher-added).",
     });
-    expect(content).toContain("notes maker");
-    expect(content).toContain("Lower Primary");
+    expect(content).toContain("COMPLETE NOTES — BY BRITECH");
+    expect(content).toContain("STRANDS COVERED");
+    expect(content).toMatch(/## STRAND 1: NUMBERS/);
+    expect(content).toMatch(/### 1\.1 Fractions/);
     expect(content).toContain("Key vocabulary");
-    expect(content).toContain("Worked / contextual example");
-    expect(content).toContain("Common misconceptions and correction");
-    expect(content).toContain("Check for understanding / short assessment");
-    expect(content).toContain("Answer guide for the teacher");
+    expect(content).toContain("Worked example");
+    expect(content).toContain("Common mistakes to avoid");
+    expect(content).toContain("Check yourself");
+    expect(content).toContain("Assignment — Strand 1");
     expect(content).toContain("My Grade 3 Maths Book");
+    expect(content).not.toMatch(/learning outcomes|core competencies|answer guide for the teacher|scheme-linked/i);
   });
 
   it("keeps phase minutes summing to the lesson duration", () => {
@@ -156,6 +159,7 @@ describe("BRITECH Lesson Engine", () => {
   it("server built-in fallback uses the lesson engine, not placeholder notes", () => {
     const notes = generateBuiltInDocument({ ...seniorInput, docType: "Lesson Notes", additionalInstructions: seniorInput.additionalInstructions + " Lesson frequency: 3 per week; lesson duration: 40 minutes." });
     expect(notes).toContain("BRITECH Lesson Engine");
+    expect(notes).toContain("COMPLETE NOTES — BY BRITECH");
     expect(notes).toContain("Key vocabulary");
     expect(notes).not.toContain("Definition to be completed");
     const plan = generateBuiltInDocument({ ...seniorInput, additionalInstructions: seniorInput.additionalInstructions + " Lesson frequency: 3 per week; lesson duration: 40 minutes." });
