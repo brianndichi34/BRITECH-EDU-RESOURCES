@@ -164,28 +164,88 @@ export function schemeCompleteness(content: string): SchemeCompletenessItem[] {
   ];
 }
 
-/** Count teaching lesson rows, weeks, duplicate rows and empty resource cells. */
-export function schemeRowStats(content: string) {
-  let resourceIndex = 7;
-  const rows: string[][] = [];
-  for (const rawLine of content.split("\n")) {
-    const line = rawLine.trim();
-    if (!line.startsWith("|") || !line.endsWith("|")) continue;
-    const cells = line.slice(1, -1).split("|").map(cell => cell.trim());
-    const labels = cells.map(cell => cell.replace(/[^a-z0-9]/gi, "").toLowerCase());
-    const found = labels.findIndex(cell => /^(?:tlaids?|teaching(?:and)?learningaids?|learningresources?)$/.test(cell));
-    if (found >= 0) { resourceIndex = found; continue; }
-    if (/^\d+$/.test(cells[0] ?? "") && /^\d+$/.test(cells[1] ?? "")) rows.push(cells);
+export type SchemePreviewTable = {
+  before: string;
+  headers: string[];
+  rows: string[][];
+  after: string;
+};
+
+const splitTableRow = (line: string) => line.trim().slice(1, -1).split("|").map(cell => cell.trim());
+const isTableLine = (line: string) => { const t = line.trim(); return t.startsWith("|") && t.endsWith("|") && t.length > 1; };
+const isSeparatorRow = (cells: string[]) => cells.length > 0 && cells.every(cell => /^:?-{3,}:?$/.test(cell));
+
+/**
+ * Parse the first WK/LSN scheme table preserving exact document order.
+ * The preview renders these rows itself (instead of a streaming markdown
+ * renderer) so merged double-lesson rows can never be reordered,
+ * duplicated or overlapped immediately after generation.
+ */
+export function parseSchemePreview(content: string): SchemePreviewTable | null {
+  const lines = (content || "").split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    if (!isTableLine(lines[i])) continue;
+    const headers = splitTableRow(lines[i]);
+    const labels = headers.map(cell => cell.replace(/[^a-z0-9]/gi, "").toLowerCase());
+    if (!labels.includes("wk") || !labels.includes("lsn")) continue;
+    const rows: string[][] = [];
+    let j = i + 1;
+    for (; j < lines.length && isTableLine(lines[j]); j++) {
+      const cells = splitTableRow(lines[j]);
+      if (isSeparatorRow(cells)) continue;
+      // Pad/truncate to header width so a stray pipe in a cell cannot
+      // shift Learning Resources/Remarks into the wrong column.
+      const padded = cells.length > headers.length
+        ? [...cells.slice(0, headers.length - 1), cells.slice(headers.length - 1).join(" | ")]
+        : [...cells, ...Array(Math.max(0, headers.length - cells.length)).fill("")];
+      rows.push(padded);
+    }
+    if (!rows.length) return null;
+    return {
+      before: lines.slice(0, i).join("\n").trim(),
+      headers,
+      rows,
+      after: lines.slice(j).join("\n").trim(),
+    };
   }
-  const weeks = new Set(rows.map(row => row[0]));
-  const seen = new Map<string, number>();
+  return null;
+}
+
+/** Lesson slots in an LSN cell: "3" = 1, "1–2 (Double lesson, 80 min)" = 2. */
+export function lessonSlotsInCell(value: string): number {
+  const range = /^\s*(\d+)\s*[-\u2013\u2014]\s*(\d+)\b/.exec(value || "");
+  if (range) return Math.max(1, Math.abs(Number(range[2]) - Number(range[1])) + 1);
+  return /^\s*\d+\b/.test(value || "") ? 1 : 0;
+}
+
+/**
+ * Count scheme rows, lesson slots, weeks, exact duplicate rows and empty
+ * resource cells. Merged double-lesson rows ("1–2 (Double lesson, 80 min)")
+ * count as one row covering two lesson slots; repeated topics in
+ * different weeks/lessons are progression, not duplicates.
+ */
+export function schemeRowStats(content: string) {
+  const table = parseSchemePreview(content);
+  if (!table) return { lessons: 0, rows: 0, weeks: 0, duplicates: 0, emptyResources: 0 };
+  const labels = table.headers.map(cell => cell.replace(/[^a-z0-9]/gi, "").toLowerCase());
+  const resourceIndex = labels.findIndex(cell => /^(?:tlaids?|teaching(?:and)?learningaids?|learningresources?)$/.test(cell));
+  const teachingRows = table.rows.filter(row => /^\d+$/.test((row[0] ?? "").trim()) && lessonSlotsInCell(row[1] ?? "") > 0);
+  const weeks = new Set(teachingRows.map(row => row[0].trim()));
+  const seen = new Set<string>();
   let duplicates = 0;
   let emptyResources = 0;
-  for (const row of rows) {
-    const key = row.slice(2, 6).join("|").toLowerCase();
+  let lessons = 0;
+  for (const row of teachingRows) {
+    lessons += lessonSlotsInCell(row[1] ?? "");
+    const key = row.map(cell => cell.replace(/<br\s*\/?\s*>/gi, " ").replace(/\s+/g, " ").trim().toLowerCase()).join("|");
     if (seen.has(key)) duplicates++;
-    seen.set(key, 1);
-    if (!(row[resourceIndex] || "").trim()) emptyResources++;
+    seen.add(key);
+    const resources = (resourceIndex >= 0 ? row[resourceIndex] ?? "" : "")
+      .replace(/<br\s*\/?\s*>/gi, " ")
+      .replace(/<[^>]*>/g, " ")
+      .replace(/&nbsp;/gi, " ")
+      .trim();
+    if (!resources) emptyResources++;
   }
-  return { lessons: rows.length, weeks: weeks.size, duplicates, emptyResources };
+  return { lessons, rows: teachingRows.length, weeks: weeks.size, duplicates, emptyResources };
 }
