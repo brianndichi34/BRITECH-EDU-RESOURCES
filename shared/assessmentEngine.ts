@@ -267,10 +267,22 @@ function attachFigureQuestions(questions: AssessmentQuestion[], input: LessonEng
   if (!questions.length) return;
   const writtenIndex = questions.findIndex(q => !q.options?.length);
   const diagramIndex = writtenIndex >= 0 ? writtenIndex : Math.min(2, questions.length - 1);
-  let figureNumber = 0;
-  const attach = (index: number, figure: VisualFigure) => {
-    const q = questions[index];
-    figureNumber += 1;
+  // Choose both targets first, then number figures in the order
+  // learners meet them, so captions ("Figure 1:", "Figure 2 (photo):")
+  // always match the question text and the blueprint topic is the
+  // exact topic each figure was generated for.
+  const targets: Array<{ index: number; kind: "diagram" | "photo" }> = [{ index: diagramIndex, kind: "diagram" }];
+  for (let i = 0; i < questions.length; i++) {
+    if (i === diagramIndex) continue;
+    if (photoFigure(input.subject, questions[i].topic)) { targets.push({ index: i, kind: "photo" }); break; }
+  }
+  targets.sort((a, b) => questions[a.index].number - questions[b.index].number);
+  targets.forEach((target, order) => {
+    const q = questions[target.index];
+    const figureNumber = order + 1;
+    const figure = target.kind === "diagram"
+      ? diagramFigure(input.subject, q.topic, vocabulary, { figureNumber })
+      : photoFigure(input.subject, q.topic, { figureNumber })!;
     q.figure = figure;
     q.figureNumber = figureNumber;
     const labels = figure.labels.join("; ");
@@ -284,29 +296,12 @@ function attachFigureQuestions(questions: AssessmentQuestion[], input: LessonEng
       const options = [correct, ...distractors];
       const rotate = q.number % options.length;
       q.options = [...options.slice(rotate), ...options.slice(0, rotate)];
-      q.prompt = `Study Figure ${figureNumber} (${figure.title}) on ${q.topic.toLowerCase()}. Which statement correctly describes the labelled parts shown in the figure?`;
+      q.prompt = `Study Figure ${figureNumber} (${figure.title}) on ${q.topic.toLowerCase()}. Which statement correctly describes the labelled parts shown in Figure ${figureNumber}?`;
       q.expected = `${"ABCD"[q.options.indexOf(correct)]} — Figure ${figureNumber} labels: ${labels}. ${figure.memoryHook}`;
     } else {
       const observe = figure.kind === "photo" ? "observe the photograph carefully" : "study the labelled diagram carefully";
       q.prompt = `Study Figure ${figureNumber} (${figure.title}) and ${observe}. (a) Identify two labelled parts or features shown in Figure ${figureNumber}. (b) Explain how they are connected in ${q.topic.toLowerCase()}. (c) Give one example from home, school or the community that shows the same idea. (${q.marks} marks)`;
       q.expected = `Figure ${figureNumber} labels: ${labels}. Award marks for: two correctly identified labelled parts/features from Figure ${figureNumber} (for example ${figure.labels.slice(0, 2).join(" and ")}), a correct explanation of how they are connected in ${q.topic.toLowerCase()}, and one relevant everyday example. Memory hook: ${figure.memoryHook} Accept equivalent correct wording; a learner who names different correct labels from the figure still earns the identification marks.`;
-    }
-  };
-  const diagramTarget = questions[diagramIndex];
-  attach(diagramIndex, diagramFigure(input.subject, diagramTarget.topic, vocabulary));
-  // A second, photo-based question where a real photo fits a topic.
-  for (let i = 0; i < questions.length; i++) {
-    if (i === diagramIndex || questions[i].figure) continue;
-    const photo = photoFigure(input.subject, questions[i].topic);
-    if (photo) { attach(i, photo); break; }
-  }
-  // Number figures in the order learners meet them in the paper.
-  questions.filter(q => q.figure).sort((a, b) => a.number - b.number).forEach((q, index) => {
-    const next = index + 1;
-    if (q.figureNumber !== next) {
-      q.prompt = q.prompt.replace(/Figure \d+/g, `Figure ${next}`);
-      q.expected = q.expected.replace(/Figure \d+/g, `Figure ${next}`);
-      q.figureNumber = next;
     }
   });
 }
@@ -354,7 +349,10 @@ function blueprint(paper: AssessmentPaper): string {
   }
   const rows = [...byKey.values()].map(row => [row.topic, row.skill, String(row.questions), String(row.marks)]);
   rows.push(["TOTAL", "", String(paper.questions.length), String(paper.totalMarks)]);
-  return table(["Topic / sub-strand", "Skill assessed", "Questions", "Marks"], rows);
+  const figureLines = paper.questions
+    .filter(q => q.figure)
+    .map(q => `- Figure ${q.figureNumber} (Question ${q.number}): ${q.topic} — ${q.figure!.title}.`);
+  return [table(["Topic / sub-strand", "Skill assessed", "Questions", "Marks"], rows), ...figureLines].join("\n");
 }
 
 function markingScheme(paper: AssessmentPaper): string {

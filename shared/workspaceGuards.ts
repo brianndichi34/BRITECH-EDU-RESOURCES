@@ -178,3 +178,23 @@ export function defaultSubjectForLevel(
       : ["English", "Language Activities", "Mathematics", "Mathematical Activities", "Core Mathematics"];
   return preferred.find(item => subjectList.includes(item)) ?? subjectList[0] ?? "";
 }
+
+/**
+ * One learning area per document. Older drafts/preferences may hold
+ * several selected areas: keep only the primary subject when it is in
+ * the list, otherwise the first saved area, otherwise the primary.
+ */
+export function normalizeSingleLearningArea(
+  selected: unknown,
+  primary?: string,
+  validAreas?: readonly string[],
+): string[] {
+  const candidates = Array.isArray(selected)
+    ? [...new Set(selected.filter((item): item is string => typeof item === "string" && Boolean(item.trim())).map(item => item.trim()))]
+        .filter(item => !validAreas?.length || validAreas.includes(item))
+    : [];
+  const primaryArea = typeof primary === "string" ? primary.trim() : "";
+  if (primaryArea && candidates.includes(primaryArea)) return [primaryArea];
+  if (candidates.length) return [candidates[0]];
+  return primaryArea ? [primaryArea] : [];
+}

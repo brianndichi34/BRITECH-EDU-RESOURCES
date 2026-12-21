@@ -358,6 +358,42 @@ const DIAGRAMS: Record<string, (topic: string, terms: string[]) => DiagramSpec> 
       + text(400, 150, "From seed to food", 30, "#166534")
       + text(400, 385, "Record what you observe each week", 25, "#0369a1"),
   }),
+  "soil-conservation": () => ({
+    title: "Soil and Water Conservation",
+    labels: ["Topsoil: rich layer for crops", "Mulch: covers and protects soil", "Terraces: slow running water", "Grass strips: hold the soil"],
+    hook: "Cover the soil, slow the water, keep the topsoil on the shamba.",
+    body: polygon([[60, 300], [260, 190], [470, 300], [740, 300], [740, 405], [60, 405]], "#d6a05a")
+      + `<rect x="60" y="300" width="680" height="34" fill="#92400e" stroke="${INK}" stroke-width="3"/>`
+      + `<rect x="60" y="334" width="680" height="71" fill="#f59e0b" stroke="${INK}" stroke-width="3"/>`
+      + [150, 300, 450, 600].map(x => line(x, 300, x - 18, 248, "#15803d", 7) + line(x, 300, x + 22, 252, "#22c55e", 7)).join("")
+      + [220, 380, 540].map(x => `<rect x="${x}" y="282" width="110" height="18" fill="#facc15" stroke="${INK}" stroke-width="2"/>`).join("")
+      + text(400, 382, "Subsoil", 25) + text(150, 324, "Topsoil", 23, "#ffffff")
+      + text(180, 150, "Grass strips hold soil", 25, "#15803d") + text(565, 150, "Mulch covers soil", 25, "#b45309")
+      + arrow(300, 168, 255, 235, "#15803d") + arrow(560, 168, 590, 272, "#b45309")
+      + text(400, 205, "Terraces slow running water", 24, "#0369a1"),
+  }),
+  "livestock-care": () => ({
+    title: "Caring for Livestock",
+    labels: ["Clean water", "Enough feed", "Dry shelter", "Health checks"],
+    hook: "Water, feed, shelter, health — check the animals every day.",
+    body: flowBoxes(["Clean water", "Enough feed", "Dry shelter", "Health checks"], 205, 110)
+      + text(400, 150, "Healthy animals grow and produce well", 29, "#166534")
+      + text(400, 385, "Report a sick animal early", 26, "#b91c1c"),
+  }),
+  "nutrition-plate": () => ({
+    title: "Balanced Diet Plate",
+    labels: ["Energy foods (carbohydrates)", "Body-building foods (proteins)", "Protective foods (vitamins)", "Clean water"],
+    hook: "Energy, body-building, protective foods and water at every meal.",
+    body: circle(400, 255, 140, "#ffffff")
+      + polygon([[400, 255], [400, 115], [540, 255]], "#fde68a")
+      + polygon([[400, 255], [540, 255], [400, 395]], "#fda4af")
+      + polygon([[400, 255], [400, 395], [260, 255]], "#86efac")
+      + polygon([[400, 255], [260, 255], [400, 115]], "#7dd3fc")
+      + text(465, 205, "Energy", 24) + text(465, 325, "Proteins", 24)
+      + text(330, 325, "Vitamins", 24) + text(330, 205, "Water", 24)
+      + text(150, 140, "Carbohydrates", 23, "#b45309") + text(650, 140, "Clean water", 23, "#0369a1")
+      + text(150, 390, "Fruits + vegetables", 23, "#15803d") + text(650, 390, "Beans, milk, eggs", 23, "#be123c"),
+  }),
   "concept-map": (topic, terms) => {
     const branches = [...new Set(terms.filter(Boolean))].slice(0, 5);
     const fallback = ["Meaning", "Features", "Example", "Use in life", "Check"];
@@ -379,48 +415,142 @@ const DIAGRAMS: Record<string, (topic: string, terms: string[]) => DiagramSpec> 
   },
 };
 
-function diagramKey(subject: string, topic: string): string {
+export type SubjectFamily =
+  | "mathematics" | "science" | "agriculture" | "language" | "social"
+  | "business" | "creative" | "physical-education" | "computer"
+  | "technical" | "religious" | "general";
+
+/**
+ * Subject family gates every diagram/photo: a keyword in a topic can
+ * never pull in another subject's picture (e.g. "land preparation"
+ * contains "ratio", and "operations" does too — word boundaries plus
+ * subject gating stop a Fractions diagram appearing in Agriculture).
+ */
+export function subjectFamily(subject: string): SubjectFamily {
   const s = subject.toLowerCase();
-  const t = topic.toLowerCase();
-  const both = `${s} ${t}`;
-  if (/fraction|decimal|percent|ratio|proportion/.test(t)) return "fractions";
-  if (/number line|integer|negative|whole number|place value|number/.test(t) && /math/.test(both)) return "number-line";
-  if (/geometry|shape|angle|triangle|circle|perimeter|area|volume|polygon/.test(t)) return "geometry";
-  if (/graph|coordinate|algebra|equation|function|gradient|statistics|data handling/.test(t)) return "graph-axes";
-  if (/measure|length|mass|capacity|time|money/.test(t) && /math/.test(both)) return "measurement";
-  if (/water cycle|rain|evaporation|condensation|weather/.test(t)) return "water-cycle";
-  if (/cell|microscop/.test(t)) return "cell";
-  if (/human body|digest|respirat|circulat|skeleton|organ|health|nutrition.*body/.test(t)) return "human-body";
-  if (/food chain|food web|ecolog|ecosystem|habitat|environment|living thing/.test(t)) return "food-chain";
-  if (/plant|photosynthesis|germination|seed|leaf|flower|crop/.test(t) && !/agriculture/.test(s)) return "plant";
-  if (/electric|circuit|current|voltage|magnet/.test(t)) return "circuit";
-  if (/map|compass|direction|scale|county|continent|earth|globe/.test(t)) return "map-compass";
-  if (/river|relief|mountain|valley|lake|physical feature|landform/.test(t)) return "river-relief";
-  if (/sentence|grammar|verb|noun|adjective|punctuat|tense|mofolojia|sentensi/.test(t)) return "sentence";
-  if (/story|composition|narrative|plot|reading|comprehension|insha|hadithi/.test(t)) return "story-mountain";
-  if (/history|timeline|independence|colonial|ancient|past/.test(both)) return "timeline";
-  if (/business|trade|market|profit|entrepreneur|money|finance|accounting/.test(both)) return "business-cycle";
-  if (/colour|color|paint|art|design/.test(both)) return "colour-wheel";
-  if (/physical education|sports|athletics|games|warm|fitness|recreation/.test(both)) return "pe-warmup";
-  if (/computer|ict|digital|software|hardware|internet/.test(both)) return "computer-parts";
-  if (/pre-technical|woodwork|metal|building|workshop|tool|safety/.test(both)) return "tools-safety";
-  if (/agriculture|farming|crop|livestock|poultry|soil|garden/.test(both)) return "agriculture-cycle";
-  if (/math/.test(s)) return "number-line";
-  if (/science|biology|chemistry|physics/.test(s)) return "science-investigation";
-  if (/english|kiswahili|language|literature|fasihi/.test(s)) return "sentence";
-  if (/social|geography|environmental|citizenship|community/.test(s)) return "map-compass";
-  if (/creative|music|dance|theatre|film|arts/.test(s)) return "colour-wheel";
-  if (/religious/.test(s)) return "timeline";
-  return "concept-map";
+  if (/\bagriculture\b|\bhome science\b|\bhome management\b|\bfood and nutrition\b|\bnutrition\b/.test(s)) return "agriculture";
+  if (/\bmathematics\b|\bmaths\b|\bmathematical\b/.test(s)) return "mathematics";
+  if (/\bcomputer\b|\bict\b|\bdigital\b/.test(s)) return "computer";
+  if (/\bbusiness\b|\baccounting\b|\bcommerce\b|\beconomics\b|\bentrepreneur/.test(s)) return "business";
+  if (/\bphysical education\b|\bsports science\b|\brecreation\b/.test(s)) return "physical-education";
+  if (/\bcreative\b|\bfine arts?\b|\bmusic\b|\bdance\b|\btheatre\b|\bfilm\b|\bart and design\b|\bperforming\b/.test(s)) return "creative";
+  if (/\bpre-technical\b|\bbuilding\b|\bwoodwork\b|\bmetalwork\b|\belectricity\b|\baviation\b|\bmechanics\b|\bengineering\b|\btechnical\b/.test(s)) return "technical";
+  if (/\breligious\b|\bchristian\b|\bislamic\b|\bhindu\b/.test(s)) return "religious";
+  if (/\benglish\b|\bkiswahili\b|\blanguage\b|\bliterature\b|\bfasihi\b|\blugha\b|\bindigenous\b|\barabic\b|\bfrench\b|\bgerman\b|\bmandarin\b/.test(s)) return "language";
+  if (/\bsocial studies\b|\bgeography\b|\bhistory\b|\bcitizenship\b|\bcommunity service\b|\benvironmental activities\b/.test(s)) return "social";
+  if (/\bscience\b|\bbiology\b|\bchemistry\b|\bphysics\b/.test(s)) return "science";
+  return "general";
 }
 
-/** Coloured, labelled diagram for a subject + topic, as markdown. */
-export function diagramFigure(subject: string, topic: string, keyTerms: string[] = []): VisualFigure {
-  const key = diagramKey(subject, topic);
+const ALLOWED_DIAGRAMS: Record<SubjectFamily, string[]> = {
+  mathematics: ["fractions", "number-line", "geometry", "graph-axes", "measurement", "concept-map"],
+  science: ["plant", "water-cycle", "cell", "human-body", "food-chain", "circuit", "science-investigation", "soil-conservation", "nutrition-plate", "graph-axes", "measurement", "concept-map"],
+  agriculture: ["agriculture-cycle", "plant", "soil-conservation", "livestock-care", "nutrition-plate", "water-cycle", "food-chain", "tools-safety", "concept-map"],
+  language: ["sentence", "story-mountain", "timeline", "concept-map"],
+  social: ["map-compass", "river-relief", "timeline", "water-cycle", "plant", "food-chain", "soil-conservation", "business-cycle", "concept-map"],
+  business: ["business-cycle", "graph-axes", "concept-map"],
+  creative: ["colour-wheel", "pe-warmup", "story-mountain", "geometry", "concept-map"],
+  "physical-education": ["pe-warmup", "human-body", "nutrition-plate", "concept-map"],
+  computer: ["computer-parts", "concept-map"],
+  technical: ["tools-safety", "measurement", "geometry", "circuit", "concept-map"],
+  religious: ["timeline", "story-mountain", "concept-map"],
+  general: ["concept-map"],
+};
+
+const FAMILY_DEFAULT_DIAGRAM: Record<SubjectFamily, string> = {
+  mathematics: "number-line",
+  science: "science-investigation",
+  agriculture: "agriculture-cycle",
+  language: "sentence",
+  social: "map-compass",
+  business: "business-cycle",
+  creative: "colour-wheel",
+  "physical-education": "pe-warmup",
+  computer: "computer-parts",
+  technical: "tools-safety",
+  religious: "timeline",
+  general: "concept-map",
+};
+
+/**
+ * Topic keyword rules, in preference order. Every pattern uses word
+ * boundaries so substrings inside other words ("ratio" in
+ * "preparation"/"operations", "hen" in "when") never match. Rules
+ * whose diagram is not allowed for the subject family are skipped,
+ * so the same topic words resolve differently per subject.
+ */
+const TOPIC_DIAGRAM_RULES: Array<[RegExp, string]> = [
+  [/\b(fractions?|decimals?|percentages?|percent|ratios?|proportions?)\b/, "fractions"],
+  [/\b(number line|integers?|negative numbers?|whole numbers?|place value|numbers? and operations|operations on numbers)\b/, "number-line"],
+  [/\b(geometry|shapes?|angles?|triangles?|circles?|perimeter|area|volume|polygons?|symmetry)\b/, "geometry"],
+  [/\b(graphs?|coordinates?|algebra|equations?|functions?|gradient|statistics|data handling|motion graphs?)\b/, "graph-axes"],
+  [/\b(measurement|measuring|length|mass|capacity|units? of measure)\b/, "measurement"],
+  [/\b(soil|mulch|terraces?|erosion|land preparation|seedbed|seed bed|digging|ploughing|plowing|conservation of resources|water conservation)\b/, "soil-conservation"],
+  [/\b(livestock|cattle|cows?|dairy|poultry|chickens?|goats?|sheep|pigs?|animal care|animal health|animal production|animal management)\b/, "livestock-care"],
+  [/\b(parts of a plant|plant parts|photosynthesis|leaves|leaf|flowers?|roots?|stems?)\b/, "plant"],
+  [/\b(crops?|planting|seeds?|germination|harvest|weeding|gardening|garden|farming|maize|beans|vegetables?|crop production|food production)\b/, "agriculture-cycle"],
+  [/\b(germination|seedlings?|plants? around us|plants?)\b/, "plant"],
+  [/\b(nutrition|balanced diet|nutrients?|food groups?|healthy eating|diet)\b/, "nutrition-plate"],
+  [/\b(water cycle|rainfall|evaporation|condensation|weather)\b/, "water-cycle"],
+  [/\b(cells?|microscope|microscopic)\b/, "cell"],
+  [/\b(human body|digestive|digestion|respiratory|respiration|circulatory|skeleton|organs?|body systems?)\b/, "human-body"],
+  [/\b(food chains?|food webs?|ecology|ecosystems?|habitats?|living things?|environment)\b/, "food-chain"],
+  [/\b(electricity|electric circuits?|circuits?|current|voltage|magnets?|magnetism)\b/, "circuit"],
+  [/\b(map work|maps?|compass|directions?|scale|counties|county|continents?|globe|earth)\b/, "map-compass"],
+  [/\b(rivers?|relief|mountains?|valleys?|lakes?|physical features?|landforms?|waterfalls?)\b/, "river-relief"],
+  [/\b(sentences?|grammar|verbs?|nouns?|adjectives?|punctuation|tenses?|mofolojia|sentensi)\b/, "sentence"],
+  [/\b(stories|story|compositions?|narratives?|plot|reading|comprehension|insha|hadithi)\b/, "story-mountain"],
+  [/\b(history|timelines?|independence|colonial|ancient|the past)\b/, "timeline"],
+  [/\b(business|trade|markets?|profit|entrepreneurs?|money|finance|accounting|selling|buying)\b/, "business-cycle"],
+  [/\b(colours?|colors?|painting|paint|art|design)\b/, "colour-wheel"],
+  [/\b(physical education|sports?|athletics|games|warm-up|warm up|fitness|recreation|running|races?)\b/, "pe-warmup"],
+  [/\b(computers?|ict|digital|software|hardware|internet|keyboard)\b/, "computer-parts"],
+  [/\b(pre-technical|woodwork|metalwork|building|workshop|tools?|safety)\b/, "tools-safety"],
+  [/\b(scientific investigation|investigation|experiments?|laboratory safety)\b/, "science-investigation"],
+];
+
+/** Ordered relevant diagram keys for this subject + topic (allowed only). */
+export function diagramCandidates(subject: string, topic: string): string[] {
+  const family = subjectFamily(subject);
+  const allowed = new Set(ALLOWED_DIAGRAMS[family]);
+  const t = topic.toLowerCase();
+  const candidates: string[] = [];
+  for (const [pattern, key] of TOPIC_DIAGRAM_RULES) {
+    if (allowed.has(key) && pattern.test(t) && !candidates.includes(key)) candidates.push(key);
+  }
+  return candidates;
+}
+
+/** The diagram that would be chosen first for this subject + topic. */
+export function preferredDiagramKey(subject: string, topic: string): string {
+  return diagramCandidates(subject, topic)[0] ?? FAMILY_DEFAULT_DIAGRAM[subjectFamily(subject)];
+}
+
+export type FigureOptions = {
+  /** Diagram/photo keys already used in this document — never repeat them. */
+  excludeKeys?: Iterable<string>;
+  /** When set, the caption reads "Figure N: …" matching the question. */
+  figureNumber?: number;
+};
+
+/**
+ * Coloured, labelled diagram for a subject + topic, as markdown.
+ * Subject-gated, and when the preferred diagram is excluded (already
+ * used in the document) the next relevant diagram is used, otherwise
+ * a concept map built from this section's own topic and key terms.
+ */
+export function diagramFigure(subject: string, topic: string, keyTerms: string[] = [], options: FigureOptions = {}): VisualFigure {
+  const excluded = new Set(options.excludeKeys ?? []);
+  const candidates = diagramCandidates(subject, topic);
+  const primary = candidates[0] ?? FAMILY_DEFAULT_DIAGRAM[subjectFamily(subject)];
+  const key = !excluded.has(primary)
+    ? primary
+    : candidates.find(candidate => !excluded.has(candidate)) ?? "concept-map";
   const spec = DIAGRAMS[key](topic, keyTerms);
   const svg = svgDocument(spec.title, spec.body);
   const alt = cleanAlt(`Coloured labelled diagram: ${spec.title}. Labels: ${spec.labels.join("; ")}`);
-  const caption = `Figure: ${spec.title} — labels: ${spec.labels.join("; ")}. Remember: ${spec.hook}`;
+  const figureLabel = options.figureNumber ? `Figure ${options.figureNumber}` : "Figure";
+  const caption = `${figureLabel}: ${spec.title} — for ${topic}. Labels: ${spec.labels.join("; ")}. Remember: ${spec.hook}`;
   // Parentheses must be encoded too, or they would end the markdown
   // image destination early and break the figure.
   const encoded = encodeURIComponent(svg).replace(/\(/g, "%28").replace(/\)/g, "%29");
@@ -432,21 +562,21 @@ export function diagramFigure(subject: string, topic: string, keyTerms: string[]
 /* Verified 2026-12-22 via Commons API (licence) + HEAD 200 image/jpeg
  * on each Special:FilePath URL below. */
 
-type PhotoSpec = { key: string; title: string; file: string; licence: string; labels: string[]; hook: string; match: RegExp };
+type PhotoSpec = { key: string; title: string; file: string; licence: string; labels: string[]; hook: string; match: RegExp; families: SubjectFamily[] };
 
 const PHOTOS: PhotoSpec[] = [
-  { key: "maize-farm", title: "Maize and Beans Growing on a Farm", file: "Maize%20and%20beans%20farm.jpg", licence: "CC BY-SA 4.0", labels: ["Maize plants", "Bean plants between rows", "Green leaves"], hook: "Maize and beans grow well together — beans add nitrogen to the soil.", match: /maize|crop|planting|farm|intercrop/ },
-  { key: "dairy-cows", title: "Dairy Cows Grazing on Pasture", file: "Dairy%20cows%20on%20pasture%20in%20Ireland.jpg", licence: "CC BY-SA 2.0", labels: ["Dairy cows", "Green pasture", "Grazing"], hook: "Good pasture and clean water help cows produce more milk.", match: /cow|cattle|dairy|livestock|pasture|milk/ },
-  { key: "chickens", title: "Chickens and Roosters on a Farm", file: "Farm%20Chickens%20and%20Roosters.jpg", licence: "CC BY-SA 4.0", labels: ["Hens", "Rooster", "Free-range yard"], hook: "Poultry need clean water, feed, shelter and protection from predators.", match: /chicken|poultry|hen|egg production/ },
-  { key: "microscope", title: "A Microscope for Looking at Tiny Things", file: "Microscope%20MET%20DP108688.jpg", licence: "CC0", labels: ["Eyepiece", "Objective lens", "Stage", "Light source"], hook: "A microscope makes tiny cells big enough to see and draw.", match: /microscop|cell|laboratory|specimen/ },
-  { key: "globe", title: "A Globe: Model of the Earth", file: "Globe%20of%20Earth%2C%20signed%20J%20Blaen%2C%201602%2C%20City%20of%20Prague%20Museum%2C%20200489.jpg", licence: "CC BY-SA 4.0", labels: ["Continents", "Oceans", "Sphere shape of Earth"], hook: "A globe is a small model of the round Earth.", match: /globe|earth|continent|map|ocean|planet/ },
-  { key: "computer", title: "Desktop Computer with Monitor and Keyboard", file: "RGB%20desktop%20computer%20setup%20with%20keyboard%20and%20monitor.jpg", licence: "CC0", labels: ["Monitor", "Keyboard", "System unit"], hook: "Screen shows, keyboard types, mouse points, CPU thinks.", match: /computer|ict|digital device|keyboard|internet/ },
-  { key: "running-track", title: "Learners Running on an Athletics Track", file: "Children%20running%20on%20the%20running%20track%20of%20the%20Baozhong%20Junior%20High%20School%2020130311.jpg", licence: "CC BY 2.0", labels: ["Running track", "Athletes", "Lanes"], hook: "Warm up first, run in your lane, cool down after.", match: /athletics|running|sport|physical education|race|fitness/ },
-  { key: "market-stall", title: "Vegetables for Sale at a Market Stall", file: "Vegetables%20on%20a%20market%20stall%20in%20Lannion.jpg", licence: "CC0", labels: ["Vegetables", "Market stall", "Goods for sale"], hook: "Traders buy stock, display it well and sell at a profit.", match: /market|trade|business|selling|goods|shop/ },
-  { key: "waterfall", title: "A Waterfall: River Flowing over Rock", file: "Phu%20Sang%20Waterfall%2001.jpg", licence: "CC BY-SA 3.0", labels: ["Falling water", "Rocks", "Pool below"], hook: "Water flows downhill and can wear away rock over time.", match: /waterfall|river|water source|erosion/ },
-  { key: "school-garden", title: "Learners Tending a School Garden", file: "Students%20at%20Drouin%20State%20School%2C%20Victoria%20tend%20the%20school%27s%20garden%20%286173542563%29.jpg", licence: "No restrictions", labels: ["Learners", "Garden beds", "Vegetables"], hook: "A school garden teaches care, patience and healthy eating.", match: /garden|vegetable|kitchen garden|school farm/ },
-  { key: "workshop-tools", title: "Hand Tools in a Workshop", file: "Old%20tools%20on%20personal%20workshop%20wall%203.jpg", licence: "CC0", labels: ["Hand tools", "Tool wall", "Tidy storage"], hook: "Right tool, protection on, tidy bench, adult nearby.", match: /tool|workshop|woodwork|metalwork|carpentry/ },
-  { key: "reading-corner", title: "Children Reading in a Library Corner", file: "Children%27s%20Reading%20Corner%201%20at%20Busesa%20Community%20Library%2C%20Busesa%2C%20Bugweri%20District.jpg", licence: "CC BY-SA 4.0", labels: ["Learners reading", "Books", "Library corner"], hook: "Reading every day builds vocabulary and imagination.", match: /reading|library|book|story|literature|kusoma/ },
+  { key: "maize-farm", title: "Maize and Beans Growing on a Farm", file: "Maize%20and%20beans%20farm.jpg", licence: "CC BY-SA 4.0", labels: ["Maize plants", "Bean plants between rows", "Green leaves"], hook: "Maize and beans grow well together — beans add nitrogen to the soil.", match: /\b(maize|crops?|planting|intercropping)\b/, families: ["agriculture", "science", "social"] },
+  { key: "dairy-cows", title: "Dairy Cows Grazing on Pasture", file: "Dairy%20cows%20on%20pasture%20in%20Ireland.jpg", licence: "CC BY-SA 2.0", labels: ["Dairy cows", "Green pasture", "Grazing"], hook: "Good pasture and clean water help cows produce more milk.", match: /\b(cows?|cattle|dairy|livestock|pasture|milk production)\b/, families: ["agriculture"] },
+  { key: "chickens", title: "Chickens and Roosters on a Farm", file: "Farm%20Chickens%20and%20Roosters.jpg", licence: "CC BY-SA 4.0", labels: ["Hens", "Rooster", "Free-range yard"], hook: "Poultry need clean water, feed, shelter and protection from predators.", match: /\b(chickens?|poultry|hens?|egg production)\b/, families: ["agriculture"] },
+  { key: "microscope", title: "A Microscope for Looking at Tiny Things", file: "Microscope%20MET%20DP108688.jpg", licence: "CC0", labels: ["Eyepiece", "Objective lens", "Stage", "Light source"], hook: "A microscope makes tiny cells big enough to see and draw.", match: /\b(microscopes?|cells?|laboratory|specimens?)\b/, families: ["science"] },
+  { key: "globe", title: "A Globe: Model of the Earth", file: "Globe%20of%20Earth%2C%20signed%20J%20Blaen%2C%201602%2C%20City%20of%20Prague%20Museum%2C%20200489.jpg", licence: "CC BY-SA 4.0", labels: ["Continents", "Oceans", "Sphere shape of Earth"], hook: "A globe is a small model of the round Earth.", match: /\b(globe|earth|continents?|maps?|oceans?|planets?)\b/, families: ["social", "science"] },
+  { key: "computer", title: "Desktop Computer with Monitor and Keyboard", file: "RGB%20desktop%20computer%20setup%20with%20keyboard%20and%20monitor.jpg", licence: "CC0", labels: ["Monitor", "Keyboard", "System unit"], hook: "Screen shows, keyboard types, mouse points, CPU thinks.", match: /\b(computers?|ict|digital devices?|keyboard|internet)\b/, families: ["computer", "technical"] },
+  { key: "running-track", title: "Learners Running on an Athletics Track", file: "Children%20running%20on%20the%20running%20track%20of%20the%20Baozhong%20Junior%20High%20School%2020130311.jpg", licence: "CC BY 2.0", labels: ["Running track", "Athletes", "Lanes"], hook: "Warm up first, run in your lane, cool down after.", match: /\b(athletics|running|sports?|physical education|races?|fitness)\b/, families: ["physical-education", "creative"] },
+  { key: "market-stall", title: "Vegetables for Sale at a Market Stall", file: "Vegetables%20on%20a%20market%20stall%20in%20Lannion.jpg", licence: "CC0", labels: ["Vegetables", "Market stall", "Goods for sale"], hook: "Traders buy stock, display it well and sell at a profit.", match: /\b(markets?|trade|business|selling|goods|shops?)\b/, families: ["business", "social", "agriculture"] },
+  { key: "waterfall", title: "A Waterfall: River Flowing over Rock", file: "Phu%20Sang%20Waterfall%2001.jpg", licence: "CC BY-SA 3.0", labels: ["Falling water", "Rocks", "Pool below"], hook: "Water flows downhill and can wear away rock over time.", match: /\b(waterfalls?|rivers?|water sources?|erosion)\b/, families: ["social", "science", "agriculture"] },
+  { key: "school-garden", title: "Learners Tending a School Garden", file: "Students%20at%20Drouin%20State%20School%2C%20Victoria%20tend%20the%20school%27s%20garden%20%286173542563%29.jpg", licence: "No restrictions", labels: ["Learners", "Garden beds", "Vegetables"], hook: "A school garden teaches care, patience and healthy eating.", match: /\b(gardens?|vegetables?|kitchen garden|school garden)\b/, families: ["agriculture", "science", "social"] },
+  { key: "workshop-tools", title: "Hand Tools in a Workshop", file: "Old%20tools%20on%20personal%20workshop%20wall%203.jpg", licence: "CC0", labels: ["Hand tools", "Tool wall", "Tidy storage"], hook: "Right tool, protection on, tidy bench, adult nearby.", match: /\b(tools?|workshop|woodwork|metalwork|carpentry)\b/, families: ["technical", "agriculture"] },
+  { key: "reading-corner", title: "Children Reading in a Library Corner", file: "Children%27s%20Reading%20Corner%201%20at%20Busesa%20Community%20Library%2C%20Busesa%2C%20Bugweri%20District.jpg", licence: "CC BY-SA 4.0", labels: ["Learners reading", "Books", "Library corner"], hook: "Reading every day builds vocabulary and imagination.", match: /\b(reading|library|books?|stories|story|literature|kusoma)\b/, families: ["language", "religious"] },
 ];
 
 export const VERIFIED_PHOTOS = PHOTOS.map(photo => ({
@@ -456,31 +586,47 @@ export const VERIFIED_PHOTOS = PHOTOS.map(photo => ({
   url: `https://commons.wikimedia.org/wiki/Special:FilePath/${photo.file}?width=900`,
 }));
 
+/** Photo key that would be chosen for this subject + topic, if any. */
+export function preferredPhotoKey(subject: string, topic: string): string | null {
+  const family = subjectFamily(subject);
+  // Match the topic only (subject is the gate, not a keyword), with
+  // word boundaries, so e.g. a Maths topic mentioning a market never
+  // pulls in the market-stall photo.
+  const spec = PHOTOS.find(photo => photo.families.includes(family) && photo.match.test(topic.toLowerCase()));
+  return spec?.key ?? null;
+}
+
 /**
  * A real photograph where one is genuinely relevant to the topic,
- * otherwise null (prefer the diagram). Caption and credit stay in the
+ * otherwise null (prefer the diagram). Subject-gated and never
+ * repeated when its key is excluded. Caption and credit stay in the
  * document even when the photo cannot load offline.
  */
-export function photoFigure(subject: string, topic: string): VisualFigure | null {
-  const haystack = `${subject} ${topic}`.toLowerCase();
-  const spec = PHOTOS.find(photo => photo.match.test(haystack));
+export function photoFigure(subject: string, topic: string, options: FigureOptions = {}): VisualFigure | null {
+  const family = subjectFamily(subject);
+  const excluded = new Set(options.excludeKeys ?? []);
+  const spec = PHOTOS.find(photo => photo.families.includes(family) && !excluded.has(photo.key) && photo.match.test(topic.toLowerCase()));
   if (!spec) return null;
   const url = `https://commons.wikimedia.org/wiki/Special:FilePath/${spec.file}?width=900`;
   const credit = `Photo: Wikimedia Commons (${spec.licence})`;
   const alt = cleanAlt(`Photograph: ${spec.title}. Shows: ${spec.labels.join("; ")}`);
-  const caption = `Figure (photo): ${spec.title} — observe: ${spec.labels.join("; ")}. Remember: ${spec.hook} ${credit}. If the photo does not load offline, use the labels and caption to picture it.`;
+  const figureLabel = options.figureNumber ? `Figure ${options.figureNumber} (photo)` : "Figure (photo)";
+  const caption = `${figureLabel}: ${spec.title} — for ${topic}. Observe: ${spec.labels.join("; ")}. Remember: ${spec.hook} ${credit}. If the photo does not load offline, use the labels and caption to picture it.`;
   const markdown = `![${alt}](${url})\n\n*${caption}*`;
   return { kind: "photo", key: spec.key, title: spec.title, alt, caption, memoryHook: spec.hook, labels: spec.labels, markdown, url, credit };
 }
 
 /** Diagram always; photo as well when a real photo fits the topic. */
-export function visualFigures(subject: string, topic: string, keyTerms: string[] = []): VisualFigure[] {
-  const figures = [diagramFigure(subject, topic, keyTerms)];
-  const photo = photoFigure(subject, topic);
+export function visualFigures(subject: string, topic: string, keyTerms: string[] = [], options: FigureOptions = {}): VisualFigure[] {
+  const figures = [diagramFigure(subject, topic, keyTerms, options)];
+  const photo = photoFigure(subject, topic, {
+    excludeKeys: options.excludeKeys,
+    figureNumber: options.figureNumber ? options.figureNumber + 1 : undefined,
+  });
   if (photo) figures.push(photo);
   return figures;
 }
 
-export function visualFiguresMarkdown(subject: string, topic: string, keyTerms: string[] = []): string {
-  return visualFigures(subject, topic, keyTerms).map(figure => figure.markdown).join("\n\n");
+export function visualFiguresMarkdown(subject: string, topic: string, keyTerms: string[] = [], options: FigureOptions = {}): string {
+  return visualFigures(subject, topic, keyTerms, options).map(figure => figure.markdown).join("\n\n");
 }

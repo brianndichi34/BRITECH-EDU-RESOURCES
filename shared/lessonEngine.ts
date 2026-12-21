@@ -19,7 +19,7 @@
  * quotations.
  */
 
-import { diagramFigure, visualFiguresMarkdown } from "./visualLearning";
+import { diagramFigure, photoFigure, preferredDiagramKey, preferredPhotoKey } from "./visualLearning";
 
 export type LessonEngineInput = {
   level: string;
@@ -694,30 +694,48 @@ function studentBullets(
   topic: string,
   subject: SubjectProfile,
   band: LevelProfile["band"],
+  vocabulary: Array<[string, string]> = [],
 ): string[] {
   const t = topic.toLowerCase();
   const example = KENYAN_EXAMPLE[subject.key] || KENYAN_EXAMPLE.general;
   const young = band === "Pre-Primary" || band === "Lower Primary";
+  // Bullets name this sub-strand's own key terms so sections do not
+  // read as identical template lines; phrasing also rotates by topic.
+  const terms = vocabulary.map(([word]) => word).filter(Boolean);
+  const termList = terms.slice(0, 4).join(", ");
+  const first = terms[0] ?? t;
+  const second = terms[1] ?? first;
+  const third = terms[2] ?? second;
+  const rotate = [...t].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % 3;
+  const openers = [
+    `${titleCase(topic)} in ${input.subject} (${input.grade}) is built on these key words: ${termList}.`,
+    `For ${t}, first master the words ${termList} — every answer on this sub-strand uses them.`,
+    `${titleCase(topic)} connects ${first}, ${second} and ${third}; learn how each one is used.`,
+  ];
+  const middles = [
+    `Explain ${first} in your own words, then show how ${second} follows from it in ${t}.`,
+    `Put the parts of ${t} in order, naming ${first} first and ${third} where it belongs.`,
+    `Compare ${first} with ${second}: say what is the same, what is different, and why it matters in ${t}.`,
+  ];
   const bullets = young
     ? [
-        `${titleCase(topic)} is part of what we learn in ${input.subject}.`,
-        `Look at the picture below and name what you can see.`,
-        `Say the new words slowly, then use each word in a short sentence.`,
-        `Think of ${example}.`,
+        `${titleCase(topic)} is part of what we learn in ${input.subject}. New words: ${terms.slice(0, 3).join(", ")}.`,
+        `Look at the picture below and name what you can see about ${t}.`,
+        `Say ${first} and ${second} slowly, then use each word in a short sentence.`,
+        `Think of ${example} when you think of ${t}.`,
         `Draw or write one thing you remember about ${t}.`,
       ]
     : [
-        `${titleCase(topic)} is an important part of ${input.subject} for ${input.grade}.`,
-        `First, learn the meaning of ${t} and the key words used with it.`,
-        `Next, learn the main parts, types or steps in the correct order.`,
-        `Notice how the parts work together — do not learn them as separate facts only.`,
-        `Connect ${t} to real life, for example ${example}.`,
-        `Be able to give your own example and explain why it fits.`,
-        `When answering questions, use the key words and give a reason for your answer.`,
+        openers[rotate],
+        middles[rotate],
+        `Notice how ${first}, ${second} and ${third} work together in ${t} — do not learn them as separate facts only.`,
+        `Connect ${t} to real life, for example ${example}; point out where ${first} appears in that example.`,
+        `Give your own example of ${t} and explain, using ${second}, why it fits.`,
+        `When answering questions on ${t}, use ${termList} and give a reason for your answer.`,
       ];
   if (band === "Senior School") {
     bullets.push(
-      `Compare ${t} with a related idea and state the similarities and differences clearly.`,
+      `Compare ${t} with a related idea and state the similarities and differences clearly, using ${first} and ${third}.`,
       `Judge how well ${t} works in a real situation, and support your judgement with evidence.`,
     );
   }
@@ -766,6 +784,15 @@ function studentWorkedExample(topic: string, subject: SubjectProfile): string[] 
   }
 }
 
+/** Figures already shown in this document — each diagram/photo once. */
+type NotesFigureState = {
+  usedDiagramKeys: Set<string>;
+  usedPhotoKeys: Set<string>;
+  count: number;
+  firstUse: Map<string, { number: number; section: string; title: string }>;
+  recalled: Set<string>;
+};
+
 function studentSubStrand(
   input: LessonEngineInput,
   context: LessonContext,
@@ -774,6 +801,7 @@ function studentSubStrand(
   topic: string,
   profile: LevelProfile,
   subject: SubjectProfile,
+  figures: NotesFigureState,
 ): { text: string; vocabulary: Array<[string, string]> } {
   const vocabulary = topicVocabulary(topic, subject);
   const young = profile.band === "Pre-Primary" || profile.band === "Lower Primary";
@@ -784,8 +812,8 @@ function studentSubStrand(
         `Draw or write one example of ${topic.toLowerCase()}.`,
       ]
     : [
-        `Define ${topic.toLowerCase()} in your own words, using at least two key words.`,
-        "State the main parts, types or steps in the correct order.",
+        `Define ${topic.toLowerCase()} in your own words, using ${vocabulary[0]?.[0] ?? "the first key word"} and ${vocabulary[1]?.[0] ?? "the second key word"}.`,
+        `State the main parts, types or steps of ${topic.toLowerCase()} in the correct order, naming ${vocabulary[0]?.[0] ?? "the first key word"} and ${vocabulary[1]?.[0] ?? "the next key word"}.`,
         `Give one example of ${topic.toLowerCase()} from home, school or the community, and explain it.`,
         profile.band === "Senior School"
           ? `Evaluate how ${topic.toLowerCase()} is used in a real situation. Support your answer with evidence.`
@@ -799,22 +827,61 @@ function studentSubStrand(
       ]
     : [
         `A good definition states the meaning of ${topic.toLowerCase()} and uses the key vocabulary correctly.`,
-        "The parts or steps named in the notes above, in the same order.",
+        `The parts or steps of ${topic.toLowerCase()} named in the notes above (${vocabulary.slice(0, 3).map(([word]) => word).join(", ")}), in the same order.`,
         "Any correct local example, with a clear explanation of how it shows the idea.",
         profile.band === "Senior School"
           ? "A balanced judgement: strengths, weaknesses and evidence for each point."
           : "Any realistic use at home, at school or in the community, explained in your own words.",
       ];
+  // One diagram + at most one photo per section, never repeating a
+  // figure already shown earlier in the document: a repeated preferred
+  // diagram becomes the next relevant diagram or a concept map of this
+  // section's terms, with a recall reference to the earlier figure.
+  const sectionLabel = `${strandNumber}.${subNumber}`;
+  const recallNotes: string[] = [];
+  const preferredDiagram = preferredDiagramKey(input.subject, topic);
+  const earlierDiagram = figures.firstUse.get(`diagram:${preferredDiagram}`);
+  if (earlierDiagram && preferredDiagram !== "concept-map" && !figures.recalled.has(`diagram:${preferredDiagram}`)) {
+    figures.recalled.add(`diagram:${preferredDiagram}`);
+    recallNotes.push(`> **Recall Figure ${earlierDiagram.number}** (${earlierDiagram.title}) from section ${earlierDiagram.section} — it also helps you remember ${topic.toLowerCase()}. Cover its labels and name them from memory.`);
+  }
+  figures.count += 1;
+  const diagram = diagramFigure(input.subject, topic, vocabulary.map(([word]) => word), {
+    excludeKeys: figures.usedDiagramKeys,
+    figureNumber: figures.count,
+  });
+  figures.usedDiagramKeys.add(diagram.key);
+  if (!figures.firstUse.has(`diagram:${diagram.key}`)) {
+    figures.firstUse.set(`diagram:${diagram.key}`, { number: figures.count, section: sectionLabel, title: diagram.title });
+  }
+  const figureBlocks = [diagram.markdown];
+  const preferredPhoto = preferredPhotoKey(input.subject, topic);
+  const earlierPhoto = preferredPhoto ? figures.firstUse.get(`photo:${preferredPhoto}`) : undefined;
+  if (earlierPhoto && preferredPhoto && !figures.recalled.has(`photo:${preferredPhoto}`)) {
+    figures.recalled.add(`photo:${preferredPhoto}`);
+    recallNotes.push(`> **Recall Figure ${earlierPhoto.number}** (${earlierPhoto.title}) from section ${earlierPhoto.section} — picture it again as you read about ${topic.toLowerCase()}.`);
+  }
+  const photo = photoFigure(input.subject, topic, {
+    excludeKeys: figures.usedPhotoKeys,
+    figureNumber: figures.count + 1,
+  });
+  if (photo) {
+    figures.count += 1;
+    figures.usedPhotoKeys.add(photo.key);
+    figures.firstUse.set(`photo:${photo.key}`, { number: figures.count, section: sectionLabel, title: photo.title });
+    figureBlocks.push(photo.markdown);
+  }
+  const termList = vocabulary.slice(0, 4).map(([word]) => word).join(", ");
   const text = `### ${strandNumber}.${subNumber} ${titleCase(topic)}
 
 **Meaning / Definition**
 
-- ${titleCase(topic)} means the ideas, skills and key words you must know and use in this part of ${input.subject}.
-- Learn the definition first, then the parts or steps, then examples.
+- ${titleCase(topic)} is the part of ${input.subject} built on these key words: ${termList}.
+- Learn what ${vocabulary[0]?.[0] ?? topic.toLowerCase()} means first, then the parts or steps of ${topic.toLowerCase()}, then an example you can explain.
 
 **Notes — read and copy**
 
-${studentBullets(input, topic, subject, profile.band).map(bullet => `- ${bullet}`).join("\n")}
+${studentBullets(input, topic, subject, profile.band, vocabulary).map(bullet => `- ${bullet}`).join("\n")}
 
 **Key vocabulary**
 
@@ -822,11 +889,11 @@ ${table(["Word / phrase", "Meaning"], vocabulary)}
 
 **Look at the picture**
 
-${visualFiguresMarkdown(input.subject, topic, vocabulary.map(([word]) => word))}
+${figureBlocks.join("\n\n")}${recallNotes.length ? `\n\n${recallNotes.join("\n\n")}` : ""}
 
-- Study the labels in the picture.
+- Study the labels in the figure for ${topic.toLowerCase()}: ${diagram.labels.join("; ")}.
 - Cover the labels and try to name each part from memory.
-- Draw the picture in your exercise book and label it neatly.
+- Draw the figure in your exercise book and label it neatly.
 
 **Worked example**
 
@@ -838,7 +905,7 @@ ${subject.misconceptions(topic).map(item => `- ${item}`).join("\n")}
 
 **Summary**
 
-> **Remember:** ${titleCase(topic)} — know the meaning, name the parts or steps in order, give a local example, and explain your answer with key words.
+> **Remember:** ${titleCase(topic)} — ${diagram.memoryHook} Key words: ${termList}.
 
 **Check yourself**
 
@@ -862,11 +929,12 @@ export function generateStudentNotes(input: LessonEngineInput): string {
   const young = profile.band === "Pre-Primary" || profile.band === "Lower Primary";
   const books = [...context.textbooks, ...context.additionalTextbooks];
   const glossary = new Map<string, string>();
+  const figureState: NotesFigureState = { usedDiagramKeys: new Set(), usedPhotoKeys: new Set(), count: 0, firstUse: new Map(), recalled: new Set() };
   const revision: Array<{ question: string; answer: string }> = [];
 
   const strandSections = groups.map((group, strandIndex) => {
     const subSections = group.topics.map((topic, subIndex) => {
-      const section = studentSubStrand(input, context, strandIndex + 1, subIndex + 1, topic, profile, subject);
+      const section = studentSubStrand(input, context, strandIndex + 1, subIndex + 1, topic, profile, subject, figureState);
       for (const [word, meaning] of section.vocabulary) if (!glossary.has(word)) glossary.set(word, meaning);
       revision.push({
         question: `What is ${topic.toLowerCase()}? Give one example.`,
