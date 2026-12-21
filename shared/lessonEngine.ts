@@ -4,7 +4,7 @@
  *
  * It is deliberately separate from the scheme-of-work engine: schemes
  * distribute coverage across a term, while this engine builds teachable
- * single lessons (and the notes that support them) structured around
+ * single lessons structured around
  * Kenya's Competency-Based Education (CBE) lesson format:
  *
  *   Pre-Primary (PP1–PP2) · Primary (Grades 1–6) ·
@@ -58,7 +58,11 @@ export const CBE_VALUES = [
 ] as const;
 
 const clean = (value: string) => value.replace(/\s+/g, " ").trim();
-const titleCase = (value: string) => value.replace(/\b\w/g, letter => letter.toUpperCase());
+const titleCase = (value: string) =>
+  value.replace(/\b\w+/g, (word, offset) =>
+    offset > 0 && /^(and|or|of|the|in|on|to|a|an)$/i.test(word)
+      ? word.toLowerCase()
+      : word.charAt(0).toUpperCase() + word.slice(1));
 const escapeCell = (value: string) => value.replace(/\|/g, "/").replace(/\n/g, " ");
 
 const table = (headers: string[], rows: string[][]) =>
@@ -86,6 +90,7 @@ export type LessonContext = {
   textbookPages: string;
   additionalTextbooks: string[];
   breaks: string[];
+  strandTopics: Array<{ strand: string; topics: string[] }>;
   startWeek: number;
   academicYear: string;
 };
@@ -99,8 +104,19 @@ export function parseLessonContext(details: string, subject: string): LessonCont
     const focus = details.match(/Sub-strand\s+([^.;]*)/i);
     topics = splitList(focus?.[1] ?? "");
   }
-  topics = topics.filter(topic => !/cover the suitable/i.test(topic)).slice(0, 12);
+  topics = topics.filter(topic => !/cover the suitable/i.test(topic));
+  topics = topics.filter((topic, i) => topics.findIndex(t => t.toLowerCase() === topic.toLowerCase()) === i).slice(0, 40);
   if (!topics.length) topics = [`${subject} concepts and applications`];
+  const strandTopics: Array<{ strand: string; topics: string[] }> = [];
+  for (const pair of field(details, "Strand topic map").split(";;")) {
+    const eq = pair.indexOf("=");
+    if (eq < 0) continue;
+    const strand = clean(pair.slice(0, eq));
+    const mapped = splitList(pair.slice(eq + 1)).filter(topic =>
+      !topics.length || topics.some(t => t.toLowerCase() === topic.toLowerCase()));
+    if (strand && mapped.length && !strandTopics.some(g => g.strand.toLowerCase() === strand.toLowerCase()))
+      strandTopics.push({ strand, topics: mapped });
+  }
   const textbooks = splitList(field(details, "Selected textbook\\(s\\)"));
   const additionalTextbooks = splitList(field(details, "Additional textbooks"));
   return {
@@ -118,6 +134,7 @@ export function parseLessonContext(details: string, subject: string): LessonCont
     textbookPages: field(details, "Textbook page\\(s\\)/reference range"),
     additionalTextbooks,
     breaks: splitList(field(details, "Non-teaching weeks / breaks")),
+    strandTopics,
     startWeek: Math.max(1, Math.min(52, Number(details.match(/Schedule begins at week\s*(\d+)/i)?.[1] || field(details, "Starting week") || 1))),
     academicYear: details.match(/Academic year:\s*(\d{4})/i)?.[1] || String(new Date().getFullYear()),
   };
@@ -555,91 +572,380 @@ ${table(["Time / phase", "Teacher activity", "Learner activity", "Assessment evi
 `;
 }
 
-function lessonNotes(
+/* ------------------------------------------------------------------ */
+/* Student notes (Lesson Notes)                                        */
+/*                                                                     */
+/* Written for the learner, like printed Agriculture notes: cover,     */
+/* STRANDS COVERED checklist, STRAND 1 / 1.1 numbered headings, short  */
+/* copyable bullet points, definitions, examples, a coloured figure,   */
+/* Check yourself Q&A and an Assignment. One section per sub-strand —  */
+/* never one repeated block per lesson, and no teacher-only sections.  */
+/* ------------------------------------------------------------------ */
+
+export type StudentNotesGroup = { strand: string; topics: string[] };
+
+/** Group the selected sub-strands under their strands, deduplicated. */
+export function studentNotesGroups(context: LessonContext, subject: string): StudentNotesGroup[] {
+  const seen = new Set<string>();
+  const take = (topics: string[]) =>
+    topics.filter(topic => {
+      const key = topic.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  const groups: StudentNotesGroup[] = [];
+  for (const group of context.strandTopics) {
+    const topics = take(group.topics);
+    if (topics.length) groups.push({ strand: group.strand, topics });
+  }
+  const remaining = take(context.topics);
+  if (remaining.length) {
+    const unmappedStrands = context.strands.filter(
+      strand => !groups.some(group => group.strand.toLowerCase() === strand.toLowerCase()),
+    );
+    if (!groups.length && unmappedStrands.length > 1) {
+      // No strand→topic map: share the sub-strands across the strands
+      // in order, so every selected strand still gets its own section.
+      unmappedStrands.forEach((strand, index) => {
+        const start = Math.floor((index * remaining.length) / unmappedStrands.length);
+        const end = Math.floor(((index + 1) * remaining.length) / unmappedStrands.length);
+        const topics = remaining.slice(start, Math.max(start + 1, end));
+        if (topics.length) groups.push({ strand, topics });
+      });
+      const placed = new Set(groups.flatMap(group => group.topics.map(t => t.toLowerCase())));
+      const leftovers = remaining.filter(topic => !placed.has(topic.toLowerCase()));
+      if (leftovers.length) groups[groups.length - 1].topics.push(...leftovers);
+    } else {
+      groups.push({ strand: unmappedStrands[0] || context.strands[0] || subject, topics: remaining });
+    }
+  }
+  return groups.length ? groups : [{ strand: subject, topics: [`${subject} concepts and applications`] }];
+}
+
+const VOCAB_MEANINGS: Record<string, string> = {
+  estimate: "A sensible guess close to the exact answer.",
+  strategy: "The method you choose to solve a problem.",
+  working: "The steps you write down to reach an answer.",
+  check: "To test whether an answer is correct and sensible.",
+  "explain your method": "Saying how you got your answer, step by step.",
+  observe: "To look carefully and notice details.",
+  predict: "To say what you think will happen, with a reason.",
+  variable: "Something that can change in an investigation.",
+  evidence: "Facts or results that support an idea.",
+  conclusion: "What the evidence shows at the end.",
+  audience: "The people who read or listen to your work.",
+  purpose: "The reason for writing or speaking.",
+  vocabulary: "The words used in a subject or text.",
+  structure: "How parts are arranged to make a whole.",
+  "draft and edit": "Write first, then improve your work.",
+  prepare: "To get something ready before you start.",
+  establish: "To set up or start something properly.",
+  manage: "To care for and control something well.",
+  monitor: "To check progress regularly.",
+  record: "To write down what you observe or do.",
+  technique: "A skill or way of doing something well.",
+  "rhythm / composition": "The pattern of beats, or how parts are arranged.",
+  perform: "To present a skill in front of others.",
+  appraise: "To judge how good something is, with reasons.",
+  refine: "To improve something by small changes.",
+  design: "A plan for how something will be made.",
+  process: "A series of steps that leads to a result.",
+  test: "To try something to see if it works.",
+  troubleshoot: "To find and fix a problem step by step.",
+  evaluate: "To judge how well something worked.",
+  teaching: "A lesson or message to learn from.",
+  value: "Something good that guides how we behave.",
+  respect: "Treating others and their beliefs with care.",
+  apply: "To use an idea in a real situation.",
+  reflect: "To think carefully about what you learned.",
+  community: "People who live or work together in one place.",
+  responsibility: "A duty you must take care of.",
+  "cause and effect": "Why something happens, and what happens because of it.",
+  justify: "To give reasons that support your answer.",
+  "key idea": "The most important point to remember.",
+  example: "Something that shows what an idea means.",
+  explain: "To make an idea clear in your own words.",
+};
+
+function topicVocabulary(topic: string, subject: SubjectProfile): Array<[string, string]> {
+  const topicWords = [...new Set(topic.toLowerCase().split(/[^a-z]+/).filter(word => word.length > 3))].slice(0, 4);
+  const words = [...new Set([...topicWords, ...subject.vocabulary])].slice(0, 8);
+  return words.map(word => [
+    word,
+    VOCAB_MEANINGS[word] || `A key word in ${topic.toLowerCase()} — learn its meaning and use it in a sentence.`,
+  ]);
+}
+
+const KENYAN_EXAMPLE: Record<string, string> = {
+  mathematics: "buying and selling at the market, measuring a shamba, or sharing mangoes equally",
+  science: "rain falling on a mabati roof, a jiko heating water, or plants growing in the school garden",
+  language: "a conversation at the shop, a story told at home, or a notice on the school board",
+  agriculture: "a maize and beans shamba, keeping chickens at home, or the school garden",
+  "creative-arts-sports": "a school games day, a church choir, or drawing a Kenyan landscape",
+  technical: "repairing a bicycle, using a phone safely, or making a stool in the workshop",
+  "religious-education": "helping a neighbour, telling the truth, or caring for younger children",
+  social: "your county, a local market, a river near home, or a community clean-up day",
+  general: "home, school and the community around you",
+};
+
+function studentBullets(
+  input: LessonEngineInput,
+  topic: string,
+  subject: SubjectProfile,
+  band: LevelProfile["band"],
+): string[] {
+  const t = topic.toLowerCase();
+  const example = KENYAN_EXAMPLE[subject.key] || KENYAN_EXAMPLE.general;
+  const young = band === "Pre-Primary" || band === "Lower Primary";
+  const bullets = young
+    ? [
+        `${titleCase(topic)} is part of what we learn in ${input.subject}.`,
+        `Look at the picture below and name what you can see.`,
+        `Say the new words slowly, then use each word in a short sentence.`,
+        `Think of ${example}.`,
+        `Draw or write one thing you remember about ${t}.`,
+      ]
+    : [
+        `${titleCase(topic)} is an important part of ${input.subject} for ${input.grade}.`,
+        `First, learn the meaning of ${t} and the key words used with it.`,
+        `Next, learn the main parts, types or steps in the correct order.`,
+        `Notice how the parts work together — do not learn them as separate facts only.`,
+        `Connect ${t} to real life, for example ${example}.`,
+        `Be able to give your own example and explain why it fits.`,
+        `When answering questions, use the key words and give a reason for your answer.`,
+      ];
+  if (band === "Senior School") {
+    bullets.push(
+      `Compare ${t} with a related idea and state the similarities and differences clearly.`,
+      `Judge how well ${t} works in a real situation, and support your judgement with evidence.`,
+    );
+  }
+  return bullets;
+}
+
+function studentWorkedExample(topic: string, subject: SubjectProfile): string[] {
+  const t = topic.toLowerCase();
+  const example = KENYAN_EXAMPLE[subject.key] || KENYAN_EXAMPLE.general;
+  switch (subject.key) {
+    case "mathematics":
+      return [
+        `Write down what the question on ${t} gives you, and what you must find.`,
+        "Choose your method and show every step of your working.",
+        "Check your answer by estimating, or by using the opposite operation.",
+        "Write the final answer clearly, with its unit where one is needed.",
+      ];
+    case "science":
+      return [
+        `Ask a question about ${t} and predict what will happen, with a reason.`,
+        "Observe or test carefully and safely, changing only one thing at a time.",
+        "Record your results in a table or a labelled drawing.",
+        "Write a conclusion that your results truly support.",
+      ];
+    case "agriculture":
+      return [
+        `Look at a real example of ${t}, for example ${example}.`,
+        "Name the materials or tools needed, and the safety rules to follow.",
+        "Follow the steps in the correct order.",
+        "Observe the result, record what changed, and say one way to improve it.",
+      ];
+    case "language":
+      return [
+        `Read or listen to a good example of ${t} and notice the key words and structure.`,
+        "Copy the pattern to make your own sentence or paragraph.",
+        "Read your work aloud and correct any mistakes.",
+        "Share your final work and listen to helpful comments.",
+      ];
+    default:
+      return [
+        `Start with a familiar example of ${t}, for example ${example}.`,
+        "Break the idea into small steps and follow them in order.",
+        "Explain each step in your own words, using the key vocabulary.",
+        "Try a new example on your own and check your answer.",
+      ];
+  }
+}
+
+function studentSubStrand(
   input: LessonEngineInput,
   context: LessonContext,
-  slot: LessonSlot,
-  total: number,
+  strandNumber: number,
+  subNumber: number,
+  topic: string,
   profile: LevelProfile,
   subject: SubjectProfile,
-  showFigure = true,
-): string {
-  const topic = slot.topic;
-  const topicWords = [...new Set(topic.toLowerCase().split(/[^a-z]+/).filter(word => word.length > 3))].slice(0, 4);
-  const vocabulary = [...new Set([...topicWords, ...subject.vocabulary])].slice(0, 8);
-  const strandIndex = Math.min(Math.max(0, context.strands.length - 1), Math.max(0, Math.floor(context.topics.indexOf(topic) * Math.max(1, context.strands.length) / Math.max(1, context.topics.length))));
-  const strandName = context.strands[strandIndex] || "Foundation concepts";
-  const subIndex = Math.max(0, context.topics.indexOf(topic)) + 1;
-  return `## STRAND ${strandIndex + 1}: ${strandName.toUpperCase()}
-### ${strandIndex + 1}.${subIndex} ${titleCase(topic)} — Lesson ${slot.number} of ${total} (Week ${slot.week}, Period ${slot.period})
+): { text: string; vocabulary: Array<[string, string]> } {
+  const vocabulary = topicVocabulary(topic, subject);
+  const young = profile.band === "Pre-Primary" || profile.band === "Lower Primary";
+  const questions = young
+    ? [
+        `What is ${topic.toLowerCase()}? Say it in your own words.`,
+        "Name two things you can see in the picture.",
+        `Draw or write one example of ${topic.toLowerCase()}.`,
+      ]
+    : [
+        `Define ${topic.toLowerCase()} in your own words, using at least two key words.`,
+        "State the main parts, types or steps in the correct order.",
+        `Give one example of ${topic.toLowerCase()} from home, school or the community, and explain it.`,
+        profile.band === "Senior School"
+          ? `Evaluate how ${topic.toLowerCase()} is used in a real situation. Support your answer with evidence.`
+          : `How can you use what you learned about ${topic.toLowerCase()} in daily life?`,
+      ];
+  const answers = young
+    ? [
+        `A good answer names the key idea of ${topic.toLowerCase()} in a short, clear sentence.`,
+        "Any two correctly named labels from the picture.",
+        "Any correct drawing or example that matches the topic.",
+      ]
+    : [
+        `A good definition states the meaning of ${topic.toLowerCase()} and uses the key vocabulary correctly.`,
+        "The parts or steps named in the notes above, in the same order.",
+        "Any correct local example, with a clear explanation of how it shows the idea.",
+        profile.band === "Senior School"
+          ? "A balanced judgement: strengths, weaknesses and evidence for each point."
+          : "Any realistic use at home, at school or in the community, explained in your own words.",
+      ];
+  const text = `### ${strandNumber}.${subNumber} ${titleCase(topic)}
 
-**Learning area:** ${input.subject} · **Grade:** ${input.grade}${input.pathway ? ` · ${input.pathway} pathway` : ""} · **Term:** ${input.term}  
-**Textbook reference:** ${textbookReference(context)}
+**Meaning / Definition**
 
-### Learning outcomes
-By the end of this lesson, learners should be able to:
-${outcomes(topic, profile.band).map((outcome, index) => `${index + 1}. ${outcome}.`).join("\n")}
+- ${titleCase(topic)} means the ideas, skills and key words you must know and use in this part of ${input.subject}.
+- Learn the definition first, then the parts or steps, then examples.
 
-### Key vocabulary
-${table(["Word / phrase", "Meaning in this lesson", "Use it in a sentence about " + topic.toLowerCase()], vocabulary.map(word => [word, `A key term for explaining ${topic.toLowerCase()} accurately`, `Learners say it, write it, then use “${word}” in their own example.`]))}
+**Notes — read and copy**
 
-### Notes
-**Key idea.** ${titleCase(topic)} is learned through a clear example, guided practice and application. Learners should be able to explain not only the answer but also the reason or evidence behind it. Connect the idea to a familiar Kenyan home, school or community example before introducing formal language.
+${studentBullets(input, topic, subject, profile.band).map(bullet => `- ${bullet}`).join("\n")}
 
-**Main explanation.**
-- Identify the important features, parts or steps in ${topic.toLowerCase()} and name them using the key vocabulary.
-- Explain each feature in a clear sequence, showing how the parts are connected.
-- Distinguish the main idea from examples that look similar but are different.
-- Connect the explanation to prior learning and to a practical use in everyday life.
+**Key vocabulary**
 
-**Look at the picture — coloured diagram${showFigure ? " and photo where relevant" : ""}.**
-${showFigure ? visualFiguresMarkdown(input.subject, topic, vocabulary) : `Study the labelled diagram for ${topic.toLowerCase()} from the first lesson on this topic, then cover the labels and name each part from memory.`}
+${table(["Word / phrase", "Meaning"], vocabulary)}
 
-**Worked / contextual example.**
-${subject.workedExample(topic).map((step, index) => `${index + 1}. ${step}`).join("\n")}
+**Look at the picture**
 
-Ask while working: *What do we notice? What is the first step? Why is that step appropriate? How can we check the result?*
+${visualFiguresMarkdown(input.subject, topic, vocabulary.map(([word]) => word))}
 
-### Learner activity
-1. State the key idea of ${topic.toLowerCase()} in your own words.
-2. Complete one familiar example with a partner.
-3. Apply the idea to a new situation from school, home or the community.
-4. Explain the evidence, method or reasoning you used.
+- Study the labels in the picture.
+- Cover the labels and try to name each part from memory.
+- Draw the picture in your exercise book and label it neatly.
 
-### Common misconceptions and correction
-${subject.misconceptions(topic).map(item => `- ${item} Correct it with a counter-example, demonstration or guided practice, then ask learners to explain the corrected idea.`).join("\n")}
+**Worked example**
 
-### Summary box
-> **Remember:** ${titleCase(topic)} — meaning: state the key idea in your own words · features/steps: name them in order · example: give one familiar Kenyan example · check: explain how you know your answer or conclusion is correct.
+${studentWorkedExample(topic, subject).map((step, index) => `${index + 1}. ${step}`).join("\n")}
+
+**Common mistakes to avoid**
+
+${subject.misconceptions(topic).map(item => `- ${item}`).join("\n")}
+
+**Summary**
+
+> **Remember:** ${titleCase(topic)} — know the meaning, name the parts or steps in order, give a local example, and explain your answer with key words.
+
+**Check yourself**
+
+${questions.map((question, index) => `${index + 1}. ${question}`).join("\n")}
+
+*Answers — check after you have tried:*
+
+${answers.map((answer, index) => `${index + 1}. ${answer}`).join("\n")}`;
+  return { text, vocabulary };
+}
+
+/**
+ * Complete student notes for the selected term content: one section
+ * per strand/sub-strand, in the style of printed learner notes.
+ */
+export function generateStudentNotes(input: LessonEngineInput): string {
+  const context = parseLessonContext(input.additionalInstructions || "", input.subject);
+  const profile = levelProfile(input.level, input.grade, input.pathway);
+  const subject = subjectProfile(input.subject);
+  const groups = studentNotesGroups(context, input.subject);
+  const young = profile.band === "Pre-Primary" || profile.band === "Lower Primary";
+  const books = [...context.textbooks, ...context.additionalTextbooks];
+  const glossary = new Map<string, string>();
+  const revision: Array<{ question: string; answer: string }> = [];
+
+  const strandSections = groups.map((group, strandIndex) => {
+    const subSections = group.topics.map((topic, subIndex) => {
+      const section = studentSubStrand(input, context, strandIndex + 1, subIndex + 1, topic, profile, subject);
+      for (const [word, meaning] of section.vocabulary) if (!glossary.has(word)) glossary.set(word, meaning);
+      revision.push({
+        question: `What is ${topic.toLowerCase()}? Give one example.`,
+        answer: `State the meaning of ${topic.toLowerCase()} in your own words, then give a correct local example (see ${strandIndex + 1}.${subIndex + 1}).`,
+      });
+      return section.text;
+    });
+    const assignment = young
+      ? [
+          `Draw and label one picture about ${group.topics[0].toLowerCase()}.`,
+          "Copy five key words from this strand and write a short sentence for each.",
+          "Tell someone at home one thing you learned in this strand.",
+        ]
+      : [
+          `Write short notes on ${group.topics.map(topic => topic.toLowerCase()).join(" and ")} in your exercise book.`,
+          "Answer all the Check yourself questions in this strand without looking at the answers first.",
+          `Find one real example of this strand at home or in the community and write a short paragraph about it.`,
+          ...(profile.band === "Senior School"
+            ? ["Write one examination-style question on this strand, with its answer, and exchange with a partner."]
+            : []),
+        ];
+    return `## STRAND ${strandIndex + 1}: ${group.strand.toUpperCase()}
+
+${subSections.join("\n\n---\n\n")}
+
+**Assignment — Strand ${strandIndex + 1}**
+
+${assignment.map((task, index) => `${index + 1}. ${task}`).join("\n")}`;
+  });
+
+  return `# COMPLETE NOTES — BY BRITECH
+## ${input.grade.toUpperCase()} ${input.subject.toUpperCase()} · ${input.term.toUpperCase()} ${context.academicYear}
+# Lesson Notes — ${input.grade} ${input.subject}${input.pathway ? ` (${input.pathway} pathway)` : ""}
+
+**Name:** ______________________________  **Class:** ______________  
+**School:** ${input.school && !/^your school$/i.test(input.school.trim()) ? input.school : "______________________________"}  
+**Learning area:** ${input.subject} · **Grade:** ${input.grade} · **Term:** ${input.term} ${context.academicYear}${books.length ? `  \n**Read more in:** ${textbookReference(context)}` : ""}
+
+> **How to use these notes:** Read each part slowly. Underline the key words. Copy the headings, bullet points and labelled pictures into your exercise book. Answer **Check yourself** before you look at the answers. Tick each strand below when you finish it.
 >
-> Learners should now be able to describe the concept, recognise a suitable example and use the knowledge in a related task. Refer back to ${textbookReference(context)} for the class textbook treatment.
+> BRITECH Lesson Engine · Student notes for ${input.grade} ${input.subject}, ${input.term} ${context.academicYear}.
 
-### Questions and answers — Check for understanding / short assessment
-1. Explain ${topic.toLowerCase()} in your own words, using at least two key vocabulary words.
-2. State two important features, stages or rules involved.
-3. Give one relevant example from everyday life and explain how it demonstrates the concept.
-4. Apply the idea to a new question or situation.
+## STRANDS COVERED
 
-**Answer guide for the teacher:** Accept an alternative correct method where it meets the outcome. Look for accurate vocabulary, a logical sequence, observable evidence and increasing independence. Record the exact error or misconception rather than only a score.
+${groups.map((group, index) => `- ☐ **Strand ${index + 1}: ${group.strand}** — ${group.topics.join("; ")}`).join("\n")}
 
-### Revision questions (with answer pointers)
-1. What is the key idea of ${topic.toLowerCase()}, stated in your own words? *(Pointer: definition plus the main feature — see Key idea and Main explanation above.)*
-2. List the features, stages or steps in the correct order. *(Pointer: the numbered sequence in Main explanation; order matters.)*
-3. Work through one new example and show every step. *(Pointer: follow the Worked / contextual example, then check the result.)*
-4. Which common misconception is most likely here, and how is it corrected? *(Pointer: ${subject.misconceptions(topic)[0]})*
-5. How is ${topic.toLowerCase()} used at home, at school or in the community? *(Pointer: one realistic application with evidence, not only an opinion.)*
+---
 
-### Homework / extension
-Write one original example, complete one additional question, or observe one real-life case of ${topic.toLowerCase()} and bring a short written or oral report to the next lesson. Provide a school-based alternative where home resources are limited.
+${strandSections.join("\n\n---\n\n")}
+
+---
+
+## Revision questions
+
+Answer these questions in your exercise book, then check your answers below.
+
+${revision.map((item, index) => `${index + 1}. ${item.question}`).join("\n")}
+
+**Revision answers**
+
+${revision.map((item, index) => `${index + 1}. ${item.answer}`).join("\n")}
+
+## Glossary — key words to remember
+
+${table(["Word / phrase", "Meaning"], [...glossary.entries()].slice(0, 40))}
+
+---
+
+_BY BRITECH · BRITECH EDU RESOURCES_
 `;
 }
 
 /**
- * Generate a full set of lesson plans or lesson notes — one per
- * instructional lesson in the selected term schedule, excluding breaks.
+ * Generate lesson plans — one per instructional lesson in the selected
+ * term schedule, excluding breaks — or, for Lesson Notes, complete
+ * student notes with one section per strand/sub-strand.
  */
 export function generateLessonDocument(input: LessonEngineInput): string {
-  const isNotes = /lesson notes/i.test(input.docType);
+  if (/lesson notes/i.test(input.docType)) return generateStudentNotes(input);
   const context = parseLessonContext(input.additionalInstructions || "", input.subject);
   const profile = levelProfile(input.level, input.grade, input.pathway);
   const subject = subjectProfile(input.subject);
@@ -647,7 +953,7 @@ export function generateLessonDocument(input: LessonEngineInput): string {
   const frequency = Math.max(1, Math.min(20, Number(input.lessonsPerWeek) || 5));
   const schedule = lessonSchedule(input, context);
   const total = schedule.length;
-  const coverage = `\n## Scheme-linked lesson coverage\nThis document contains **${total} separate ${isNotes ? "lesson notes" : "lesson plans"}**, one for each instructional lesson in the scheme: **${boundedWeeks(input.weeks)} weeks × ${frequency} lessons per week**, less the selected interruption weeks. Lesson numbers follow the scheme sequence; break weeks are not assigned normal lessons.\n\n## Visual overview — look, label, remember\n${diagramFigure(input.subject, context.topics[0], subject.vocabulary).markdown}\n\n${table(
+  const coverage = `\n## Scheme-linked lesson coverage\nThis document contains **${total} separate lesson plans**, one for each instructional lesson in the scheme: **${boundedWeeks(input.weeks)} weeks × ${frequency} lessons per week**, less the selected interruption weeks. Lesson numbers follow the scheme sequence; break weeks are not assigned normal lessons.\n\n## Visual overview — look, label, remember\n${diagramFigure(input.subject, context.topics[0], subject.vocabulary).markdown}\n\n${table(
     ["Lesson", "Scheme week", "Period", "Focus", "Progression purpose"],
     schedule.map(slot => [
       String(slot.number),
@@ -661,20 +967,10 @@ export function generateLessonDocument(input: LessonEngineInput): string {
           : "Build from the preceding lesson and prepare for the next",
     ]),
   )}\n`;
-  const seenTopics = new Set<string>();
   const lessons = schedule
-    .map(slot => {
-      // One clear coloured figure (plus a real photo where relevant) at
-      // the first lesson of each topic/strand section; later lessons on
-      // the same topic point back to it for recall practice.
-      const firstOfTopic = !seenTopics.has(slot.topic);
-      seenTopics.add(slot.topic);
-      return isNotes
-        ? lessonNotes(input, context, slot, total, profile, subject, firstOfTopic)
-        : lessonPlan(input, context, slot, total, duration, profile, subject);
-    })
+    .map(slot => lessonPlan(input, context, slot, total, duration, profile, subject))
     .join("\n---\n");
-  return header(input, context, isNotes, profile) + coverage + "\n" + lessons + "\n\n---\n\n_BY BRITECH · BRITECH EDU RESOURCES_\n";
+  return header(input, context, false, profile) + coverage + "\n" + lessons + "\n\n---\n\n_BY BRITECH · BRITECH EDU RESOURCES_\n";
 }
 
 export const isLessonDocumentType = (docType: string) => /lesson plans|lesson notes/i.test(docType);
