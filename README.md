@@ -25,6 +25,23 @@ The teacher and administrator login dialog supports a 15-minute temporary passwo
 
 The application never logs or stores the temporary password in plaintext. If the email variables are missing, the request is rejected rather than pretending that delivery succeeded. OAuth login remains available as an alternative.
 
+## Google sign-in configuration
+
+"Continue with Google" uses server-side OAuth 2.0 / OpenID Connect (authorization code + PKCE). Create a **Web application** OAuth client in Google Cloud Console (APIs & Services → Credentials) with:
+
+- Authorized JavaScript origin: `https://schemes.briantech.eu.cc`
+- Authorized redirect URI: `https://schemes.briantech.eu.cc/api/auth/google/callback`
+- For local development also add origin `http://localhost:3000` and redirect URI `http://localhost:3000/api/auth/google/callback` (adjust the port).
+
+Then set these server-only Vercel environment variables (Production, and Preview/Development if wanted):
+
+- `GOOGLE_CLIENT_ID`
+- `GOOGLE_CLIENT_SECRET`
+- `APP_URL=https://schemes.briantech.eu.cc` (canonical origin for the redirect URI)
+- `GOOGLE_REDIRECT_URI` (optional exact override)
+
+Until both Google variables are set, the login dialog shows "Google sign-in is being set up" and email sign-in keeps working. A verified Google email matching an existing account links to that account; a new Google teacher account is created automatically.
+
 \n### Account phone numbers, password recovery and email inbox placement\n\nTeacher registration requires a Kenyan mobile number. Numbers are normalized to E.164 format (`+254...`) and uniquely indexed in the users table. Password recovery sends a one-time 48-character code that expires after 30 minutes; only a hash of the code is stored.\n\nApplication code cannot force Gmail, Outlook or other providers to place messages in the inbox. For reliable delivery, verify the exact sending domain used by `EMAIL_FROM` in Resend, publish the DNS records Resend provides (DKIM and SPF), and publish a DMARC TXT record for that same domain. Keep only one SPF record per hostname and merge authorized senders into it rather than creating duplicate SPF records. Start DMARC with a monitoring policy such as `p=none`, review aggregate reports, then tighten the policy after confirming legitimate senders pass alignment. Use a monitored `EMAIL_REPLY_TO` mailbox and keep the From domain consistent. Avoid `no-reply@` sender addresses for account messages. In Resend, turn off open and click tracking for the account-security sending domain. Add the exact SPF and DKIM records shown in Resend for `briantech.aclclouds.online`, then add a TXT record at `_dmarc` with a monitoring policy such as `v=DMARC1; p=none;`. Do not guess the SPF or DKIM values, and do not create duplicate SPF records. Resend's domain dashboard is authoritative for exact DNS record names and values. After publishing DNS, confirm the domain shows **Verified** in Resend and send a test message to Gmail; inspect its original headers for `SPF: PASS`, `DKIM: PASS`, and `DMARC: PASS`.\n\n## Free AI document generation
 
 Document previews use a server-side automatic fallback chain. Add one or more provider API keys as Vercel Production environment variables; keys remain server-only:
