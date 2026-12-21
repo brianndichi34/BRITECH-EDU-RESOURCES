@@ -12,6 +12,8 @@
 export type TextbookCatalogEntry = {
   /** Sourced table-of-contents page data, when a verifiable source exists. */
   contents?: Array<{ chapter: string; topic: string; pages: string }>;
+  /** URL of the published source the contents page data was verified from. */
+  contentsSourceUrl?: string;
   grade: string;
   subject: string;
   title: string;
@@ -159,6 +161,13 @@ export function validateTextbookPageReference(input: {
   additionalTextbooks?: string;
   textbookPages: string;
   textbookTocText?: string;
+  /**
+   * False when the selected book has no verified contents page data and
+   * no teacher contents were supplied: generation must not dead-end, so
+   * the page is recommended but not required. Defaults to true (the
+   * historic required-page rule) for callers that do not know.
+   */
+  pageDataAvailable?: boolean;
 }): TextbookPageValidation {
   const hasBook =
     input.selectedTextbooks.some(title => title.trim()) ||
@@ -192,7 +201,7 @@ export function validateTextbookPageReference(input: {
     return { ok: true, pageRequired: hasBook, normalizedValue: pages };
   }
 
-  if (hasBook && !hasContents) {
+  if (hasBook && !hasContents && input.pageDataAvailable !== false) {
     return {
       ok: false,
       pageRequired: true,
@@ -201,7 +210,7 @@ export function validateTextbookPageReference(input: {
         "Required page: you selected a textbook, so enter its printed page(s) for this topic (e.g. pp. 34–38), or paste/upload the book's table of contents so pages can be auto-matched. BRITECH never guesses page numbers.",
     };
   }
-  return { ok: true, pageRequired: hasBook, normalizedValue: "" };
+  return { ok: true, pageRequired: hasBook && input.pageDataAvailable !== false, normalizedValue: "" };
 }
 
 /**
@@ -280,13 +289,15 @@ export function matchTextbookTocEntry(topic: string, entries: readonly TextbookT
       const label = normalizeBookLabel(entry.topic);
       const words = new Set(normalizeBookLabel(`${entry.chapter} ${entry.topic}`).split(" ").filter(word => word.length > 2 && !ignored.has(word)));
       const overlap = targetWords.filter(word => words.has(word)).length;
-      const score = label && (label.includes(target) || target.includes(label)) ? 1 : overlap / targetWords.length;
-      return { entry, score };
+      const labelWords = label.split(" ").filter(word => word.length > 2 && !ignored.has(word));
+      const labelCovered = labelWords.length > 0 && labelWords.every(word => targetWords.includes(word));
+      const score = label && (label.includes(target) || target.includes(label) || labelCovered) ? 1 : overlap / targetWords.length;
+      return { entry, score, overlap };
     })
     .filter(item => item.score >= (targetWords.length === 1 ? 1 : 0.6))
-    .sort((a, b) => b.score - a.score);
+    .sort((a, b) => b.score - a.score || a.overlap - b.overlap);
   if (!ranked.length) return undefined;
-  if (ranked.length > 1 && ranked[0].score === ranked[1].score && ranked[0].entry.pages !== ranked[1].entry.pages) return undefined;
+  if (ranked.length > 1 && ranked[0].score === ranked[1].score && ranked[0].overlap === ranked[1].overlap && ranked[0].entry.pages !== ranked[1].entry.pages) return undefined;
   return ranked[0].entry;
 }
 
@@ -360,6 +371,13 @@ export function resolveAutoInsertedPage(input: {
 }): { value: string; autoInsertedValue: string; manualOverride: boolean } {
   const bookSelectionChanged = input.bookSelectionChanged ?? input.selectionChanged;
   if (input.manualOverride && input.currentValue.trim() && !bookSelectionChanged) {
+    // Manual edit is respected until the selection changes. A strand/
+    // sub-strand change re-runs auto-selection when the book's contents
+    // cover the new selection; with no sourced page for it, the manual
+    // page is kept rather than wiped (no dead-end).
+    if (input.selectionChanged && input.autoLabel && input.autoLabel !== input.currentValue) {
+      return { value: input.autoLabel, autoInsertedValue: input.autoLabel, manualOverride: false };
+    }
     return { value: normalizeTextbookPageReference(input.currentValue), autoInsertedValue: input.autoInsertedValue, manualOverride: true };
   }
   if (bookSelectionChanged) {
@@ -375,4 +393,51 @@ export function resolveAutoInsertedPage(input: {
     return { value: "", autoInsertedValue: "", manualOverride: false };
   }
   return { value: input.currentValue, autoInsertedValue: input.autoInsertedValue, manualOverride: false };
+}
+
+export type AutoTextbookPages = {
+  /** Combined value for the required-page field, per selected sub-strand. */
+  label: string;
+  /** Overall covering range, e.g. "45–59". */
+  pages: string;
+  bookTitle: string;
+  matches: AutoTextbookPage[];
+  /** Selected topics with no sourced page in this book. */
+  unmatchedTopics: string[];
+};
+
+/**
+ * Auto-select pages for every selected strand/sub-strand from the
+ * selected book's contents (embedded verified contents first, then
+ * teacher-supplied contents). Each selected topic is matched
+ * independently; topics without a sourced page are reported, never
+ * guessed. Returns null when nothing matched.
+ */
+export function autoTextbookPages(input: {
+  book?: (TextbookCatalogEntry & { contents?: TextbookTocEntry[] }) | null;
+  bookTitle?: string;
+  teacherTocText?: string;
+  topics: string[];
+}): AutoTextbookPages | null {
+  // App sub-strands often bundle topics ("Fractions, decimals and
+  // percentages"): match each part against the book contents.
+  const topics = [...new Set(input.topics.flatMap(topic => topic.split(/[,;]/)).map(topic => topic.trim()).filter(Boolean))];
+  if (!topics.length) return null;
+  const matches: AutoTextbookPage[] = [];
+  const unmatchedTopics: string[] = [];
+  for (const topic of topics) {
+    const match = autoTextbookPage({ ...input, topics: [topic] });
+    if (match) {
+      if (!matches.some(item => item.topic === match.topic && item.pages === match.pages)) matches.push(match);
+    } else {
+      unmatchedTopics.push(topic);
+    }
+  }
+  if (!matches.length) return null;
+  const numbers = matches.flatMap(match => match.pages.split(/[^0-9]+/).filter(Boolean).map(Number));
+  const pages = numbers.length ? `${Math.min(...numbers)}\u2013${Math.max(...numbers)}` : matches[0].pages;
+  const label = matches.length === 1
+    ? matches[0].label
+    : matches.map(match => `${match.topic}: pp. ${match.pages}`).join("; ");
+  return { label, pages, bookTitle: matches[0].bookTitle, matches, unmatchedTopics };
 }

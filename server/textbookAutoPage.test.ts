@@ -49,3 +49,55 @@ describe("automatic textbook page insertion", () => {
     expect(content).toContain("pp. 8–33");
   });
 });
+
+import { autoTextbookPages, validateTextbookPageReference } from "../shared/textbookPicker";
+describe("auto-select by textbook + strand/sub-strands", () => {
+  it("multiple selected sub-strands insert per-sub-strand pages and covering range", () => {
+    const auto = autoTextbookPages({ book: primaryBook, teacherTocText: primaryToc, topics: ["Fractions", "Decimals"] })!;
+    expect(auto.label).toContain("Fractions: pp. 59–64");
+    expect(auto.label).toContain("Decimals: pp. 65–70");
+    expect(auto.pages).toBe("59–70");
+    expect(auto.unmatchedTopics).toEqual([]);
+  });
+  it("changing sub-strand updates the auto-selected page", () => {
+    expect(autoTextbookPages({ book: seniorBook, teacherTocText: seniorToc, topics: ["Pressure"] })?.label).toContain("pp. 8–33");
+    expect(autoTextbookPages({ book: seniorBook, teacherTocText: seniorToc, topics: ["Mechanical properties of materials"] })?.label).toContain("pp. 34–50");
+  });
+  it("reports unmatched sub-strands without fabricating", () => {
+    const auto = autoTextbookPages({ book: primaryBook, teacherTocText: primaryToc, topics: ["Fractions", "Algebra"] })!;
+    expect(auto.unmatchedTopics).toEqual(["Algebra"]);
+    expect(autoTextbookPages({ book: primaryBook, teacherTocText: "", topics: ["Fractions"] })).toBeNull();
+  });
+  it("no-data book does not dead-end generation", () => {
+    expect(validateTextbookPageReference({ selectedTextbooks: [primaryBook.title], textbookPages: "", pageDataAvailable: false }).ok).toBe(true);
+    expect(validateTextbookPageReference({ selectedTextbooks: [primaryBook.title], textbookPages: "", pageDataAvailable: true }).ok).toBe(false);
+  });
+  it("manual override kept until sub-strand selection changes to a covered topic", () => {
+    const kept = resolveAutoInsertedPage({ currentValue: "pp. 60", autoLabel: "pp. 59–64", autoInsertedValue: "", manualOverride: true, selectionChanged: false, bookSelectionChanged: false });
+    expect(kept.value).toBe("pp. 60");
+    const reselected = resolveAutoInsertedPage({ currentValue: "pp. 60", autoLabel: "pp. 65–70", autoInsertedValue: "", manualOverride: true, selectionChanged: true, bookSelectionChanged: false });
+    expect(reselected.value).toBe("pp. 65–70");
+    const noMatch = resolveAutoInsertedPage({ currentValue: "pp. 60", autoLabel: null, autoInsertedValue: "", manualOverride: true, selectionChanged: true, bookSelectionChanged: false });
+    expect(noMatch.value).toBe("pp. 60");
+  });
+});
+
+describe("catalogue contents auto-select (scheme-cited, sourced)", () => {
+  it("Primary Grade 5 Mathematics auto-selects from embedded contents by sub-strand", () => {
+    const book = primarySeniorTextbookCatalog.find(b => b.grade === "Grade 5" && b.subject === "Mathematics")!;
+    expect(book.contents?.length).toBeGreaterThan(0);
+    expect(book.contentsSourceUrl).toContain("schemesofwork.com");
+    const auto = autoTextbookPages({ book, topics: ["Fractions, decimals and percentages"] })!;
+    expect(auto.label).toContain("Fractions: pp. 69–80");
+    expect(auto.label).toContain("Decimals: pp. 81–91");
+    const multi = autoTextbookPages({ book, topics: ["Fractions", "Length"] })!;
+    expect(multi.pages).toBe("69–105");
+  });
+  it("books without verified contents stay manual-only (no fabrication)", () => {
+    const english = primarySeniorTextbookCatalog.find(b => b.grade === "Grade 4" && b.subject === "English")!;
+    expect(english.contents).toBeUndefined();
+    expect(autoTextbookPages({ book: english, topics: ["Reading"] })).toBeNull();
+    const senior = primarySeniorTextbookCatalog.find(b => b.grade === "Grade 10" && b.subject === "Biology")!;
+    expect(autoTextbookPages({ book: senior, topics: ["Cell Biology"] })).toBeNull();
+  });
+});
