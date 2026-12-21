@@ -21,8 +21,8 @@ describe("BRITECH Offline Teaching Engine", () => {
     const content = generateOfflineLessonResource(input);
     expect(content).toContain("# Lesson Notes");
     expect(content).toContain("Laboratory safety");
-    expect(content).toContain("Teacher explanation and learner notes");
-    expect(content).toContain("Quick answer guide for the teacher");
+    expect(content).toContain("Worked / contextual example");
+    expect(content).toContain("Answer guide for the teacher");
     expect(content.length).toBeGreaterThan(1500);
   });
 
@@ -37,8 +37,8 @@ describe("BRITECH Offline Teaching Engine", () => {
     const content = generateOfflineLessonResource({ ...input, docType: "Lesson Plans", lessonDuration: 60 });
     expect(content).toContain("# Lesson Plans");
     expect(content).toContain("60 minutes");
-    expect(content).toContain("Teaching and learning sequence");
-    expect(content).toContain("Reflection after the lesson");
+    expect(content).toContain("Lesson organisation");
+    expect(content).toContain("Teacher reflection");
     expect(content.match(/## Lesson \d+ of 36/g)?.length).toBe(36);
   });
 
@@ -55,7 +55,7 @@ describe("BRITECH Offline Teaching Engine", () => {
   it("keeps the timed activity segments within a short lesson period", () => {
     const content = generateOfflineLessonResource({ ...input, docType: "Lesson Plans", lessonDuration: 10 });
     const firstLesson = content.split("\n---\n")[0];
-    const rows = [...firstLesson.matchAll(/\| (\d+) min · (?:Engage|Explain|Practise|Apply|Reflect) \|/g)];
+    const rows = [...firstLesson.matchAll(/\| (\d+) min · (?:Introduction|Lesson development — explain and explore|Lesson development — guided practice|Application|Conclusion and reflection) \|/g)];
     expect(rows.length).toBe(5);
     expect(rows.reduce((sum, row) => sum + Number(row[1]), 0)).toBe(10);
   });
