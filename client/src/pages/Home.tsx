@@ -445,6 +445,8 @@ function markdownToExportHtml(markdown: string): string {
     if (line.startsWith("|") && line.endsWith("|")) { closeList(); tableRows.push(line.slice(1, -1).split("|").map(cell => cell.trim())); continue; }
     flushTable();
     if (!line) { closeList(); continue; }
+    const figure = line.match(/^!\[([^\]]*)\]\((data:image\/(?:svg\+xml|png|jpeg)[^)\s]*|https:\/\/commons\.wikimedia\.org\/[^)\s]+)\)$/);
+    if (figure) { closeList(); html.push('<figure class="britech-figure"><img alt="' + escapeHtml(figure[1]) + '" src="' + escapeHtml(figure[2]) + '"></figure>'); continue; }
     const heading = line.match(/^(#{1,3})\s+(.+)$/);
     if (heading) { closeList(); const level = heading[1].length; html.push("<h" + level + ">" + inline(heading[2]) + "</h" + level + ">"); continue; }
     if (line.startsWith(">")) { closeList(); html.push("<blockquote>" + inline(line.replace(/^>\s?/, "")) + "</blockquote>"); continue; }
@@ -472,6 +474,34 @@ function SelectField({ label, value, onChange, options }: { label: string; value
 }
 
 
+
+/**
+ * Document preview that actually shows BRITECH figures. The markdown
+ * renderer's sanitiser strips data: image sources, so figure lines
+ * (our inline SVG diagrams and Wikimedia Commons photos, allowlisted
+ * only) are split out and rendered as real <img> elements; everything
+ * else goes through Streamdown as before.
+ */
+const FIGURE_LINE = /^!\[([^\]]*)\]\((data:image\/(?:svg\+xml|png|jpeg)[^)\s]*|https:\/\/commons\.wikimedia\.org\/[^)\s]+)\)$/;
+function DocumentPreview({ content }: { content: string }) {
+  const parts: Array<{ figure?: { alt: string; src: string }; text?: string }> = [];
+  let buffer: string[] = [];
+  const flush = () => { if (buffer.join("\n").trim()) parts.push({ text: buffer.join("\n") }); buffer = []; };
+  for (const line of content.split("\n")) {
+    const match = FIGURE_LINE.exec(line.trim());
+    if (match) { flush(); parts.push({ figure: { alt: match[1], src: match[2] } }); }
+    else buffer.push(line);
+  }
+  flush();
+  return (
+    <>
+      {parts.map((part, index) => part.figure
+        ? <figure className="britech-figure" key={index}><img alt={part.figure.alt} src={part.figure.src} loading="lazy" /></figure>
+        : <Streamdown mode="static" key={index}>{part.text ?? ""}</Streamdown>)}
+    </>
+  );
+}
+
 /**
  * Scheme preview rendered from parsed rows in exact document order.
  * A streaming markdown renderer reordered/overlapped rows of the wide
@@ -480,7 +510,7 @@ function SelectField({ label, value, onChange, options }: { label: string; value
  */
 function SchemePreview({ content }: { content: string }) {
   const table = parseSchemePreview(content);
-  if (!table) return <Streamdown mode="static">{content}</Streamdown>;
+  if (!table) return <DocumentPreview content={content} />;
   // Safe inline rendering: <br> breaks, <strong>/**bold** bold, <em> italic,
   // all other tags stripped; text nodes only, never raw HTML.
   const renderCell = (cell: string) => parseSchemeCellSegments(cell).map((segment, index) => {
@@ -492,7 +522,7 @@ function SchemePreview({ content }: { content: string }) {
   });
   return (
     <>
-      {table.before && <Streamdown mode="static">{table.before}</Streamdown>}
+      {table.before && <DocumentPreview content={table.before} />}
       <table className="scheme-preview-table">
         <thead><tr>{table.headers.map((header, index) => <th key={index}>{header}</th>)}</tr></thead>
         <tbody>
@@ -501,7 +531,7 @@ function SchemePreview({ content }: { content: string }) {
           ))}
         </tbody>
       </table>
-      {table.after && <Streamdown mode="static">{table.after}</Streamdown>}
+      {table.after && <DocumentPreview content={table.after} />}
     </>
   );
 }
@@ -1675,7 +1705,7 @@ body{font:14px Arial,Helvetica,sans-serif;color:#17324d;background:#edf3fb;margi
                   {generationQuality && <div className="scheme-quality-panel" aria-live="polite"><div><strong>BRITECH automated quality review · {generationQuality.score}%</strong><small>{generationQuality.passed} of {generationQuality.total} checks passed{generationQuality.repaired ? " · document automatically revised once" : ""}. {generationQuality.note}</small></div><div className="scheme-quality-grid">{generationQuality.checks.map(item => <span key={item.label} className={item.passed ? "quality-pass" : "quality-missing"}>{item.passed ? "✓" : "!"} {item.label}</span>)}</div></div>}
                   {(generateDocument.isPending || automaticScheme.isPending) && <div className="generation-progress" role="status" aria-live="polite">Generating… building lesson rows, matching textbook pages by sub-strand, and checking completeness.</div>}
                   {isSchemeDocument && generatedContent && <div className="scheme-quality-panel"><div><strong>Scheme completeness check</strong><small>{schemeQualityChecks.filter(item => item.passed).length} of {schemeQualityChecks.length} planning elements detected · {schemeStats.rows} scheme rows ({schemeStats.lessons} lesson slots) across {schemeStats.weeks} weeks{schemeStats.duplicates ? ` · ${schemeStats.duplicates} duplicate row(s) to review` : ""}{schemeStats.emptyResources ? ` · ${schemeStats.emptyResources} row(s) with empty Learning Resources` : ""}. Review before purchase.</small></div><div className="scheme-quality-grid">{schemeQualityChecks.map(item => <span key={item.label} className={item.passed ? "quality-pass" : "quality-missing"}>{item.passed ? "✓" : item.optional ? "○" : "!"} {item.label}</span>)}</div></div>}
-                  {generatedContent ? (editing ? <textarea aria-label="Edit generated document" className="document-editor" value={generatedContent} onChange={e => setGeneratedContent(e.target.value)} /> : isSchemeDocument ? <div className="scheme-preview-frame"><div className="scheme-scroll-hint" aria-label="Horizontal table navigation">Swipe left or right to view all scheme columns, including Remarks <span aria-hidden="true">→</span></div><div className="ai-document-preview scheme-document-preview scheme-table-scroll" role="region" aria-label="Scrollable scheme of work table" tabIndex={0} style={{ fontSize: previewScale === "80%" ? "11px" : previewScale === "90%" ? "12px" : previewScale === "110%" ? "15px" : previewScale === "125%" ? "17px" : previewScale === "150%" ? "20px" : "13px" }}><SchemePreview content={generatedContent} /></div></div> : <div className="ai-document-preview" style={{ fontSize: previewScale === "80%" ? "11px" : previewScale === "90%" ? "12px" : previewScale === "110%" ? "15px" : previewScale === "125%" ? "17px" : previewScale === "150%" ? "20px" : "13px" }}><Streamdown mode="static">{generatedContent}</Streamdown></div>) : isScheme && !previewCleared ? <div className="table-scroll"><table><thead><tr>{["Week", "Lesson", "Strand / sub-strand", "Specific learning outcomes", "Suggested experiences", "Assessment"].map(label => <th key={label}>{label}</th>)}</tr></thead><tbody>{demoRows.map(row => <tr key={row[0] + row[1]}>{row.slice(0, 2).map(cell => <td key={cell}>{cell}</td>)}<td><strong>{row[2]}</strong><br />{row[3]}</td><td>{editing ? <textarea defaultValue={row[4]} /> : row[4]}</td><td>{row[11]}</td></tr>)}</tbody></table></div> : <div className="generic-preview"><h4>Learning intention</h4><p>Learners will connect the topic to a real classroom context and explain their thinking using appropriate subject language.</p><h4>Teacher preparation</h4><p>Prepare learner-friendly examples, locally available materials and a short check for understanding.</p><div className="note-box"><strong>Curriculum check</strong><span>{previewCleared ? "Preview cleared. Generate a document to create a new preview; saved drafts remain in Recent work." : additionalInstructions || "Generate a preview to create editable content for this resource."}</span></div></div>}
+                  {generatedContent ? (editing ? <textarea aria-label="Edit generated document" className="document-editor" value={generatedContent} onChange={e => setGeneratedContent(e.target.value)} /> : isSchemeDocument ? <div className="scheme-preview-frame"><div className="scheme-scroll-hint" aria-label="Horizontal table navigation">Swipe left or right to view all scheme columns, including Remarks <span aria-hidden="true">→</span></div><div className="ai-document-preview scheme-document-preview scheme-table-scroll" role="region" aria-label="Scrollable scheme of work table" tabIndex={0} style={{ fontSize: previewScale === "80%" ? "11px" : previewScale === "90%" ? "12px" : previewScale === "110%" ? "15px" : previewScale === "125%" ? "17px" : previewScale === "150%" ? "20px" : "13px" }}><SchemePreview content={generatedContent} /></div></div> : <div className="ai-document-preview" style={{ fontSize: previewScale === "80%" ? "11px" : previewScale === "90%" ? "12px" : previewScale === "110%" ? "15px" : previewScale === "125%" ? "17px" : previewScale === "150%" ? "20px" : "13px" }}><DocumentPreview content={generatedContent} /></div>) : isScheme && !previewCleared ? <div className="table-scroll"><table><thead><tr>{["Week", "Lesson", "Strand / sub-strand", "Specific learning outcomes", "Suggested experiences", "Assessment"].map(label => <th key={label}>{label}</th>)}</tr></thead><tbody>{demoRows.map(row => <tr key={row[0] + row[1]}>{row.slice(0, 2).map(cell => <td key={cell}>{cell}</td>)}<td><strong>{row[2]}</strong><br />{row[3]}</td><td>{editing ? <textarea defaultValue={row[4]} /> : row[4]}</td><td>{row[11]}</td></tr>)}</tbody></table></div> : <div className="generic-preview"><h4>Learning intention</h4><p>Learners will connect the topic to a real classroom context and explain their thinking using appropriate subject language.</p><h4>Teacher preparation</h4><p>Prepare learner-friendly examples, locally available materials and a short check for understanding.</p><div className="note-box"><strong>Curriculum check</strong><span>{previewCleared ? "Preview cleared. Generate a document to create a new preview; saved drafts remain in Recent work." : additionalInstructions || "Generate a preview to create editable content for this resource."}</span></div></div>}
                   <div className="paper-footer"><span>{paymentVerified ? "Payment verified · Download ready" : "Draft preview · Not yet purchased"}</span><span>{wordCount.toLocaleString()} words · Page preview</span></div>
                 </article>
                 <div className="document-stats"><span>{wordCount.toLocaleString()} words</span>{isSchemeDocument && schemeStats.rows > 0 && <span>{schemeStats.rows} rows · {schemeStats.lessons} lesson slots · {schemeStats.weeks} weeks</span>}<span>~{Math.max(1, Math.ceil(wordCount / 200))} min read</span><span>{generatedContent.length.toLocaleString()} characters</span></div><div className="preview-bottom"><div><span className="price-label">{isAdminUser && adminFreeDownload ? "ADMIN FREE DOWNLOAD ON" : paymentVerified ? "DOWNLOAD UNLOCKED" : "PREVIEW FIRST"}</span><strong>{priceQuery.isLoading ? "Loading…" : priceQuery.data?.isActive ? `KSh ${Number(priceQuery.data.amountKes).toLocaleString("en-KE")}` : "Price unavailable"}</strong><small>One-time verified document purchase</small></div><div className="preview-actions">{isAdminUser && <label className="admin-free-toggle"><input type="checkbox" checked={adminFreeDownload} onChange={event => toggleAdminFreeDownload(event.target.checked)} /> Admin free download</label>}<button onClick={copyDocument} title="Copy generated document"><Pencil size={14} /> Copy</button><button className={paymentVerified ? "download-ready" : ""} onClick={() => void downloadPdf()} title={paymentVerified ? "Download a genuine PDF document" : "Available after verified payment"} disabled={(!(isAdminUser && adminFreeDownload) && !paymentVerified) || !generatedContent.trim() || downloadPdfMutation.isPending || downloadAdminFreePdfMutation.isPending}><FileText size={14} /> {(downloadPdfMutation.isPending || downloadAdminFreePdfMutation.isPending) ? "Preparing PDF…" : (isAdminUser && adminFreeDownload) ? "Download PDF free (admin)" : paymentVerified ? "Download PDF" : "Locked"}</button><Button onClick={() => setPaymentStatus("Enter your M-Pesa number below to request payment.")} disabled={paymentVerified}><Send size={15} /> {paymentVerified ? "Paid" : "Pay with M-Pesa"}</Button></div></div>
