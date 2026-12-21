@@ -162,12 +162,21 @@ export function normalizeTextbookPageReference(value: string): string {
  * value that is entered must still be a plausible page reference.
  * Page numbers are never invented by the generators.
  */
-/** Parse the persisted show-textbook-pages preference (default: on). */
+/** Parse the persisted show-textbook-pages preference (default: OFF). */
 export function parseShowTextbookPagesPreference(value: unknown): boolean {
-  if (value === false) return false;
-  if (typeof value === "string" && /^(?:off|no|false)$/i.test(value.trim())) return false;
-  return true;
+  if (value === true) return true;
+  if (typeof value === "string" && /^(?:on|yes|true)$/i.test(value.trim())) return true;
+  return false;
 }
+
+/**
+ * Versioned storage key. The old unversioned key defaulted On and was
+ * written automatically on every load, so it cannot tell an explicit
+ * teacher choice from the old default; it is ignored (one-time reset
+ * to the new default Off). Only an explicit On/Off tap in Step 3
+ * writes this key.
+ */
+export const SHOW_TEXTBOOK_PAGES_STORAGE_KEY = "britech-show-textbook-pages-v2";
 
 export function validateTextbookPageReference(input: {
   selectedTextbooks: string[];
