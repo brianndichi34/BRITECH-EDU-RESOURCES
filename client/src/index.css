@@ -554,3 +554,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .ai-document-preview .scheme-preview-table th:nth-child(1),.ai-document-preview .scheme-preview-table td:nth-child(1){width:42px;text-align:center}
 .ai-document-preview .scheme-preview-table th:nth-child(2),.ai-document-preview .scheme-preview-table td:nth-child(2){width:92px;text-align:center}
 .ai-document-preview .scheme-preview-table td{overflow-wrap:anywhere;word-break:normal}
+
+/* BRITECH visual learning figures: coloured diagrams + real photos */
+.ai-document-preview .britech-figure{margin:14px auto;max-width:760px;text-align:center}
+.ai-document-preview .britech-figure img{max-width:100%;height:auto;border:2px solid #0b4f7c;border-radius:12px;background:#fffbeb;box-shadow:0 4px 16px rgba(16,45,82,.14)}
+@media print{.ai-document-preview .britech-figure{break-inside:avoid;page-break-inside:avoid}.ai-document-preview .britech-figure img{max-width:100%}}
