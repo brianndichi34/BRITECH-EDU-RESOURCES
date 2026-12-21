@@ -65,7 +65,7 @@ describe("error sweep regressions", () => {
     const checks = schemeCompleteness(content);
     expect(checks.find(item => item.label === "Specific learning outcomes")?.passed).toBe(true);
     expect(checks.find(item => item.label === "Learning resources")?.passed).toBe(true);
-    expect(schemeRowStats(content)).toEqual({ lessons: 2, weeks: 1, duplicates: 1, emptyResources: 1 });
+    expect(schemeRowStats(content)).toEqual({ lessons: 2, rows: 2, weeks: 1, duplicates: 0, emptyResources: 1 });
   });
 
   it("sanitiser strips signatory/profile instructions from documents", () => {
