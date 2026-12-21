@@ -26,7 +26,7 @@ const FIELD_LABELS = [
   "Learning areas/sections", "Primary curriculum focus", "Term date range", "Teaching weeks", "Lesson frequency", "Schedule begins", "School events", "Calendar view",
   "Verified textbook reference data (internal only)",
   "Non-teaching weeks / breaks", "Reference scheme/template ID", "Additional available resources", "Preferred methodologies", "Assessment approaches",
-  "Core competencies", "PCIs and values", "Layout",
+  "Core competencies", "PCIs and values", "Layout", "Strand topic map",
 ];
 
 function extractField(text: string, label: string): string {
@@ -40,7 +40,9 @@ function extractField(text: string, label: string): string {
 }
 
 function extractList(text: string, label: string): string[] {
-  return unique(extractField(text, label).split(/[;,\n]+/));
+  // Planning details join list items with "; " — splitting on commas too
+  // would shred topics such as "Fractions, decimals and percentages".
+  return unique(extractField(text, label).split(/[;\n]+/));
 }
 
 function extractRawField(text: string, label: string): string {
@@ -61,6 +63,7 @@ function parseTextbookToc(text: string): TextbookTocEntry[] {
     if (parts.length < 3) return null;
     const pages = parts[parts.length - 1].replace(/^(?:pp?\.?|pages?)\s*/i, "").trim();
     if (!/^\d+(?:\s*[-–—]\s*\d+)?(?:\s*,\s*\d+(?:\s*[-–—]\s*\d+)?)*$/.test(pages)) return null;
+    if ([...pages.matchAll(/(\d+)\s*[-–—]\s*(\d+)/g)].some(range => Number(range[2]) < Number(range[1]))) return null;
     return { chapter: parts[0], topic: parts.slice(1, -1).join(" — "), pages };
   }).filter((entry): entry is TextbookTocEntry => Boolean(entry));
 }
@@ -216,8 +219,18 @@ function objectiveFor(topic: string, lesson: number, grade: string, subject: str
 
 export function generateAutomaticScheme(input: TeachingDocumentInput) {
   const details = input.additionalInstructions || "";
-  const lessonsPerWeek = Math.max(1, Math.min(20, Number(extractField(details, "Lessons per week") || 5)));
-  const startWeek = Math.max(1, Math.min(52, Number(extractField(details, "Starting week") || 1)));
+  // The workspace sends "Lesson frequency: N per week" and "Schedule
+  // begins at week N, lesson M"; older callers send the explicit labels.
+  const lessonsPerWeek = Math.max(1, Math.min(20, Number(
+    extractField(details, "Lessons per week")
+    || details.match(/Lesson frequency:\s*(\d+)\s*per week/i)?.[1]
+    || 5,
+  )));
+  const startWeek = Math.max(1, Math.min(52, Number(
+    extractField(details, "Starting week")
+    || details.match(/Schedule begins at week\s*(\d+)/i)?.[1]
+    || 1,
+  )));
   const selectedStrands = extractList(details, "Selected strands");
   const selectedTopics = extractList(details, "Selected topics/sub-strands");
   const scopeValue = extractField(details, "Additional curriculum scope");
@@ -240,7 +253,8 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
   const assessments = extractList(details, "Assessment approaches");
   const textbooks = unique([...extractList(details, "Selected textbook(s)"), ...extractList(details, "Additional textbooks")]);
   const rawPages = extractField(details, "Textbook page(s)/reference range");
-  const pages = /^(?:pp?\.?|pages?)\s*\d/i.test(rawPages) ? rawPages : "";
+  const pageMatch = rawPages.match(/(?:pp?\.?|pages?)\s*\d+(?:\s*[-\u2013\u2014]\s*\d+)?/i);
+  const pages = pageMatch ? pageMatch[0].replace(/\s+/g, " ") : "";
   const autoSelectedPages: TextbookTocEntry[] = extractField(details, "Auto-selected textbook pages by sub-strand").split(/\.?\s+In every lesson\/week row/i)[0]
     .split(";")
     .map(part => part.trim())
@@ -274,6 +288,17 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
   const plannedTeachingLessons = teachingWeekCount * lessonsPerWeek;
   const topicLessonSchedule = allocateTopicsByWorkload(topicSequence, plannedTeachingLessons);
   const academicYear = extractField(details, "Academic year") || String(new Date().getFullYear());
+  // "Strand topic map: Numbers=Fractions, decimals;; Measurement=Length"
+  const strandByTopic = new Map<string, string>();
+  for (const pair of extractRawField(details, "Strand topic map").split(";;")) {
+    const eq = pair.indexOf("=");
+    if (eq < 1) continue;
+    const strandName = clean(pair.slice(0, eq));
+    for (const topicName of pair.slice(eq + 1).split(";")) {
+      const key = clean(topicName).toLowerCase();
+      if (key && strandName) strandByTopic.set(key, strandName);
+    }
+  }
   const isIntegers = input.grade === "Grade 8" && input.subject.toLowerCase() === "mathematics" && topicSequence.some(topic => /integer/i.test(topic));
   const lessons: SchemeLesson[] = [];
   let globalIndex = 0;
@@ -307,7 +332,7 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
       lessons.push({
         week,
         lesson: lessonNumber,
-        strand: strands[strandIndex] || strands[0],
+        strand: strandByTopic.get(topic.split("; ")[0].toLowerCase()) || strands[strandIndex] || strands[0],
         topic,
         outcome: objectiveFor(topic, globalIndex + 1, input.grade, input.subject, isIntegers),
         inquiry: `How can ${topic.toLowerCase()} help us understand or solve a question in ${input.subject.toLowerCase()} and everyday life?`,
@@ -332,13 +357,13 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
   ]);
   const termLabel = input.term.replace(/^Term\s*/i, "TERM ");
   const content = [
-    "# SCHEME OF WORK",
+    input.docType === "Annual Teaching Plans" ? "# ANNUAL TEACHING PLAN" : "# SCHEME OF WORK",
     `**${input.subject.toUpperCase()}**`,
     `**${input.grade.toUpperCase()}  ${academicYear}**`,
     `**${termLabel.toUpperCase()}**`,
-    `**${(input.school || "SCHOOL NAME TO BE ENTERED").toUpperCase()}**`,
+    `**${(input.school && !/^your school$/i.test(input.school.trim()) ? input.school : "SCHOOL NAME").toUpperCase()}**`,
     "",
-    `_Teacher: ${input.teacher || "Not specified"} · Signatories: Off — change these in Profile → Scheme Preferences_`,
+    `_Teacher: ${input.teacher && !/^your name$/i.test(input.teacher.trim()) ? input.teacher : "____________________"}_`,
     "",
     table(headers, rows),
     "",

@@ -50,7 +50,7 @@ export function verifiedReceiptMarkdown(input: VerifiedReceiptInput): string {
     `| Customer | ${String(input.customerName || "Teacher")} |`,
     `| Amount paid | KSh ${String(input.amountKes)} |`,
     `| M-Pesa receipt code | ${String(input.mpesaReceipt || "Verified")} |`,
-    `| Payment phone | ${String(input.phoneNumber || "—")} |`,
+    `| Payment phone | ${input.phoneNumber ? String(input.phoneNumber).replace(/^(\d{3})\d+(\d{3})$/, "$1••••$2") : "—"} |`,
     `| Purchased resource | ${String(input.documentTitle || "Teaching resource")} |`,
     `| Grade / class | ${String(input.grade || "—")} |`,
     `| Learning area | ${String(input.subject || "—")} |`,
@@ -69,6 +69,11 @@ export function verifiedReceiptMarkdown(input: VerifiedReceiptInput): string {
 function ascii(value: string): string {
   return value.replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"')
     .replace(/[\u2013\u2014]/g, "-").replace(/[\u2022\u25CF]/g, "*")
+    .replace(/\u2192/g, "->").replace(/\u2190/g, "<-").replace(/\u2264/g, "<=").replace(/\u2265/g, ">=")
+    .replace(/\u2260/g, "!=").replace(/\u00D7/g, "x").replace(/\u00F7/g, "/").replace(/\u00B1/g, "+/-")
+    .replace(/\u221A/g, "sqrt").replace(/\u03C0/g, "pi").replace(/\u00B0/g, " degrees")
+    .replace(/\u00BD/g, "1/2").replace(/\u00BC/g, "1/4").replace(/\u00BE/g, "3/4")
+    .replace(/\u2713/g, "Yes").replace(/\u2717/g, "No")
     .replace(/\u00A0/g, " ").normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
     .replace(/[^\x20-\x7E]/g, "?");
 }
@@ -76,7 +81,7 @@ function pdfText(value: string): string {
   return ascii(value).replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
 }
 function cleanMarkup(value: string): string {
-  return ascii(value).replace(/\*\*/g, "").replace(/\*/g, "").replace(/`/g, "")
+  return ascii(value).replace(/\*\*/g, "").replace(/(^|\s)\*(\S[^*]*\S)\*/g, "$1$2").replace(/`/g, "")
     .replace(/\[(.*?)\]\([^)]*\)/g, "$1").replace(/<br\s*\/?>/gi, " ").trim();
 }
 function wrap(value: string, maxChars: number): string[] {
@@ -191,9 +196,13 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
       const gap = block.level === 1 ? 10 : 7;
       if (y - size - gap < bottomLimit) newPage();
       y -= gap;
-      const headingX = options.variant === "scheme" ? Math.max(margin, (pageWidth - block.text.length * size * 0.52) / 2) : margin;
-      commands.push("0.08 0.31 0.53 rg", "BT", "/F2 " + size + " Tf", headingX + " " + y + " Td", "(" + pdfText(block.text) + ") Tj", "ET");
-      y -= size + 5;
+      for (const line of wrap(block.text, landscape ? 110 : 72)) {
+        if (y - size < bottomLimit) newPage();
+        const headingX = options.variant === "scheme" ? Math.max(margin, (pageWidth - line.length * size * 0.52) / 2) : margin;
+        commands.push("0.08 0.31 0.53 rg", "BT", "/F2 " + size + " Tf", headingX + " " + y + " Td", "(" + pdfText(line) + ") Tj", "ET");
+        y -= size + 3;
+      }
+      y -= 2;
       continue;
     }
     if (block.type === "paragraph") {
@@ -230,9 +239,22 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
       : Array.from({ length: columnCount }, () => contentWidth / columnCount);
     const columnX = (column: number) => margin + colWidths.slice(0, column).reduce((sum, width) => sum + width, 0);
     const fontSize = columnCount >= 10 ? 5.7 : columnCount >= 7 ? 5.8 : columnCount >= 5 ? 6.4 : 7.1;
+    const header = block.rows[0];
     const drawRow = (row: string[], isHeader: boolean, zebra: boolean) => {
       const cells = Array.from({ length: columnCount }, (_, i) => row[i] ?? "");
-      const wrapped = cells.map((cell, index) => wrap(cell, Math.max(8, Math.floor(colWidths[index] / (fontSize * 0.53)))));
+      let wrapped = cells.map((cell, index) => wrap(cell, Math.max(8, Math.floor(colWidths[index] / (fontSize * 0.53)))));
+      // A single very long cell must not overflow the page: draw the row
+      // in line-chunks, continuing on the next page.
+      const maxLinesPerChunk = Math.max(4, Math.floor((topLimit - bottomLimit - 30) / (fontSize + 3)));
+      if (!isHeader && Math.max(...wrapped.map(lines => lines.length)) > maxLinesPerChunk) {
+        const chunks = Math.ceil(Math.max(...wrapped.map(lines => lines.length)) / maxLinesPerChunk);
+        for (let chunk = 0; chunk < chunks; chunk++) {
+          const part = wrapped.map(lines => lines.slice(chunk * maxLinesPerChunk, (chunk + 1) * maxLinesPerChunk).join(" "));
+          drawRow(part, false, zebra);
+          if (chunk < chunks - 1) { newPage(); if (header) drawRow(header, true, false); }
+        }
+        return;
+      }
       const rowHeight = Math.max(22, Math.max(...wrapped.map(lines => lines.length)) * (fontSize + 3) + 10);
       if (y - rowHeight < bottomLimit) newPage();
       if (isHeader) commands.push(options.variant === "receipt" ? "0.86 0.93 0.95 rg" : "0.88 0.93 0.97 rg", margin + " " + (y - rowHeight) + " " + contentWidth + " " + rowHeight + " re f");
@@ -253,7 +275,6 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
       }
       y -= rowHeight;
     };
-    const header = block.rows[0];
     const rowHeightFor = (row: string[]) => {
       const cells = Array.from({ length: columnCount }, (_, i) => row[i] ?? "");
       return Math.max(22, Math.max(...cells.map((cell, index) => wrap(cell, Math.max(8, Math.floor(colWidths[index] / (fontSize * 0.53)))).length)) * (fontSize + 3) + 10);
@@ -304,6 +325,6 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
 }
 
 export function safePdfFileName(title: string): string {
-  const safe = ascii(title).replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase();
+  const safe = ascii(title).replace(/[^a-z0-9]+/gi, "-").replace(/^-+|-+$/g, "").toLowerCase().slice(0, 90).replace(/-+$/, "");
   return (safe || "britech-document") + ".pdf";
 }
