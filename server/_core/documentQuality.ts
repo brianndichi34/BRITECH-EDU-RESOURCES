@@ -108,10 +108,14 @@ function inspectDocument(input: TeachingDocumentInput, content: string): Quality
       { label: "Success criteria", passed: /success criteria|learners can/.test(text), detail: "Observable success criteria" },
     );
   } else if (type.includes("lesson notes")) {
+    // Student notes: copyable learner format, no teacher-only sections.
     checks.push(
-      { label: "Concept explanation", passed: /concept explanation|explanation|key concepts/.test(text), detail: "Explained subject content" },
+      { label: "Student notes cover and strands", passed: /complete notes — by britech/.test(text) && /strands covered/.test(text) && /strand 1:/.test(text), detail: "BY BRITECH cover, STRANDS COVERED checklist, numbered strands" },
+      { label: "Copyable bullet notes", passed: /meaning \/ definition/.test(text) && (content.match(/^\s*- /gm)?.length ?? 0) >= 10, detail: "Short bullet points learners can copy" },
       { label: "Vocabulary and examples", passed: /vocabulary/.test(text) && /example/.test(text), detail: "Key terms and examples" },
-      { label: "Practice questions", passed: /question|activity|exercise/.test(text), detail: "Learner practice" },
+      { label: "Coloured figure with memory hook", passed: /data:image\/svg\+xml|commons\.wikimedia\.org/.test(text) && /remember:/.test(text), detail: "Labelled diagram/photo with caption" },
+      { label: "Check yourself and assignment", passed: /check yourself/.test(text) && /assignment/.test(text) && /revision questions/.test(text) && /glossary/.test(text), detail: "Q&A, strand assignment, revision and glossary" },
+      { label: "No teacher-only sections", passed: !/specific learning outcomes|core competencies|organisation of learning|teacher activity|assessment approaches|scheme-linked lesson coverage|answer guide for the teacher/.test(text), detail: "Written for learners, not a lesson plan" },
     );
   } else if (type.includes("record of work")) {
     checks.push(
@@ -122,11 +126,12 @@ function inspectDocument(input: TeachingDocumentInput, content: string): Quality
 }
 
 function criticalFailures(input: TeachingDocumentInput, checks: QualityCheck[]) {
-  const required = ["Substantial content", "Clear document structure", "Grade and subject context", "Assessment evidence", "No empty template shell"];
   const type = input.docType.toLowerCase();
+  const required = ["Substantial content", "Clear document structure", "Grade and subject context", "No empty template shell"];
+  if (!type.includes("lesson notes")) required.push("Assessment evidence");
   if (type.includes("scheme")) required.push("Week and lesson allocation", "Exact ten-column scheme layout", "Standard lesson objective wording", "Blank teacher remarks");
   if (type.includes("lesson plan")) required.push("Timed lesson sequence", "Success criteria");
-  if (type.includes("lesson notes")) required.push("Concept explanation", "Vocabulary and examples");
+  if (type.includes("lesson notes")) required.push("Student notes cover and strands", "Copyable bullet notes", "Vocabulary and examples", "Check yourself and assignment", "No teacher-only sections");
   if (type.includes("record of work")) required.push("Implementation record table");
   return checks.filter(c => required.includes(c.label) && !c.passed);
 }

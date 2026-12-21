@@ -35,12 +35,14 @@ describe("built-in Lesson Notes generation", () => {
       additionalInstructions: "Selected strands: Numbers. Selected topics/sub-strands: Integers. Lessons per week: 5.",
     });
 
-    expect(result.provider).toBe("Built-in free document generator");
+    expect(result.provider).toBe("BRITECH Student Notes Engine");
     expect(result.content).toMatch(/Integers/);
     expect(result.content).toContain("BRITECH Lesson Engine");
-    expect(result.content).toContain("Worked / contextual example");
-    expect(result.content).toContain("### Learner activity");
-    expect(result.content).toContain("Check for understanding / short assessment");
+    expect(result.content).toContain("COMPLETE NOTES — BY BRITECH");
+    expect(result.content).toContain("**Worked example**");
+    expect(result.content).toContain("Check yourself");
+    expect(result.content).toContain("Assignment — Strand 1");
+    expect(result.content).not.toMatch(/learning outcomes|core competencies|teacher activity/i);
     expect(result.content).toMatch(/number|calculation|operation/i);
     expect(result.content).not.toMatch(/Definition to be completed|Insert content here|Record misconceptions observed/);
     expect(result.content.trim().split(/\s+/).length).toBeGreaterThan(160);

@@ -17,7 +17,7 @@ export type TeachingDocumentInput = z.infer<typeof inputSchema>;
 const guidance: Record<string,string> = {
   "Schemes of Work": "Create a professional week-by-week AND lesson-by-lesson CBE scheme. Use exactly these ten columns in this order: WK; LSN; STRAND; SUB-STRAND; OBJECTIVES; ACTIVITIES; KEY INQUIRY Q.; Learning Resources; ASSESSMENT; REMARKS. Integrate relevant competencies, PCIs and values naturally in lesson activities instead of adding extra table columns. Distribute all stated curriculum scope across the actual teaching weeks and lessons, not one generic row per week. Include term particulars, lesson allocation, school calendar/breaks, curriculum coverage summary and inclusion/differentiation. Keep every REMARKS cell completely blank for the teacher to complete after teaching.",
   "Lesson Plans": "Create a complete Kenya CBE lesson plan for the selected level (Pre-Primary, Primary, Junior or Senior School pathway): lesson details, strand/sub-strand, specific learning outcomes, key inquiry question, core competencies, values and PCIs, success criteria, learning resources including the exact selected textbook and its required page(s) where supplied (never invent pages), introduction, timed lesson development, application, conclusion, differentiation/inclusion, assessment for/as learning, and teacher reflection.",
-  "Lesson Notes": "Create structured Kenya CBE lesson notes for the selected level/pathway: learning outcomes, key vocabulary, sequenced accurate explanations, a worked/contextual example, learner activity, common misconceptions and correction, summary, check for understanding with an answer guide, and homework/extension. Cite the exact selected textbook and required page(s) where supplied; never invent textbook pages or present teacher-developed outcomes as official KICD quotations."
+  "Lesson Notes": "Create complete STUDENT notes learners can read and copy into exercise books, like printed Agriculture notes: COMPLETE NOTES — BY BRITECH cover (grade, learning area, term/year), STRANDS COVERED checklist, STRAND 1 / 1.1 numbered headings, Meaning/Definition, short copyable bullet points in student language with Kenyan examples, key vocabulary table, worked example, coloured diagram/photo figure with caption and Remember hook, Check yourself questions with answers after them, Assignment at the end of each strand, then Revision questions with answers and a Glossary. One section per sub-strand for all selected term content; never repeat a block per lesson. No teacher-only sections: no learning outcomes, competencies, values/PCIs, organisation of learning, teacher activities, assessment approaches, timing/roll/teacher header. Cite the exact selected textbook and required page(s) where supplied; never invent textbook pages."
 };
 const annualCoverageGuidance = `
 AUTOMATIC THREE-TERM CURRICULUM PLANNING AND STRAND SELECTION:
@@ -394,6 +394,14 @@ function sanitizeSchemeResources(content: string): string {
 
 export async function generateTeachingDocument(raw: TeachingDocumentInput) {
   const input=inputSchema.parse(raw), ready=configured();
+  if (/lesson notes/i.test(input.docType)) {
+    // Student notes always come from the dedicated engine so the
+    // copyable BY BRITECH format and coloured figures are guaranteed,
+    // whether or not an external AI provider is configured.
+    const content = generateBuiltInDocument(input);
+    recordDiagnostic({level:"info",category:"ai",event:"BRITECH Student Notes Engine generated",message:"Lesson Notes generated as complete student notes (one section per strand/sub-strand) with the deterministic BRITECH Lesson Engine."});
+    return { content, provider:"BRITECH Student Notes Engine", model:"student-notes-v1" };
+  }
   if (isAssessmentDocumentType(input.docType)) {
     const content = assessmentDocument(input);
     recordDiagnostic({level:"info",category:"ai",event:"BRITECH Assessment Engine generated",message:"CAT/exam/marking document generated with the deterministic BRITECH Assessment Engine (KNEC-format practice, exact mark total and marking scheme)."});
