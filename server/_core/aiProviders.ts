@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { recordDiagnostic } from "./diagnostics";
 import { generateAutomaticScheme } from "./automaticSchemeEngine";
+import { generateLessonDocument, isLessonDocumentType } from "@shared/lessonEngine";
 
 const inputSchema = z.object({
   level: z.string().min(1).max(50), grade: z.string().min(1).max(30),
@@ -13,8 +14,8 @@ export type TeachingDocumentInput = z.infer<typeof inputSchema>;
 
 const guidance: Record<string,string> = {
   "Schemes of Work": "Create a professional week-by-week AND lesson-by-lesson CBE scheme. Use exactly these ten columns in this order: WK; LSN; STRAND; SUB-STRAND; OBJECTIVES; ACTIVITIES; KEY INQUIRY Q.; Learning Resources; ASSESSMENT; REMARKS. Integrate relevant competencies, PCIs and values naturally in lesson activities instead of adding extra table columns. Distribute all stated curriculum scope across the actual teaching weeks and lessons, not one generic row per week. Include term particulars, lesson allocation, school calendar/breaks, curriculum coverage summary and inclusion/differentiation. Keep every REMARKS cell completely blank for the teacher to complete after teaching.",
-  "Lesson Plans": "Create a complete lesson plan with lesson details, specific learning outcomes, success criteria, resources, introduction, timed learning activities, differentiation, assessment for learning, closure, and teacher reflection.",
-  "Lesson Notes": "Create structured teacher notes with key vocabulary, accurate explanations, worked examples, learner activities, misconceptions, checks for understanding, and a short assessment."
+  "Lesson Plans": "Create a complete Kenya CBE lesson plan for the selected level (Pre-Primary, Primary, Junior or Senior School pathway): lesson details, strand/sub-strand, specific learning outcomes, key inquiry question, core competencies, values and PCIs, success criteria, learning resources including the exact selected textbook and its required page(s) where supplied (never invent pages), introduction, timed lesson development, application, conclusion, differentiation/inclusion, assessment for/as learning, and teacher reflection.",
+  "Lesson Notes": "Create structured Kenya CBE lesson notes for the selected level/pathway: learning outcomes, key vocabulary, sequenced accurate explanations, a worked/contextual example, learner activity, common misconceptions and correction, summary, check for understanding with an answer guide, and homework/extension. Cite the exact selected textbook and required page(s) where supplied; never invent textbook pages or present teacher-developed outcomes as official KICD quotations."
 };
 const grade8IntegersOutcomes = [
   "a) identify integers in different situations",
@@ -128,7 +129,28 @@ async function callProvider(p: Provider, prompt: string): Promise<string> {
   if (typeof content!=="string" || !content.trim()) throw new Error(`${p.name} returned an empty response`);
   return content.trim();
 }
-function localDocument(input: TeachingDocumentInput): string {
+/** Built-in (no external AI key) document generation, exported for tests. */
+export function generateBuiltInDocument(input: TeachingDocumentInput): string {
+  // Lesson Plans and Lesson Notes have their own dedicated generator
+  // engine (shared/lessonEngine.ts), shared with the client so the
+  // no-AI-key path produces the same CBE-structured documents either way.
+  if (isLessonDocumentType(input.docType)) {
+    const details = input.additionalInstructions || "";
+    return generateLessonDocument({
+      level: input.level,
+      grade: input.grade,
+      pathway: input.pathway,
+      subject: input.subject,
+      term: input.term,
+      weeks: input.weeks,
+      teacher: input.teacher || "",
+      school: input.school || "",
+      docType: input.docType,
+      additionalInstructions: details,
+      lessonDuration: Number(details.match(/lesson duration:\s*(\d+)/i)?.[1]) || 40,
+      lessonsPerWeek: Number(details.match(/Lessons per week:\s*(\d+)|Lesson frequency:\s*(\d+)/i)?.slice(1).find(Boolean)) || 5,
+    });
+  }
   const { level, grade, pathway, subject, docType, term, weeks, teacher, school, additionalInstructions } = input;
   const heading = `# ${docType}\n\n**Learning level:** ${level}  \n**Grade:** ${grade}  \n**Pathway:** ${pathway || "Not applicable"}  \n**Learning area/subject:** ${subject}  \n**Term:** ${term}  \n**Teaching weeks:** ${weeks}  \n**School:** ${school || "To be completed"}  \n**Teacher:** ${teacher || "To be completed"}\n`;
   const note = "\n> **Generation note:** This preview was prepared with BRITECH built-in templates. Review the editable lesson sequence and adapt it to your class and school timetable.\n";
@@ -281,7 +303,7 @@ export async function generateTeachingDocument(raw: TeachingDocumentInput) {
       recordDiagnostic({level:"info",category:"ai",event:"Automatic curriculum scheme generated",message:"No external AI key configured; generated a week-by-week and lesson-by-lesson scheme with the BRITECH Automatic Curriculum Engine."});
       return automatic;
     }
-    const content = localDocument(input);
+    const content = generateBuiltInDocument(input);
     recordDiagnostic({level:"info",category:"ai",event:"Built-in document generated",message:"No external AI key configured; generated with the free built-in template engine."});
     return { content, provider:"Built-in free document generator", model:"local-template-v1" };
   }
@@ -304,7 +326,7 @@ export async function generateTeachingDocument(raw: TeachingDocumentInput) {
     recordDiagnostic({level:"warning",category:"ai",event:"Automatic curriculum engine fallback",message:`External AI providers failed (${failures.join("; ")}). Generated a sequenced scheme without an external AI service.`});
     return { ...automatic, provider: "BRITECH Automatic Curriculum Engine (fallback)" };
   }
-  const content = localDocument(input);
+  const content = generateBuiltInDocument(input);
   recordDiagnostic({level:"warning",category:"ai",event:"Using built-in generator fallback",message:`External AI providers failed (${failures.join("; ")}). A local editable document template was generated instead.`});
   return { content, provider:"Built-in free document generator (fallback)", model:"local-template-v1" };
 }
