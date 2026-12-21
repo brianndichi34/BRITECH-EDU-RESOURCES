@@ -418,7 +418,15 @@ function header(input: LessonEngineInput, context: LessonContext, isNotes: boole
   const breaks = context.breaks.length
     ? `\n## Term breaks and interruptions\n${context.breaks.map(item => `- ${item}`).join("\n")}\n\nBreak weeks are excluded from normal lesson delivery.\n`
     : "\n## Term breaks and interruptions\n- No breaks or interruptions were selected for this document.\n";
-  return `# ${input.docType}: ${titleCase(context.topics[0] || input.subject)}
+  const coverTitle = isNotes ? "COMPLETE NOTES — BY BRITECH" : "LESSON PLANS — BY BRITECH";
+  const strandsCovered = (context.strands.length ? context.strands : context.topics).map((strand, i) => `${i + 1}. ${strand}`).join("\n");
+  return `# ${coverTitle}
+## ${input.grade.toUpperCase()} ${input.subject.toUpperCase()} · ${input.term.toUpperCase()} ${context.academicYear}
+# ${input.docType}: ${titleCase(context.topics[0] || input.subject)}
+
+## STRANDS COVERED
+${strandsCovered}
+
 
 **School:** ${input.school && !/^your school$/i.test(input.school.trim()) ? input.school : "________________"}  
 **Teacher:** ${input.teacher && !/^your name$/i.test(input.teacher.trim()) ? input.teacher : "________________"}  
@@ -476,35 +484,54 @@ function lessonPlan(
     const [teacher, learner, evidence] = detail[phase.name];
     return [`${phase.minutes} min · ${phase.name}`, teacher, learner, evidence];
   });
-  return `## Lesson ${slot.number} of ${total} — Week ${slot.week}, Period ${slot.period}
+  const strandName = context.strands[Math.min(context.strands.length - 1, Math.max(0, Math.floor(context.topics.indexOf(topic) * Math.max(1, context.strands.length) / Math.max(1, context.topics.length))))] || context.strands[0] || "As selected";
+  return `## Lesson ${slot.number} of ${total} — LESSON PLAN ${input.term.toUpperCase()} ${context.academicYear} · NO: ${slot.number}
+**${input.grade.toUpperCase()} ${input.subject.toUpperCase()}** · Week ${slot.week}, Period ${slot.period} of ${total} lessons
 
-**Date:** ________________  **Time:** ________________  **Duration:** ${duration} minutes  
-**Strand:** ${context.strands.join("; ") || "As selected"}  **Sub-strand / topic:** ${topic}  
+**DATE:** ________________  **TIME:** ________________  **ROLL:** ________________  
+**SCHOOL:** ${input.school && !/^your school$/i.test(input.school.trim()) ? input.school : "________________________________________"}  
+**TEACHER:** ${input.teacher && !/^your name$/i.test(input.teacher.trim()) ? input.teacher : "________________________________________"}  
+**Duration:** ${duration} minutes
+
+**STRAND:** ${strandName}  
+**SUB-STRAND:** ${topic}  
 **Next connection:** ${next}
 
-### Specific learning outcomes
+### LESSON LEARNING OUTCOMES
 By the end of the lesson, learners should be able to:
 ${outcomes(topic, profile.band).map((outcome, index) => `${index + 1}. ${outcome}.`).join("\n")}
 
-### Key inquiry question
+### KEY INQUIRY QUESTION(S) — Key inquiry question
 How can learners use or demonstrate ${topic.toLowerCase()} in a familiar home, school or community context?
 
 ### Success criteria
 Learners can use the key vocabulary accurately, complete the core task with the expected method or process, and explain or apply their answer using relevant evidence.
 
-### Core competencies, values and PCIs
-- **Core competencies:** ${context.competencies}
-- **Values / PCIs:** ${context.values}
+### CORE COMPETENCIES — Core competencies, values and PCIs
+- ${context.competencies.split(";").map(item => item.trim()).filter(Boolean).join("\n- ")}
+
+### VALUES
+- ${context.values.split(";").map(item => item.trim()).filter(Boolean).join("\n- ")}
+
+### PERTINENT & CONTEMPORARY ISSUES (PCIs)
+- Environmental, health, safety, inclusion and digital-citizenship links are addressed through the examples and tasks in this lesson; teacher to emphasise the PCI most relevant to ${topic.toLowerCase()}.
+
+### LINK TO OTHER LEARNING AREAS
+- Learners apply language, numeracy, digital and inquiry skills from other learning areas when explaining, recording and presenting their work on ${topic.toLowerCase()}.
 - **Approach / methodologies:** ${context.methods}
 - **Organisation:** ${profile.organisation}
 - **Language note:** ${profile.languageNote}
 
-### Learning resources
+### LEARNING RESOURCE(S)
 - **Textbook:** ${textbookReference(context)}
 - **Selected resources:** ${context.resources}
 - **Lesson-specific aids:** ${subject.resource}
 
-### Lesson organisation
+### ORGANISATION OF LEARNING — Lesson organisation
+
+Learners work individually, in pairs and in small groups as directed in each phase below.
+
+### LESSON DEVELOPMENT
 ${table(["Time / phase", "Teacher activity", "Learner activity", "Assessment evidence"], phaseRows)}
 
 ### Assessment
@@ -537,7 +564,11 @@ function lessonNotes(
   const topic = slot.topic;
   const topicWords = [...new Set(topic.toLowerCase().split(/[^a-z]+/).filter(word => word.length > 3))].slice(0, 4);
   const vocabulary = [...new Set([...topicWords, ...subject.vocabulary])].slice(0, 8);
-  return `## Lesson ${slot.number} of ${total} — Week ${slot.week}, Period ${slot.period}: ${titleCase(topic)}
+  const strandIndex = Math.min(Math.max(0, context.strands.length - 1), Math.max(0, Math.floor(context.topics.indexOf(topic) * Math.max(1, context.strands.length) / Math.max(1, context.topics.length))));
+  const strandName = context.strands[strandIndex] || "Foundation concepts";
+  const subIndex = Math.max(0, context.topics.indexOf(topic)) + 1;
+  return `## STRAND ${strandIndex + 1}: ${strandName.toUpperCase()}
+### ${strandIndex + 1}.${subIndex} ${titleCase(topic)} — Lesson ${slot.number} of ${total} (Week ${slot.week}, Period ${slot.period})
 
 **Learning area:** ${input.subject} · **Grade:** ${input.grade}${input.pathway ? ` · ${input.pathway} pathway` : ""} · **Term:** ${input.term}  
 **Textbook reference:** ${textbookReference(context)}
@@ -547,16 +578,16 @@ By the end of this lesson, learners should be able to:
 ${outcomes(topic, profile.band).map((outcome, index) => `${index + 1}. ${outcome}.`).join("\n")}
 
 ### Key vocabulary
-${vocabulary.map(word => `- **${word}** — use it accurately when explaining ${topic.toLowerCase()}; learners should say it, write it and use it in their own example.`).join("\n")}
+${table(["Word / phrase", "Meaning in this lesson", "Use it in a sentence about " + topic.toLowerCase()], vocabulary.map(word => [word, `A key term for explaining ${topic.toLowerCase()} accurately`, `Learners say it, write it, then use “${word}” in their own example.`]))}
 
 ### Notes
 **Key idea.** ${titleCase(topic)} is learned through a clear example, guided practice and application. Learners should be able to explain not only the answer but also the reason or evidence behind it. Connect the idea to a familiar Kenyan home, school or community example before introducing formal language.
 
 **Main explanation.**
-1. Identify the important features, parts or steps in ${topic.toLowerCase()} and name them using the key vocabulary.
-2. Explain each feature in a clear sequence, showing how the parts are connected.
-3. Distinguish the main idea from examples that look similar but are different.
-4. Connect the explanation to prior learning and to a practical use in everyday life.
+- Identify the important features, parts or steps in ${topic.toLowerCase()} and name them using the key vocabulary.
+- Explain each feature in a clear sequence, showing how the parts are connected.
+- Distinguish the main idea from examples that look similar but are different.
+- Connect the explanation to prior learning and to a practical use in everyday life.
 
 **Concept pathway.**
 \`\`\`
@@ -577,16 +608,25 @@ Ask while working: *What do we notice? What is the first step? Why is that step 
 ### Common misconceptions and correction
 ${subject.misconceptions(topic).map(item => `- ${item} Correct it with a counter-example, demonstration or guided practice, then ask learners to explain the corrected idea.`).join("\n")}
 
-### Summary
-${titleCase(topic)} can be explained through its meaning, important features and practical application. Learners should now be able to describe the concept, recognise a suitable example and use the knowledge in a related task. Refer back to ${textbookReference(context)} for the class textbook treatment.
+### Summary box
+> **Remember:** ${titleCase(topic)} — meaning: state the key idea in your own words · features/steps: name them in order · example: give one familiar Kenyan example · check: explain how you know your answer or conclusion is correct.
+>
+> Learners should now be able to describe the concept, recognise a suitable example and use the knowledge in a related task. Refer back to ${textbookReference(context)} for the class textbook treatment.
 
-### Check for understanding / short assessment
+### Questions and answers — Check for understanding / short assessment
 1. Explain ${topic.toLowerCase()} in your own words, using at least two key vocabulary words.
 2. State two important features, stages or rules involved.
 3. Give one relevant example from everyday life and explain how it demonstrates the concept.
 4. Apply the idea to a new question or situation.
 
 **Answer guide for the teacher:** Accept an alternative correct method where it meets the outcome. Look for accurate vocabulary, a logical sequence, observable evidence and increasing independence. Record the exact error or misconception rather than only a score.
+
+### Revision questions (with answer pointers)
+1. What is the key idea of ${topic.toLowerCase()}, stated in your own words? *(Pointer: definition plus the main feature — see Key idea and Main explanation above.)*
+2. List the features, stages or steps in the correct order. *(Pointer: the numbered sequence in Main explanation; order matters.)*
+3. Work through one new example and show every step. *(Pointer: follow the Worked / contextual example, then check the result.)*
+4. Which common misconception is most likely here, and how is it corrected? *(Pointer: ${subject.misconceptions(topic)[0]})*
+5. How is ${topic.toLowerCase()} used at home, at school or in the community? *(Pointer: one realistic application with evidence, not only an opinion.)*
 
 ### Homework / extension
 Write one original example, complete one additional question, or observe one real-life case of ${topic.toLowerCase()} and bring a short written or oral report to the next lesson. Provide a school-based alternative where home resources are limited.
@@ -627,7 +667,7 @@ export function generateLessonDocument(input: LessonEngineInput): string {
         : lessonPlan(input, context, slot, total, duration, profile, subject),
     )
     .join("\n---\n");
-  return header(input, context, isNotes, profile) + coverage + "\n" + lessons;
+  return header(input, context, isNotes, profile) + coverage + "\n" + lessons + "\n\n---\n\n_BY BRITECH · BRITECH EDU RESOURCES_\n";
 }
 
 export const isLessonDocumentType = (docType: string) => /lesson plans|lesson notes/i.test(docType);
