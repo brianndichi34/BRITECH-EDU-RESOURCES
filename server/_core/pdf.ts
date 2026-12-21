@@ -41,6 +41,8 @@ export function verifiedReceiptMarkdown(input: VerifiedReceiptInput): string {
     : "Verified";
   return [
     "## PAYMENT CONFIRMATION",
+    "PAYMENT STATUS: PAID · SUCCESSFULLY VERIFIED",
+    `AMOUNT PAID: KSh ${String(input.amountKes)}`,
     "| Receipt detail | Verified information |",
     "| --- | --- |",
     `| Receipt number | BR-${input.purchaseId} |`,
@@ -57,6 +59,7 @@ export function verifiedReceiptMarkdown(input: VerifiedReceiptInput): string {
     "Payment status: SUCCESSFULLY VERIFIED",
     "Payment method: Safaricom M-Pesa STK Push",
     "This receipt is generated from a successful server-verified payment record.",
+    "BRITECH ORIGINAL · Keep this receipt for your records.",
     "",
     "Thank you for choosing BRITECH EDU RESOURCES. Keep this receipt for your records.",
   ].join("\n");
@@ -150,6 +153,8 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
       commands.push("0.07 0.24 0.40 RG", "1.8 w", frameX + " " + frameY + " " + frameWidth + " " + frameHeight + " re S");
       commands.push("0.07 0.24 0.40 rg", frameX + " " + (pageHeight - 62) + " " + frameWidth + " 8 re f");
       commands.push("0.08 0.53 0.62 rg", frameX + " " + (pageHeight - 70) + " " + frameWidth + " 4 re f");
+      commands.push("0.91 0.70 0.32 rg", (pageWidth - margin - 116) + " " + (pageHeight - 58) + " 104 16 re f");
+      commands.push("0.04 0.17 0.29 rg", "BT", "/F2 7 Tf", (pageWidth - margin - 108) + " " + (pageHeight - 52) + " Td", "(" + pdfText("BRITECH ORIGINAL") + ") Tj", "ET");
     }
     if (options.variant !== "scheme") {
       commands.push("0.07 0.24 0.40 rg", "BT", "/F2 9 Tf", margin + " " + (pageHeight - 27) + " Td", "(" + pdfText("BRITECH EDU RESOURCES") + ") Tj", "ET");
@@ -192,12 +197,27 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
     }
     if (block.type === "paragraph") {
       const text = (block.bullet ? "- " : "") + block.text;
+      if (options.variant === "receipt" && /^AMOUNT PAID:/i.test(text)) {
+        if (y - 54 < bottomLimit) newPage();
+        commands.push("0.91 0.96 0.96 rg", margin + " " + (y - 42) + " " + contentWidth + " 42 re f");
+        commands.push("0.02 0.58 0.57 RG", "1.2 w", margin + " " + (y - 42) + " " + contentWidth + " 42 re S");
+        commands.push("0.04 0.17 0.29 rg", "BT", "/F2 15 Tf", (margin + 14) + " " + (y - 27) + " Td", "(" + pdfText(text) + ") Tj", "ET");
+        y -= 55;
+        continue;
+      }
+      if (options.variant === "receipt" && /^PAYMENT STATUS:/i.test(text)) {
+        if (y - 24 < bottomLimit) newPage();
+        commands.push("0.88 0.96 0.91 rg", margin + " " + (y - 17) + " 220 22 re f");
+        commands.push("0.08 0.43 0.27 rg", "BT", "/F2 8.5 Tf", (margin + 9) + " " + (y - 10) + " Td", "(" + pdfText(text) + ") Tj", "ET");
+        y -= 29;
+        continue;
+      }
       const lines = wrap(text, landscape ? 128 : 88);
       for (const line of lines) {
         if (y - 12 < bottomLimit) newPage();
         const centered = options.variant === "scheme" && line.length > 0 && line.toUpperCase() === line;
         const textX = centered ? Math.max(margin, (pageWidth - line.length * 8.3 * 0.52) / 2) : margin;
-        commands.push("0.12 0.16 0.21 rg", "BT", "/F1 8.3 Tf", textX + " " + y + " Td", "(" + pdfText(line) + ") Tj", "ET");
+        commands.push(options.variant === "receipt" ? "0.20 0.27 0.34 rg" : "0.12 0.16 0.21 rg", "BT", "/F1 8.3 Tf", textX + " " + y + " Td", "(" + pdfText(line) + ") Tj", "ET");
         y -= 12;
       }
       y -= 3;
@@ -214,7 +234,7 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
       const wrapped = cells.map((cell, index) => wrap(cell, Math.max(8, Math.floor(colWidths[index] / (fontSize * 0.53)))));
       const rowHeight = Math.max(22, Math.max(...wrapped.map(lines => lines.length)) * (fontSize + 3) + 10);
       if (y - rowHeight < bottomLimit) newPage();
-      if (isHeader) commands.push("0.88 0.93 0.97 rg", margin + " " + (y - rowHeight) + " " + contentWidth + " " + rowHeight + " re f");
+      if (isHeader) commands.push(options.variant === "receipt" ? "0.86 0.93 0.95 rg" : "0.88 0.93 0.97 rg", margin + " " + (y - rowHeight) + " " + contentWidth + " " + rowHeight + " re f");
       else if (zebra) commands.push("0.96 0.97 0.98 rg", margin + " " + (y - rowHeight) + " " + contentWidth + " " + rowHeight + " re f");
       commands.push("0.70 0.76 0.82 RG", "0.45 w");
       for (let c = 0; c <= columnCount; c++) {
@@ -226,7 +246,7 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
         const lines = wrapped[c];
         let textY = y - 10;
         for (const line of lines) {
-          commands.push(isHeader ? "0.07 0.24 0.40 rg" : "0.12 0.16 0.21 rg", "BT", (isHeader ? "/F2 " : "/F1 ") + fontSize + " Tf", (columnX(c) + 4) + " " + textY + " Td", "(" + pdfText(line) + ") Tj", "ET");
+          commands.push(isHeader ? (options.variant === "receipt" ? "0.02 0.36 0.39 rg" : "0.07 0.24 0.40 rg") : "0.12 0.16 0.21 rg", "BT", (isHeader ? "/F2 " : "/F1 ") + fontSize + " Tf", (columnX(c) + 4) + " " + textY + " Td", "(" + pdfText(line) + ") Tj", "ET");
           textY -= fontSize + 3;
         }
       }

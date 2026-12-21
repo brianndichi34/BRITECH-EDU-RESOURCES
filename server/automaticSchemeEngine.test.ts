@@ -161,4 +161,36 @@ describe("BRITECH Automatic Curriculum Engine", () => {
       additionalInstructions: "Selected strands: Scientific Investigation. Selected topics/sub-strands: Laboratory safety. Lessons per week: 2. Starting week: 1. Calendar dates: Week 1: Midterm break.",
     })).toThrow(/no teaching lessons were allocated/i);
   });
+
+  it("allocates more lesson time to broad and demanding curriculum topics", () => {
+    const result = generateAutomaticScheme({
+      ...baseInput,
+      weeks: 4,
+      subject: "Integrated Science",
+      additionalInstructions: [
+        "Selected strands: Scientific Investigation; Environment.",
+        "Selected topics/sub-strands: Safety; Investigating and evaluating environmental conservation through fieldwork.",
+        "Lessons per week: 2.",
+      ].join(" "),
+    });
+    const lessonRows = result.content.split("\n").filter(line => /^\| \d+ \| \d+ \|/.test(line));
+    const simpleCount = lessonRows.filter(line => line.includes("| Safety |")).length;
+    const demandingCount = lessonRows.filter(line => line.includes("Investigating and evaluating environmental conservation through fieldwork")).length;
+    expect(demandingCount).toBeGreaterThan(simpleCount);
+    expect(result.quality.checks.find(check => check.label === "Selected topics distributed by workload")?.passed).toBe(true);
+  });
+
+  it("keeps all selected sub-strands in scope when there are fewer lessons than topics", () => {
+    const result = generateAutomaticScheme({
+      ...baseInput,
+      weeks: 1,
+      subject: "Integrated Science",
+      additionalInstructions: "Selected strands: Scientific Investigation; Living Things. Selected topics/sub-strands: Laboratory safety; Scientific tools; Classification of living things; Habitats. Lessons per week: 2.",
+    });
+    for (const topic of ["Laboratory safety", "Scientific tools", "Classification of living things", "Habitats"]) {
+      expect(result.content).toContain(topic);
+    }
+    expect(result.quality.checks.find(check => check.label === "Selected topics distributed by workload")?.passed).toBe(true);
+  });
+
 });

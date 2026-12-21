@@ -73,3 +73,43 @@ export function isRestorableSelection(input: {
   if (!grades || !grades.includes(input.grade)) return false;
   return input.subjectList.includes(input.subject);
 }
+
+export type NormalizedTermDates = {
+  start: string;
+  end: string;
+  error: string | null;
+  /** True when the missing date was derived from the teaching weeks. */
+  derived: boolean;
+  message: string;
+};
+
+const isoDate = (date: Date) => date.toISOString().slice(0, 10);
+
+/**
+ * Term dates must never dead-end generation. Both blank is fine; both set
+ * (valid order) is fine; only one set is completed from the teaching-week
+ * count instead of blocking. Invalid/reversed pairs still error, inline
+ * where the fields are. Restored drafts/preferences go through this too,
+ * so a half-set pair cannot be resurrected.
+ */
+export function normalizeTermDates(termStartDate: string, termEndDate: string, weeks: number): NormalizedTermDates {
+  const start = (termStartDate ?? "").trim();
+  const end = (termEndDate ?? "").trim();
+  const spanDays = Math.max(1, Math.min(52, Number.isInteger(weeks) && weeks > 0 ? weeks : 12)) * 7 - 1;
+  if (!start && !end) return { start: "", end: "", error: null, derived: false, message: "Term dates are optional — leave both blank, or set the start date and BRITECH will work out the end date." };
+  const startDate = start ? new Date(`${start}T00:00:00Z`) : null;
+  const endDate = end ? new Date(`${end}T00:00:00Z`) : null;
+  if ((start && Number.isNaN(startDate!.getTime())) || (end && Number.isNaN(endDate!.getTime())))
+    return { start: "", end: "", error: "Check the term dates — one of them is not a valid date. Clear both dates or pick valid dates to continue.", derived: false, message: "" };
+  if (startDate && endDate) {
+    if (endDate < startDate)
+      return { start, end, error: "Term end date cannot be earlier than the start date. Fix the dates here, or clear both to generate without term dates.", derived: false, message: "" };
+    return { start, end, error: null, derived: false, message: "" };
+  }
+  if (startDate) {
+    const derivedEnd = isoDate(new Date(startDate.getTime() + spanDays * 86400000));
+    return { start, end: derivedEnd, error: null, derived: true, message: `Term end date set automatically to ${derivedEnd} from your ${spanDays + 1}-day teaching period. You can change or clear both dates.` };
+  }
+  const derivedStart = isoDate(new Date(endDate!.getTime() - spanDays * 86400000));
+  return { start: derivedStart, end, error: null, derived: true, message: `Term start date set automatically to ${derivedStart} from your ${spanDays + 1}-day teaching period. You can change or clear both dates.` };
+}
