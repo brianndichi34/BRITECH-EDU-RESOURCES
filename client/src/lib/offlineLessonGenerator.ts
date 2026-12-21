@@ -1,4 +1,5 @@
 import { generateLessonDocument } from "@shared/lessonEngine";
+import { generateAssessmentDocument, isAssessmentDocumentType } from "@shared/assessmentEngine";
 
 export type OfflineLessonInput = {
   pathway?: string;
@@ -90,7 +91,7 @@ function documentHeader(input: OfflineLessonInput, topics: string[], engineName:
   const breakSection = breaks.length
     ? `\n## Term breaks and interruptions\n${breaks.map(item => `- ${item}`).join("\n")}\n\nThe break weeks above are excluded from normal lesson delivery and should be used for the stated interruption only.\n`
     : "\n## Term breaks and interruptions\n- No breaks or interruptions were selected for this document.\n";
-  return `# ${input.docType}: ${titleCase(topics[0] || input.subject)}\n\n**School:** ${input.school && !/^your school$/i.test(input.school.trim()) ? input.school : "________________"}  \n**Teacher:** ${input.teacher && !/^your name$/i.test(input.teacher.trim()) ? input.teacher : "________________"}  \n**Level / Grade:** ${input.level} · ${input.grade}  \n**Learning area:** ${input.subject}  \n**Term:** ${input.term}  \n**Academic year:** ${input.additionalInstructions.match(/Academic year:\s*(\d{4})/i)?.[1] || new Date().getFullYear()}  \n**Focus:** ${topicLabel(topics)}\n\n> ${engineName}. This editable BRITECH draft uses the selected curriculum context and should be checked against the current KICD design and school policy before use.\n${breakSection}`;
+  return `# ${input.docType.toUpperCase()} — BY BRITECH\n## ${input.grade.toUpperCase()} ${input.subject.toUpperCase()} · ${input.term.toUpperCase()}\n### ${input.docType}: ${titleCase(topics[0] || input.subject)}\n\n**School:** ${input.school && !/^your school$/i.test(input.school.trim()) ? input.school : "________________"}  \n**Teacher:** ${input.teacher && !/^your name$/i.test(input.teacher.trim()) ? input.teacher : "________________"}  \n**Level / Grade:** ${input.level} · ${input.grade}  \n**Learning area:** ${input.subject}  \n**Term:** ${input.term}  \n**Academic year:** ${input.additionalInstructions.match(/Academic year:\s*(\d{4})/i)?.[1] || new Date().getFullYear()}  \n**Focus:** ${topicLabel(topics)}\n\n> ${engineName}. This editable BRITECH draft uses the selected curriculum context and should be checked against the current KICD design and school policy before use.\n${breakSection}`;
 }
 
 function parseBreakWeeks(details: string): Set<number> {
@@ -188,6 +189,9 @@ export function generateOfflineLessonResource(input: OfflineLessonInput): string
  */
 export function generateOfflineDocumentResource(input: OfflineLessonInput): string {
   if (/lesson plans|lesson notes/i.test(input.docType)) return generateOfflineLessonResource(input);
+  // CATs, KNEC-format exams, marking schemes and past-paper-style
+  // practice have their own deterministic assessment engine.
+  if (isAssessmentDocumentType(input.docType)) return generateAssessmentDocument(input);
   const topics = findTopics(input.additionalInstructions, input.subject);
   const weeks = boundedWeeks(input.weeks);
   const focus = topicLabel(topics);
