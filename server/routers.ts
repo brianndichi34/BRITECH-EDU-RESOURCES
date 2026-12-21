@@ -182,6 +182,20 @@ export const appRouter = router({
       const pdf = createPdfBuffer(purchasedDocumentPdfOptions(document));
       return { fileName: safePdfFileName(document.title), contentBase64: pdf.toString("base64"), mimeType: "application/pdf" as const };
     }),
+    // Admin-only free download: adminProcedure rejects non-admins server-side,
+    // and the explicit adminFree flag must be set by the admin toggle.
+    downloadAdminFreePdf: adminProcedure.input(z.object({
+      adminFree: z.literal(true),
+      documentType: z.string().min(1).max(100),
+      title: z.string().min(1).max(255),
+      grade: z.string().max(20).optional(),
+      subject: z.string().max(100).optional(),
+      content: z.string().min(1).max(100000),
+    })).mutation(({ input, ctx }) => {
+      if (ctx.user.role !== "admin") throw new Error("Admin free download is available to administrators only.");
+      const pdf = createPdfBuffer(purchasedDocumentPdfOptions({ documentType: input.documentType, title: input.title, grade: input.grade, subject: input.subject, content: input.content }));
+      return { fileName: safePdfFileName(input.title), contentBase64: pdf.toString("base64"), mimeType: "application/pdf" as const, adminFree: true as const };
+    }),
     downloadReceiptPdf: publicProcedure.input(z.object({ purchaseId: z.number().int().positive(), checkoutRequestId: z.string().min(10).max(120) })).mutation(async ({ input }) => {
       const payment = await getPurchaseStatus(input.purchaseId, input.checkoutRequestId);
       if (!payment || payment.status !== "success") throw new Error("Your receipt is available after M-Pesa payment verification.");

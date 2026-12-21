@@ -501,6 +501,16 @@ export async function getPurchaseDownload(purchaseId: number) {
   return row?.purchase.status === "success" ? row : undefined;
 }
 
+export const DEFAULT_PRICED_DOCUMENT_TYPES = [
+  "Schemes of Work", "Lesson Plans", "Lesson Notes", "Records of Work", "Assessment Tools",
+  "CATs", "CATs & Exams", "Marking Schemes", "KNEC Past Paper Practice", "Question Banks",
+  "Assessment Rubrics", "Learner Progress Reports", "Individual Support Plans", "Remedial Teaching Plans",
+  "Enrichment Activities", "Practical Activity Guides", "Project-Based Learning Guides", "CBE Assessment Records",
+  "Teacher PD Plans", "Departmental Work Plans", "Termly Teaching Reports", "Annual Teaching Plans", "Timetables",
+  "Homework & Revision", "Resource Lists", "Intervention Reports", "Co-curricular Plans", "Attendance Registers",
+  "Reflection Journals", "Observation Forms", "Classroom Observation Reports", "Teacher Professional Portfolio",
+] as const;
+
 let defaultPricingReady: Promise<void> | null = null;
 async function ensureDefaultPricing() {
   if (!defaultPricingReady) {
@@ -509,6 +519,14 @@ async function ensureDefaultPricing() {
       await ensureSiteSettingsSchema();
       const activePool = getPool();
       if (!activePool) return;
+      // Seed every admin-priced document type (incl. CATs / KNEC practice)
+      // so admin can set its price/activate it; existing admin prices win.
+      for (const documentType of DEFAULT_PRICED_DOCUMENT_TYPES) {
+        await activePool.query(
+          `INSERT INTO "pricing" ("documentType", "amountKes", "isActive") VALUES ($1, '2', true) ON CONFLICT ("documentType") DO NOTHING`,
+          [documentType]
+        );
+      }
       const marker = await activePool.query(`SELECT "key" FROM "site_settings" WHERE "key" = $1 LIMIT 1`, ["pricing_default_kes_2_v1"]);
       if (marker.rows.length) return;
       // One-time migration: set every existing document category to the new KSh 2 default.
