@@ -1,5 +1,6 @@
 import { generateTeachingDocument as generateBase, type TeachingDocumentInput } from "./aiProviders";
 import { generateAutomaticScheme } from "./automaticSchemeEngine";
+import { cleanLearningResourcesCell, sanitizeGeneratedContent } from "../../shared/schemeContent";
 
 type QualityCheck = { label: string; passed: boolean; detail: string };
 
@@ -10,7 +11,7 @@ const genericAidLabels = new Set([
 ]);
 
 function conciseAidCell(value: string): string {
-  const candidates = value
+  const candidates = cleanLearningResourcesCell(value)
     .replace(/<br\s*\/?\s*>/gi, ";")
     .replace(/<[^>]*>/g, " ")
     .replace(/\*\*/g, "")
@@ -22,14 +23,14 @@ function conciseAidCell(value: string): string {
     if (!normalized || genericAidLabels.has(normalized)) return false;
     if (/\b(?:teacher|learners? will|use this|used to|to help|to support|for teaching|for demonstrating|prepare|display|explain|encourage|where appropriate|as needed|if available|select|ensure|should be|may include|such as|for example|e g)\b/i.test(item)) return false;
     if (/\b(?:general|various|relevant|appropriate|available)\s+(?:teaching|learning|classroom)?\s*(?:aids?|resources?|materials?)\b/i.test(item)) return false;
-    return item.length <= 100;
+    return item.length <= 140;
   });
-  return [...new Set(kept)].slice(0, 4).join("; ").slice(0, 180);
+  return [...new Set(kept)].slice(0, 6).join("; ").slice(0, 260);
 }
 
 /** Enforces short, lesson-specific aids and keeps planned teacher remarks empty in scheme tables. */
 export function enforceConciseSchemeColumns(content: string): string {
-  const lines = content.split("\n");
+  const lines = sanitizeGeneratedContent(content).split("\n");
   let resourceIndex = -1;
   let remarksIndex = -1;
   let insideTable = false;
@@ -93,10 +94,11 @@ function inspectDocument(input: TeachingDocumentInput, content: string): Quality
       { label: "Exact ten-column scheme layout", passed: content.includes(expectedHeader), detail: "The ten required columns appear in the correct order" },
       { label: "Standard lesson objective wording", passed: /by the end of the lesson, the learner should be able to:/i.test(text), detail: "Objectives use the required learner-centred wording" },
       { label: "Blank teacher remarks", passed: hasBlankRemarks, detail: "Every lesson REMARKS cell is empty" },
+      { label: "No internal planning metadata in scheme", passed: !/auto-selected textbook pages|teacher-supplied reference|verified textbook reference data|page-matching guidance|in every lesson\/week row,? cite/i.test(content), detail: "Only clean resources reach preview and downloads" },
       { label: "Detailed lesson-specific Learning Resources", passed: tableRows.filter(line => /^\s*\|/.test(line)).slice(2).filter(line => !/\|\s*\|\s*$/.test(line)).every(line => {
         const cells = line.trim().slice(1, -1).split("|");
         const resources = (cells[7] || "").trim();
-        return resources.length >= 8 && resources.length <= 240 && !/\b(?:teacher|learners? will|to help|to support|prepare|display|where appropriate|as needed|if available|such as|for example)\b/i.test(resources);
+        return resources.length >= 8 && resources.length <= 280 && !/\b(?:teacher|learners? will|to help|to support|prepare|display|where appropriate|as needed|if available|such as|for example)\b/i.test(resources);
       }), detail: "Every teaching lesson lists concrete resource details without instructions or filler" },
     );
   } else if (type.includes("lesson plan")) {
@@ -130,7 +132,7 @@ function criticalFailures(input: TeachingDocumentInput, checks: QualityCheck[]) 
 
 export async function generateQualityTeachingDocument(input: TeachingDocumentInput) {
   const first = await generateBase(input);
-  let content = input.docType.toLowerCase().includes("scheme") ? enforceConciseSchemeColumns(first.content) : first.content;
+  let content = input.docType.toLowerCase().includes("scheme") ? enforceConciseSchemeColumns(first.content) : sanitizeGeneratedContent(first.content);
   let provider = first.provider;
   let model = first.model;
   let checks = inspectDocument(input, content);
@@ -149,7 +151,7 @@ export async function generateQualityTeachingDocument(input: TeachingDocumentInp
       ...input,
       additionalInstructions: [input.additionalInstructions, repairInstructions].filter(Boolean).join("\n\n").slice(0, 4000),
     });
-    const secondContent = input.docType.toLowerCase().includes("scheme") ? enforceConciseSchemeColumns(second.content) : second.content;
+    const secondContent = input.docType.toLowerCase().includes("scheme") ? enforceConciseSchemeColumns(second.content) : sanitizeGeneratedContent(second.content);
     const secondChecks = inspectDocument(input, secondContent);
     if (criticalFailures(input, secondChecks).length < failures.length || second.content.length > content.length) {
       content = secondContent;

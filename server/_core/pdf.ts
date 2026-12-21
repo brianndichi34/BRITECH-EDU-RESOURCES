@@ -1,3 +1,4 @@
+import { sanitizeGeneratedContent } from "../../shared/schemeContent";
 export type PdfOptions = { title: string; subtitle?: string; content: string; orientation?: "portrait" | "landscape"; variant?: "standard" | "receipt" | "scheme" };
 
 export type PurchaseDocumentPdfInput = {
@@ -183,7 +184,7 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
   const newPage = () => { finishPage(); startPage(pages.length + 1); };
 
   startPage(0);
-  const blocks = parseBlocks(options.content);
+  const blocks = parseBlocks(sanitizeGeneratedContent(options.content));
   for (const block of blocks) {
     if (block.type === "heading") {
       const size = block.level === 1 ? 12 : block.level === 2 ? 10.5 : 9.5;
