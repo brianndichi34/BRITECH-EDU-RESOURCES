@@ -122,7 +122,28 @@ export type TextbookPageValidation = {
   /** True when a page reference (or contents for auto-matching) is required. */
   pageRequired: boolean;
   error?: string;
+  /** Canonical form to persist, e.g. "pp. 34–38" for "pp. 34-38"/"34 to 38". */
+  normalizedValue: string;
 };
+
+/**
+ * Canonicalise a teacher-typed page reference. Plain hyphen, en dash, em
+ * dash, tilde and "to" range separators (with any spacing) all become an
+ * en dash, and "pp 34" / "pages 34" become "pp. 34". Teachers type the
+ * plain hyphen on phone keyboards, so it must persist exactly like the
+ * en-dash form instead of being dropped.
+ */
+export function normalizeTextbookPageReference(value: string): string {
+  return (value ?? "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/\bpages?\s+(?=\d)/gi, "pp. ")
+    .replace(/\bpp\.?\s*(?=\d)/gi, "pp. ")
+    .replace(/\bp\.?\s*(?=\d)/gi, "p. ")
+    .replace(/(\d{1,4})\s*(?:[-\u2013\u2014~]|\bto\b)\s*(\d{1,4})/gi, "$1\u2013$2")
+    .replace(/\s*([,;])\s*/g, "$1 ")
+    .trim();
+}
 
 /**
  * "Required page" rule: once a teacher selects or adds a textbook, the
@@ -142,7 +163,7 @@ export function validateTextbookPageReference(input: {
   const hasBook =
     input.selectedTextbooks.some(title => title.trim()) ||
     parseTeacherAddedTextbooks(input.additionalTextbooks ?? "").length > 0;
-  const pages = input.textbookPages.trim();
+  const pages = normalizeTextbookPageReference(input.textbookPages);
   const hasContents = Boolean(input.textbookTocText?.trim());
 
   if (pages) {
@@ -150,10 +171,11 @@ export function validateTextbookPageReference(input: {
     // A bare unit/chapter number is not a page reference.
     const withoutUnit = pages.replace(/\b(?:unit|chapter|topic|strand)\s*\d+/gi, "");
     const pageNumbers = [...withoutUnit.matchAll(/\d{1,4}/g)].map(match => Number(match[0]));
-    if (!pageNumbers.length || pageNumbers.some(page => page < 1)) {
+    if (!pageNumbers.length || pageNumbers.some(page => page < 1) || /(?:[-\u2013\u2014~]|\bto)\s*$/i.test(pages)) {
       return {
         ok: false,
         pageRequired: hasBook,
+        normalizedValue: pages,
         error: "Enter the required textbook page(s), for example pp. 34–38 or p. 12.",
       };
     }
@@ -162,22 +184,24 @@ export function validateTextbookPageReference(input: {
       return {
         ok: false,
         pageRequired: hasBook,
+        normalizedValue: pages,
         error: `The required page range ${range[1]}–${range[2]} ends before it starts. Check the printed pages in your textbook.`,
       };
     }
     void numbers;
-    return { ok: true, pageRequired: hasBook };
+    return { ok: true, pageRequired: hasBook, normalizedValue: pages };
   }
 
   if (hasBook && !hasContents) {
     return {
       ok: false,
       pageRequired: true,
+      normalizedValue: "",
       error:
         "Required page: you selected a textbook, so enter its printed page(s) for this topic (e.g. pp. 34–38), or paste/upload the book's table of contents so pages can be auto-matched. BRITECH never guesses page numbers.",
     };
   }
-  return { ok: true, pageRequired: hasBook };
+  return { ok: true, pageRequired: hasBook, normalizedValue: "" };
 }
 
 /**
@@ -233,13 +257,13 @@ export function parseTextbookToc(text: string): TextbookTocEntry[] {
     .map((line): TextbookTocEntry | null => {
       const parts = line.split("|").map(part => part.trim());
       if (parts.length >= 3) {
-        const pages = parts[parts.length - 1].replace(/^(?:pp?\.?|pages?)\s*/i, "").trim();
+        const pages = normalizeTextbookPageReference(parts[parts.length - 1].replace(/^(?:pp?\.?|pages?)\s*/i, "").trim());
         if (!/^\d+(?:\s*[-–—]\s*\d+)?(?:\s*,\s*\d+(?:\s*[-–—]\s*\d+)?)*$/.test(pages)) return null;
         return { chapter: parts[0], topic: parts.slice(1, -1).join(" — "), pages };
       }
-      const dotted = line.match(/^(.*?)[\s.·…]{2,}(?:pp?\.?\s*)?(\d+(?:\s*[-–—]\s*\d+)?)$/i);
+      const dotted = line.match(/^(.*?)[\s.·…]{2,}(?:pp?\.?\s*)?(\d+(?:\s*(?:[-–—]|to)\s*\d+)?)$/i);
       if (dotted && dotted[1].trim()) {
-        return { chapter: "", topic: dotted[1].replace(/[\s.]+$/, "").trim(), pages: dotted[2].replace(/\s+/g, "") };
+        return { chapter: "", topic: dotted[1].replace(/[\s.]+$/, "").trim(), pages: normalizeTextbookPageReference(dotted[2]) };
       }
       return null;
     })
@@ -297,9 +321,10 @@ export function autoTextbookPage(input: {
     for (const topic of topics) {
       const entry = matchTextbookTocEntry(topic, entries);
       if (entry) {
+        const pages = normalizeTextbookPageReference(entry.pages);
         return {
-          label: entry.chapter ? `${entry.chapter}: ${entry.topic}, pp. ${entry.pages}` : `pp. ${entry.pages}`,
-          pages: entry.pages,
+          label: entry.chapter ? `${entry.chapter}: ${entry.topic}, pp. ${pages}` : `pp. ${pages}`,
+          pages,
           chapter: entry.chapter,
           topic: entry.topic,
           bookTitle: input.book?.title ?? input.bookTitle ?? "",
@@ -325,8 +350,19 @@ export function resolveAutoInsertedPage(input: {
   autoInsertedValue: string;
   manualOverride: boolean;
   selectionChanged: boolean;
+  /**
+   * True only when the book/grade/subject changed. A topic-only change
+   * (teacher picks strands after typing the page in Details) must not
+   * wipe a manually entered page. Defaults to `selectionChanged` for
+   * callers that do not distinguish the two.
+   */
+  bookSelectionChanged?: boolean;
 }): { value: string; autoInsertedValue: string; manualOverride: boolean } {
-  if (input.selectionChanged) {
+  const bookSelectionChanged = input.bookSelectionChanged ?? input.selectionChanged;
+  if (input.manualOverride && input.currentValue.trim() && !bookSelectionChanged) {
+    return { value: normalizeTextbookPageReference(input.currentValue), autoInsertedValue: input.autoInsertedValue, manualOverride: true };
+  }
+  if (bookSelectionChanged) {
     return { value: input.autoLabel ?? "", autoInsertedValue: input.autoLabel ?? "", manualOverride: false };
   }
   if (input.manualOverride) {
