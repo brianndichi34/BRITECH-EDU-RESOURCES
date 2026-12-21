@@ -116,3 +116,11 @@ Paid teaching resources are exported as genuine PDF 1.4 files rather than HTML f
 9. Sanitised, descriptive .pdf filenames.
 
 The paid download endpoint checks the purchase and checkout request before returning PDF bytes. The browser downloads the file with the application/pdf MIME type; successful payment continues to trigger the automatic download flow. Purchase emails attach the verified receipt as PDF and, when the administrator has enabled document delivery, attach the purchased teaching resource as PDF too. The preview no longer offers a misleading TXT export as the main download option.
+
+## Primary and Senior School reference books, pathways and automatic pages
+
+Reference-book selection covers Pre-Primary, Primary, Junior and Senior School. The embedded catalogue lists KICD-approved KLB titles (Skillgrow PP1–PP2, Visionary Grades 1–6, Excelling Senior Grades 10–11, per the KLB 2026 price list); teachers can also add the exact title/edition their school uses, which is never labelled KICD-approved and never blocks generation (e.g. Grade 12). Confirm current approved editions via the [KICD approved course materials catalogue](https://kicd.ac.ke/cbc-materials/approved-cbc-course-materials/).
+
+When a reference book is selected, the required page is auto-inserted from that book's table of contents (catalogue contents data where available, otherwise the contents the teacher pastes/uploads), matched to the selected strand/sub-strand/topic. It updates when the book, grade, pathway, learning area or topic changes; a manual edit is kept until the selection changes. Where no sourced page data exists the UI says so and manual entry remains — page numbers are never guessed.
+
+Senior School requires a pathway (STEM, Social Sciences, or Arts and Sports Science); subject-combination eligibility is not validated. Term dates are optional and never block generation: one date derives the other from the teaching weeks. Manual strand/sub-strand selection always wins over automatic term coverage.
