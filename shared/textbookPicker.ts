@@ -10,6 +10,8 @@
  */
 
 export type TextbookCatalogEntry = {
+  /** Sourced table-of-contents page data, when a verifiable source exists. */
+  contents?: Array<{ chapter: string; topic: string; pages: string }>;
   grade: string;
   subject: string;
   title: string;
@@ -207,4 +209,134 @@ export function pruneTextbookSelection<T extends TextbookCatalogEntry>(
 ): string[] {
   const valid = new Set(filterTextbooks(catalog, { grade, learningAreas }).map(book => book.title));
   return selectedTitles.filter(title => valid.has(title));
+}
+
+/**
+ * Automatic page insertion.
+ *
+ * When a reference book is selected, the required-page field is filled
+ * automatically from that book's table of contents: either contents data
+ * embedded in the catalogue entry (`contents`, only ever added from a
+ * verifiable published source) or the contents the teacher pasted/uploaded
+ * for the first selected book. Pages are matched to the selected
+ * strand/sub-strand/topic. If neither source has a page for the topic, no
+ * page is invented: the field stays manual and the UI says so.
+ */
+export type TextbookTocEntry = { chapter: string; topic: string; pages: string };
+
+/** Parse contents lines: "Unit 1 | Laboratory safety | 12-14" or "Fractions .... 59-64". */
+export function parseTextbookToc(text: string): TextbookTocEntry[] {
+  return text
+    .split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(Boolean)
+    .map((line): TextbookTocEntry | null => {
+      const parts = line.split("|").map(part => part.trim());
+      if (parts.length >= 3) {
+        const pages = parts[parts.length - 1].replace(/^(?:pp?\.?|pages?)\s*/i, "").trim();
+        if (!/^\d+(?:\s*[-–—]\s*\d+)?(?:\s*,\s*\d+(?:\s*[-–—]\s*\d+)?)*$/.test(pages)) return null;
+        return { chapter: parts[0], topic: parts.slice(1, -1).join(" — "), pages };
+      }
+      const dotted = line.match(/^(.*?)[\s.·…]{2,}(?:pp?\.?\s*)?(\d+(?:\s*[-–—]\s*\d+)?)$/i);
+      if (dotted && dotted[1].trim()) {
+        return { chapter: "", topic: dotted[1].replace(/[\s.]+$/, "").trim(), pages: dotted[2].replace(/\s+/g, "") };
+      }
+      return null;
+    })
+    .filter((entry): entry is TextbookTocEntry => Boolean(entry));
+}
+
+export function matchTextbookTocEntry(topic: string, entries: readonly TextbookTocEntry[]): TextbookTocEntry | undefined {
+  const ignored = new Set(["and", "the", "of", "in", "to", "for", "with", "an", "a", "introduction"]);
+  const target = normalizeBookLabel(topic);
+  const targetWords = target.split(" ").filter(word => word.length > 2 && !ignored.has(word));
+  if (!targetWords.length) return undefined;
+  const ranked = entries
+    .map(entry => {
+      const label = normalizeBookLabel(entry.topic);
+      const words = new Set(normalizeBookLabel(`${entry.chapter} ${entry.topic}`).split(" ").filter(word => word.length > 2 && !ignored.has(word)));
+      const overlap = targetWords.filter(word => words.has(word)).length;
+      const score = label && (label.includes(target) || target.includes(label)) ? 1 : overlap / targetWords.length;
+      return { entry, score };
+    })
+    .filter(item => item.score >= (targetWords.length === 1 ? 1 : 0.6))
+    .sort((a, b) => b.score - a.score);
+  if (!ranked.length) return undefined;
+  if (ranked.length > 1 && ranked[0].score === ranked[1].score && ranked[0].entry.pages !== ranked[1].entry.pages) return undefined;
+  return ranked[0].entry;
+}
+
+export type AutoTextbookPage = {
+  /** Value inserted into the required-page field, e.g. "pp. 12-14". */
+  label: string;
+  pages: string;
+  chapter: string;
+  topic: string;
+  bookTitle: string;
+  source: "catalogue" | "teacher-contents";
+};
+
+/**
+ * Find the page for the first selected topic that the selected book's
+ * contents covers. Returns null when there is no sourced page data —
+ * callers must not fabricate one.
+ */
+export function autoTextbookPage(input: {
+  book?: (TextbookCatalogEntry & { contents?: TextbookTocEntry[] }) | null;
+  bookTitle?: string;
+  teacherTocText?: string;
+  topics: string[];
+}): AutoTextbookPage | null {
+  const topics = input.topics.map(topic => topic.trim()).filter(Boolean);
+  if (!topics.length) return null;
+  const sources: Array<{ entries: TextbookTocEntry[]; source: AutoTextbookPage["source"] }> = [];
+  if (input.book?.contents?.length) sources.push({ entries: input.book.contents, source: "catalogue" });
+  const teacherEntries = parseTextbookToc(input.teacherTocText ?? "");
+  if (teacherEntries.length) sources.push({ entries: teacherEntries, source: "teacher-contents" });
+  for (const { entries, source } of sources) {
+    for (const topic of topics) {
+      const entry = matchTextbookTocEntry(topic, entries);
+      if (entry) {
+        return {
+          label: entry.chapter ? `${entry.chapter}: ${entry.topic}, pp. ${entry.pages}` : `pp. ${entry.pages}`,
+          pages: entry.pages,
+          chapter: entry.chapter,
+          topic: entry.topic,
+          bookTitle: input.book?.title ?? input.bookTitle ?? "",
+          source,
+        };
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Required-page field state machine. A manual edit is respected until the
+ * selection (book/grade/pathway/area/strand/topic) changes; then the page
+ * is re-inserted from the new selection's contents, or cleared if the new
+ * selection has no sourced page (a stale page from another book/topic
+ * must never carry over).
+ */
+export function resolveAutoInsertedPage(input: {
+  currentValue: string;
+  autoLabel: string | null;
+  /** Last value BRITECH auto-inserted, "" if none. */
+  autoInsertedValue: string;
+  manualOverride: boolean;
+  selectionChanged: boolean;
+}): { value: string; autoInsertedValue: string; manualOverride: boolean } {
+  if (input.selectionChanged) {
+    return { value: input.autoLabel ?? "", autoInsertedValue: input.autoLabel ?? "", manualOverride: false };
+  }
+  if (input.manualOverride) {
+    return { value: input.currentValue, autoInsertedValue: input.autoInsertedValue, manualOverride: true };
+  }
+  if (input.autoLabel) {
+    return { value: input.autoLabel, autoInsertedValue: input.autoLabel, manualOverride: false };
+  }
+  if (input.autoInsertedValue && input.currentValue === input.autoInsertedValue) {
+    return { value: "", autoInsertedValue: "", manualOverride: false };
+  }
+  return { value: input.currentValue, autoInsertedValue: input.autoInsertedValue, manualOverride: false };
 }
