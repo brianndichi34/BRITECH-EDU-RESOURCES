@@ -36,11 +36,11 @@ describe("built-in Lesson Notes generation", () => {
     });
 
     expect(result.provider).toBe("Built-in free document generator");
-    expect(result.content).toContain("**Topic:** Integers");
-    expect(result.content).toContain("## Teaching notes");
-    expect(result.content).toContain("Worked or contextual example");
-    expect(result.content).toContain("## Learner activity");
-    expect(result.content).toContain("## Short assessment");
+    expect(result.content).toMatch(/Integers/);
+    expect(result.content).toContain("BRITECH Lesson Engine");
+    expect(result.content).toContain("Worked / contextual example");
+    expect(result.content).toContain("### Learner activity");
+    expect(result.content).toContain("Check for understanding / short assessment");
     expect(result.content).toMatch(/number|calculation|operation/i);
     expect(result.content).not.toMatch(/Definition to be completed|Insert content here|Record misconceptions observed/);
     expect(result.content.trim().split(/\s+/).length).toBeGreaterThan(160);
