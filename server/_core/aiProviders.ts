@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { recordDiagnostic } from "./diagnostics";
 import { generateAutomaticScheme } from "./automaticSchemeEngine";
+import { generateLessonDocument, isLessonDocumentType } from "@shared/lessonEngine";
 
 const inputSchema = z.object({
   level: z.string().min(1).max(50), grade: z.string().min(1).max(30),
@@ -12,9 +13,9 @@ const inputSchema = z.object({
 export type TeachingDocumentInput = z.infer<typeof inputSchema>;
 
 const guidance: Record<string,string> = {
-  "Schemes of Work": "Create a professional week-by-week AND lesson-by-lesson CBE scheme. Use exactly these ten columns in this order: WK; LSN; STRAND; SUB-STRAND; OBJECTIVES; ACTIVITIES; KEY INQUIRY Q.; T/L AIDS; ASSESSMENT; REMARKS. Integrate relevant competencies, PCIs and values naturally in lesson activities instead of adding extra table columns. Distribute all stated curriculum scope across the actual teaching weeks and lessons, not one generic row per week. Include term particulars, lesson allocation, school calendar/breaks, curriculum coverage summary and inclusion/differentiation. Keep every REMARKS cell completely blank for the teacher to complete after teaching.",
-  "Lesson Plans": "Create a complete lesson plan with lesson details, specific learning outcomes, success criteria, resources, introduction, timed learning activities, differentiation, assessment for learning, closure, and teacher reflection.",
-  "Lesson Notes": "Create structured teacher notes with key vocabulary, accurate explanations, worked examples, learner activities, misconceptions, checks for understanding, and a short assessment."
+  "Schemes of Work": "Create a professional week-by-week AND lesson-by-lesson CBE scheme. Use exactly these ten columns in this order: WK; LSN; STRAND; SUB-STRAND; OBJECTIVES; ACTIVITIES; KEY INQUIRY Q.; Learning Resources; ASSESSMENT; REMARKS. Integrate relevant competencies, PCIs and values naturally in lesson activities instead of adding extra table columns. Distribute all stated curriculum scope across the actual teaching weeks and lessons, not one generic row per week. Include term particulars, lesson allocation, school calendar/breaks, curriculum coverage summary and inclusion/differentiation. Keep every REMARKS cell completely blank for the teacher to complete after teaching.",
+  "Lesson Plans": "Create a complete Kenya CBE lesson plan for the selected level (Pre-Primary, Primary, Junior or Senior School pathway): lesson details, strand/sub-strand, specific learning outcomes, key inquiry question, core competencies, values and PCIs, success criteria, learning resources including the exact selected textbook and its required page(s) where supplied (never invent pages), introduction, timed lesson development, application, conclusion, differentiation/inclusion, assessment for/as learning, and teacher reflection.",
+  "Lesson Notes": "Create structured Kenya CBE lesson notes for the selected level/pathway: learning outcomes, key vocabulary, sequenced accurate explanations, a worked/contextual example, learner activity, common misconceptions and correction, summary, check for understanding with an answer guide, and homework/extension. Cite the exact selected textbook and required page(s) where supplied; never invent textbook pages or present teacher-developed outcomes as official KICD quotations."
 };
 const grade8IntegersOutcomes = [
   "a) identify integers in different situations",
@@ -77,10 +78,10 @@ Quality standard — apply all relevant items to this document:
 16. Common misconceptions, safety notes or subject-specific cautions where relevant.
 17. Realistic time allocation and sequence where the document is lesson-based.
 18. Teacher remarks, reflection, feedback and actionable follow-up where relevant.
-19. Clean, editable, print-friendly formatting with no invented dates, textbook pages, official quotations or unsupported KICD claims.\n20. In a scheme, keep the T/L AIDS cell concise and lesson-specific: list only the exact textbook, page reference, equipment or learning material needed. Do not put explanatory comments, generic suggestions, preparation instructions, or filler in that cell. Leave it blank when no specific aid is required. Match textbook pages only to supplied contents/index entries for the exact selected book and edition; never guess a page number.
+19. Clean, editable, print-friendly formatting with no invented dates, textbook pages, official quotations or unsupported KICD claims.\n20. In a scheme, make the Learning Resources cell concrete and lesson-specific for every teaching lesson: list the exact textbook and verified printed pages where available, plus specific equipment, charts, diagrams, specimens, worksheets or exercise books actually needed. Use short comma-separated resource names only; do not put instructions, explanations, metadata or filler in that cell. Leave it blank only for a break/interruption row. Match textbook pages only to supplied contents/index entries for the exact selected book and edition; never guess a page number.
 Before returning, review the document for missing sections, contradictions, repeated filler, empty placeholders and mismatch with the selected grade/subject. Correct those issues and return the complete resource only.
 For Grades 7–9, use learning-area naming and grade availability shown in the current KICD Junior School library. For schemes, allocate each teaching week and lesson using the teacher's stated lesson count, term duration, all selected strands and topics/sub-strands, and additional curriculum scope. Distribute selected topics in the order supplied and continue through the teacher's requested final topic. Use the official curriculum outcomes supplied in the prompt when they match the selected grade, learning area and sub-strand. Do not insert a generic warning or verification placeholder in the finished scheme. If an outcome is not available in the supplied curriculum context, write a clearly labelled teacher-developed lesson focus rather than presenting it as an official KICD quotation.
-Include practical learner-centred experiences, key inquiry questions, core competencies, PCIs, values, relevant Community Service Learning where appropriate, locally available resources, inclusive adaptations/differentiation, assessment methods and evidence, feedback, teacher reflection and follow-up. For a Grade 8 Mathematics Integers scheme, also apply the 15 scheme improvements below:\n${isGrade8Integers ? schemeRefinements : "Use the same practical, specific and natural writing principles for the selected learning area."} Show lesson allocation and dates as supplied; do not invent school calendar dates. Use professional Kenyan English, structured Markdown headings and readable tables. For schemes, use exactly these ten columns in this order: WK, LSN, STRAND, SUB-STRAND, OBJECTIVES, ACTIVITIES, KEY INQUIRY Q., T/L AIDS, ASSESSMENT, REMARKS. Do not add extra columns. Keep every REMARKS cell empty; do not write sample remarks, instructions, reflection prompts or placeholders in it. The T/L AIDS cell must contain only the specific textbook title and verified page reference, equipment or learning material actually required for that exact lesson. Keep it to short item names (ideally 1–3 items); remove generic suggestions, explanations, sentences, teacher preparation instructions, comments and placeholders. If no specific aid is selected or genuinely needed, leave the T/L AIDS cell empty. Never guess textbook titles or page numbers. Integrate competencies, PCIs and values naturally in the ACTIVITIES cell rather than adding columns. Keep all cells concise for A4 landscape printing. Return only document content with a clear cover heading, planning summary and weekly/lesson table.`;
+Include practical learner-centred experiences, key inquiry questions, core competencies, PCIs, values, relevant Community Service Learning where appropriate, locally available resources, inclusive adaptations/differentiation, assessment methods and evidence, feedback, teacher reflection and follow-up. For a Grade 8 Mathematics Integers scheme, also apply the 15 scheme improvements below:\n${isGrade8Integers ? schemeRefinements : "Use the same practical, specific and natural writing principles for the selected learning area."} Show lesson allocation and dates as supplied; do not invent school calendar dates. Use professional Kenyan English, structured Markdown headings and readable tables. For schemes, use exactly these ten columns in this order: WK, LSN, STRAND, SUB-STRAND, OBJECTIVES, ACTIVITIES, KEY INQUIRY Q., Learning Resources, ASSESSMENT, REMARKS. Do not add extra columns. Keep every REMARKS cell empty; do not write sample remarks, instructions, reflection prompts or placeholders in it. The Learning Resources cell must contain concrete details for every teaching lesson: the specific textbook title and verified page reference where available, plus the exact equipment, charts, diagrams, specimens, worksheets or exercise books required for that lesson. Use short comma-separated item names; remove generic suggestions, explanations, sentences, teacher preparation instructions, comments and placeholders. Never leave a teaching-lesson Learning Resources cell empty. Never guess textbook titles or page numbers. Integrate competencies, PCIs and values naturally in the ACTIVITIES cell rather than adding columns. Keep all cells concise for A4 landscape printing. Return only document content with a clear cover heading, planning summary and weekly/lesson table.`;
 }
 type Provider = { name:string; key:string; url:string; model:string; kind:"openai"|"gemini" };
 const providers: Provider[] = [
@@ -128,7 +129,28 @@ async function callProvider(p: Provider, prompt: string): Promise<string> {
   if (typeof content!=="string" || !content.trim()) throw new Error(`${p.name} returned an empty response`);
   return content.trim();
 }
-function localDocument(input: TeachingDocumentInput): string {
+/** Built-in (no external AI key) document generation, exported for tests. */
+export function generateBuiltInDocument(input: TeachingDocumentInput): string {
+  // Lesson Plans and Lesson Notes have their own dedicated generator
+  // engine (shared/lessonEngine.ts), shared with the client so the
+  // no-AI-key path produces the same CBE-structured documents either way.
+  if (isLessonDocumentType(input.docType)) {
+    const details = input.additionalInstructions || "";
+    return generateLessonDocument({
+      level: input.level,
+      grade: input.grade,
+      pathway: input.pathway,
+      subject: input.subject,
+      term: input.term,
+      weeks: input.weeks,
+      teacher: input.teacher || "",
+      school: input.school || "",
+      docType: input.docType,
+      additionalInstructions: details,
+      lessonDuration: Number(details.match(/lesson duration:\s*(\d+)/i)?.[1]) || 40,
+      lessonsPerWeek: Number(details.match(/Lessons per week:\s*(\d+)|Lesson frequency:\s*(\d+)/i)?.slice(1).find(Boolean)) || 5,
+    });
+  }
   const { level, grade, pathway, subject, docType, term, weeks, teacher, school, additionalInstructions } = input;
   const heading = `# ${docType}\n\n**Learning level:** ${level}  \n**Grade:** ${grade}  \n**Pathway:** ${pathway || "Not applicable"}  \n**Learning area/subject:** ${subject}  \n**Term:** ${term}  \n**Teaching weeks:** ${weeks}  \n**School:** ${school || "To be completed"}  \n**Teacher:** ${teacher || "To be completed"}\n`;
   const note = "\n> **Generation note:** This preview was prepared with BRITECH built-in templates. Review the editable lesson sequence and adapt it to your class and school timetable.\n";
@@ -209,72 +231,7 @@ ${table(["Week","Lesson","Strand","Sub-strand / topic","Specific learning outcom
   } else if (docType === "Lesson Plans") {
     body = `## Lesson preparation\n- **Strand/sub-strand:** To be selected from the approved curriculum design\n- **Specific learning outcome:** By the end of the lesson, learners should be able to demonstrate or explain a selected concept/skill in ${subject}..\n- ** Success criteria:** Learners can explain the idea, complete a relevant task and apply it to a familiar situation.\n- **Resources:** Textbook, locally available materials, board, charts and learner exercise books.\n\n## Lesson sequence\n\n| Stage | Suggested time | Teacher activities | Learner activities | Assessment |\n|---|---:|---|---|---|\n| Introduction | 5 min | Connect the topic to prior learning and a familiar experience. | Share ideas and ask questions. | Diagnostic oral questions. |\n| Exploration | 10 min | Demonstrate or present examples; guide safe investigation. | Observe, discuss and make predictions. | Targeted questions. |\n| Development | 15 min | Model the key process and facilitate guided practice. | Work individually or collaboratively on tasks. | Observation and feedback. |\n| Application | 7 min | Set a contextual problem or practical task. | Apply the learning and explain reasoning. | Task rubric/checklist. |\n| Closure | 3 min | Summarise and assign a short follow-up task. | State what they learned and identify questions. | Exit ticket. |\n\n## Differentiation and inclusion\n- Provide worked examples, visuals and guided steps for learners needing support.\n- Offer extension problems or independent investigation to learners ready for greater challenge.\n- Use accessible language, varied participation methods and locally available resources.\n\n## Teacher reflection\nWhat worked? What evidence showed learning? Who needs support? What will be adjusted next lesson?\n`;
   } else if (docType === "Lesson Notes") {
-    const topic = selectedTopics[0] || scopeItems[0] || targetEndTopic || subStrandFocus;
-    const cleanTopic = topic.replace(/^\s*(?:strand|sub-strand|topic)\s*[:\-]?\s*/i, "").trim();
-    const isMaths = /math/i.test(subject);
-    const isBiology = /biology/i.test(subject);
-    const isScience = /science|chemistry|physics/i.test(subject);
-    const example = isMaths
-      ? `Worked example: Use a simple problem involving ${cleanTopic.toLowerCase()}. Write the given information, identify the rule or operation required, show each calculation step, and check the answer using the inverse operation or estimation. Learners should copy the method and solve a similar question independently.`
-      : isBiology || isScience
-        ? `Example: Relate ${cleanTopic.toLowerCase()} to an observable organism, material or process in the local environment. Identify what is observed, describe the relevant features, explain the process in the correct sequence, and state why it matters in everyday life. Use a labelled drawing or safe demonstration where it clarifies the explanation.`
-        : `Example: Apply ${cleanTopic.toLowerCase()} to a familiar home, school or community situation. Identify the key information, explain the idea in a logical sequence, and support the explanation with a clear example learners can discuss or write about.`;
-    body = `## Lesson focus
-**Topic:** ${cleanTopic}
-**Learning area:** ${subject} · **Grade:** ${grade} · **Term:** ${term}
-
-## Learning outcomes
-By the end of the lesson, learners should be able to:
-1. Explain the meaning and main features of ${cleanTopic.toLowerCase()}.
-2. Identify or describe the important parts, steps or rules involved.
-3. Apply the knowledge to a relevant question or familiar real-life situation.
-
-## Key vocabulary
-- **${cleanTopic}:** The main idea or area of study explored in this lesson. Learners should be able to explain it in their own words and recognise it in examples.
-- **Example:** A specific case, object, situation or process that makes the idea clear.
-- **Application:** Using the knowledge or skill to solve a problem or explain something in a new situation.
-
-## Teaching notes
-
-### 1. Introduction to the concept
-${cleanTopic} is studied in ${subject} because it helps learners describe, understand and respond to situations involving this area of knowledge. Begin with what learners already know, then introduce the new idea using a familiar Kenyan home, school or community example. State the key idea clearly before moving to details.
-
-### 2. Main explanation
-- Identify the important features or parts of ${cleanTopic}.
-- Explain each feature in a clear sequence, using correct subject vocabulary.
-- Show how the features are connected and why the concept or process is important.
-- Distinguish the main idea from examples that may look similar but are different.
-- Connect the explanation to prior learning and a practical use.
-
-### 3. Worked or contextual example
-${example}
-
-## Learner activity
-1. Write a short explanation of ${cleanTopic} using the key vocabulary.
-2. Work with a partner to identify an example from the school or local community.
-3. Complete a subject-related question or practical task and explain the steps or reasoning used.
-4. Share answers and correct them using evidence from the lesson.
-
-## Check for understanding
-1. What is meant by ${cleanTopic}?
-2. State two important features, stages or rules related to the topic.
-3. Give one relevant example and explain how it demonstrates the concept.
-4. Apply the idea to a new question or situation.
-
-## Common misconceptions
-Learners may confuse the meaning of a new term with an example, omit an important step, or apply a rule in an unsuitable situation. Ask learners to explain their reasoning, compare a correct and incorrect example, and practise the correct method with guidance.
-
-## Summary
-The key learning is that ${cleanTopic.toLowerCase()} can be explained through its meaning, important features and practical application. Learners should be able to describe the concept, recognise a suitable example and use the knowledge in a related task.
-
-## Short assessment
-1. Define or explain ${cleanTopic}.
-2. List or describe two important features or steps.
-3. Answer one question applying the topic to a familiar situation.
-
-## Further practice
-Write one original example or solve one additional question based on ${cleanTopic}. Review the explanation and correct any errors before the next lesson.
-`;
+    body = `## Learning focus\nPrepare notes on the specific concept in ${subject} selected from the approved ${grade} curriculum design.\n\n## Key vocabulary\n- **Term 1:** Definition to be completed from the approved textbook/curriculum source.\n- **Term 2:** Definition to be completed from the approved textbook/curriculum source.\n- **Term 3:** Definition to be completed from the approved textbook/curriculum source.\n\n## Concept explanation\n1. Introduce the concept using a familiar Kenyan context.\n2. Explain the main principles in clear, sequenced steps.\n3. Include labelled diagrams, worked examples or demonstrations where appropriate.\n4. Connect the concept to practical applications and prior learning.\n\n## Learner activity\nAsk learners to discuss a real-life example, complete a short practical or written task, and explain their reasoning.\n\n## Check for understanding\n1. Define or describe the key concept in your own words.\n2. Give one relevant example from everyday life.\n3. Apply the concept to a new situation.\n\n## Common misconceptions and correction\nRecord misconceptions observed during the lesson and address each using a counter-example, demonstration or guided practice.\n`;
   } else if (docType === "Records of Work") {
     body = `## Record of curriculum implementation\n\n${table(["Date","Week","Strand","Sub-strand/topic","Lesson/content covered","Reference/resources","Learner activities","Assessment/evidence","Teacher remarks"], weeklyRows.map((r,i)=>[ "To complete",r[0],r[2],r[3],"To be completed after teaching","Approved curriculum design/textbook","To be completed","Learner work/observation","To complete"]))}\n`;
   } else {
@@ -313,6 +270,31 @@ Include a short note for any cropped, blurred or unreadable portion. Do not repr
   return { text };
 }
 
+function cleanLearningResourceCell(value: string): string {
+  const internalGuidance = /(?:verify|verified|page[- ]matching|printed page|page range|textbook contents|table of contents|never guess|attribute .* book|selected book|metadata|internal only|if no .* match|matching guidance|do not copy|supplied contents|exact selected book|book and edition)/i;
+  return value
+    .replace(/<br\s*\/?>/gi, ", ")
+    .split(/[;,]+/)
+    .map(item => item.replace(/^\s*[-*]\s*/, "").replace(/\s+/g, " ").trim())
+    .filter(item => item && !internalGuidance.test(item))
+    .join(", ");
+}
+
+function sanitizeSchemeResources(content: string): string {
+  const lines = content.split("\n");
+  const headerIndex = lines.findIndex(line => /\|\s*Learning Resources\s*\|/i.test(line));
+  if (headerIndex < 0) return content;
+  const resourceIndex = lines[headerIndex].split("|").findIndex(cell => /learning resources/i.test(cell));
+  if (resourceIndex < 0) return content;
+  return lines.map((line, index) => {
+    if (index <= headerIndex || !/^\s*\|/.test(line)) return line;
+    const cells = line.split("|");
+    if (resourceIndex >= cells.length) return line;
+    cells[resourceIndex] = ` ${cleanLearningResourceCell(cells[resourceIndex])} `;
+    return cells.join("|");
+  }).join("\n");
+}
+
 export async function generateTeachingDocument(raw: TeachingDocumentInput) {
   const input=inputSchema.parse(raw), ready=configured();
   if (!ready.length) {
@@ -321,14 +303,15 @@ export async function generateTeachingDocument(raw: TeachingDocumentInput) {
       recordDiagnostic({level:"info",category:"ai",event:"Automatic curriculum scheme generated",message:"No external AI key configured; generated a week-by-week and lesson-by-lesson scheme with the BRITECH Automatic Curriculum Engine."});
       return automatic;
     }
-    const content = localDocument(input);
+    const content = generateBuiltInDocument(input);
     recordDiagnostic({level:"info",category:"ai",event:"Built-in document generated",message:"No external AI key configured; generated with the free built-in template engine."});
     return { content, provider:"Built-in free document generator", model:"local-template-v1" };
   }
   const failures:string[]=[];
   for (const provider of ready) {
     try {
-      const content=await callProvider(provider,buildPrompt(input));
+      const rawContent=await callProvider(provider,buildPrompt(input));
+      const content=/scheme|annual teaching plan/i.test(input.docType) ? sanitizeSchemeResources(rawContent) : rawContent;
       recordDiagnostic({level:"info",category:"ai",event:"Document generated",message:`Generation succeeded using ${provider.name}`});
       return {content,provider:provider.name,model:provider.model};
     } catch (error) {
@@ -343,7 +326,7 @@ export async function generateTeachingDocument(raw: TeachingDocumentInput) {
     recordDiagnostic({level:"warning",category:"ai",event:"Automatic curriculum engine fallback",message:`External AI providers failed (${failures.join("; ")}). Generated a sequenced scheme without an external AI service.`});
     return { ...automatic, provider: "BRITECH Automatic Curriculum Engine (fallback)" };
   }
-  const content = localDocument(input);
+  const content = generateBuiltInDocument(input);
   recordDiagnostic({level:"warning",category:"ai",event:"Using built-in generator fallback",message:`External AI providers failed (${failures.join("; ")}). A local editable document template was generated instead.`});
   return { content, provider:"Built-in free document generator (fallback)", model:"local-template-v1" };
 }
