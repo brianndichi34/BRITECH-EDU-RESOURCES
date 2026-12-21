@@ -302,7 +302,7 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
     const pageId = 5 + index * 2;
     const streamId = pageId + 1;
     refs.push(pageId + " 0 R");
-    const footer = ["0.55 0.61 0.67 rg", "BT", "/F1 7 Tf", margin + " 22 Td", "(" + pdfText("BRITECH EDU RESOURCES  |  CBE Teaching Resource") + ") Tj", "ET",
+    const footer = ["0.55 0.61 0.67 rg", "BT", "/F1 7 Tf", margin + " 22 Td", "(" + pdfText("BY BRITECH  |  BRITECH EDU RESOURCES") + ") Tj", "ET",
       "0.55 0.61 0.67 rg", "BT", "/F1 7 Tf", (pageWidth - margin - 72) + " 22 Td", "(Page " + (index + 1) + " of " + pages.length + ") Tj", "ET"];
     const stream = [...page, ...footer].join("\n");
     objects[pageId] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + pageWidth + " " + pageHeight + "] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents " + streamId + " 0 R >>";

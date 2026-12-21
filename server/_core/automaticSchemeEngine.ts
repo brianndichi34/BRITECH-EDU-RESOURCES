@@ -1,9 +1,10 @@
 import type { TeachingDocumentInput } from "./aiProviders";
 import { sanitizeGeneratedContent, showTextbookPagesFromInstructions } from "../../shared/schemeContent";
+import { doubleLessonRowLabel, doubleLessonsFromInstructions, doubleLessonsSummary } from "../../shared/doubleLessons";
 
 type SchemeLesson = {
   week: number;
-  lesson: number | "";
+  lesson: number | string;
   strand: string;
   topic: string;
   outcome: string;
@@ -26,7 +27,7 @@ const FIELD_LABELS = [
   "Learning areas/sections", "Primary curriculum focus", "Term date range", "Teaching weeks", "Lesson frequency", "Schedule begins", "School events", "Calendar view",
   "Verified textbook reference data (internal only)",
   "Non-teaching weeks / breaks", "Reference scheme/template ID", "Additional available resources", "Preferred methodologies", "Assessment approaches",
-  "Core competencies", "PCIs and values", "Layout", "Strand topic map",
+  "Core competencies", "PCIs and values", "Layout", "Strand topic map", "Double lessons",
 ];
 
 function extractField(text: string, label: string): string {
@@ -352,6 +353,39 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
     }
   }
 
+  // Double lessons: merge each selected consecutive pair in a week into
+  // ONE scheme row covering both lesson slots, without losing either
+  // lesson's topic, objectives, activities or assessment.
+  const lessonDuration = Number(details.match(/lesson duration:\s*(\d+)/i)?.[1] || extractField(details, "Lesson duration")) || 0;
+  const doublePairs = doubleLessonsFromInstructions(details, lessonsPerWeek);
+  const pairByFirst = new Map(doublePairs.map(label => { const [first, second] = label.split("-").map(Number); return [first, { first, second, label }] as const; }));
+  const joinUnique = (a: string, b: string, separator = "<br>") => unique([...a.split(/<br>/), ...b.split(/<br>/)]).join(separator);
+  const mergedLessons: SchemeLesson[] = [];
+  for (let index = 0; index < lessons.length; index++) {
+    const current = lessons[index];
+    const next = lessons[index + 1];
+    const pair = typeof current.lesson === "number" ? pairByFirst.get(current.lesson) : undefined;
+    if (pair && next && next.week === current.week && next.lesson === pair.second) {
+      mergedLessons.push({
+        week: current.week,
+        lesson: doubleLessonRowLabel(pair, lessonDuration || undefined),
+        strand: unique([current.strand, next.strand]).join("; "),
+        topic: unique([current.topic, next.topic]).join(" + "),
+        outcome: `${current.outcome}<br><strong>Second part of double lesson:</strong><br>${next.outcome}`,
+        inquiry: unique([current.inquiry, next.inquiry]).join("<br>"),
+        experiences: `<strong>Part 1 (lesson ${pair.first}):</strong><br>${current.experiences}<br><strong>Part 2 (lesson ${pair.second}):</strong><br>${next.experiences}`,
+        resources: joinUnique(current.resources, next.resources),
+        assessment: `<strong>Part 1:</strong><br>${current.assessment}<br><strong>Part 2:</strong><br>${next.assessment}`,
+        remarks: "",
+      });
+      index++;
+    } else {
+      mergedLessons.push(current);
+    }
+  }
+  lessons.length = 0;
+  lessons.push(...mergedLessons);
+  const doubleRowCount = lessons.filter(item => typeof item.lesson === "string" && item.lesson.includes("Double lesson")).length;
   const actualLessons = lessons.filter(item => item.lesson !== "");
   const headers = ["WK", "LSN", "STRAND", "SUB-STRAND", "OBJECTIVES", "ACTIVITIES", "KEY INQUIRY Q.", "Learning Resources", "ASSESSMENT", "REMARKS"];
   const rows = lessons.map(row => [
@@ -377,6 +411,7 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
     `- Core competencies: ${extractList(details, "Core competencies").join(", ") || "Communication and collaboration; critical thinking and problem solving; creativity and imagination; digital literacy"}.`,
     `- PCIs and values: ${extractList(details, "PCIs and values").join(", ") || "Safety and environmental awareness; integrity, respect and responsibility"}.`,
     `- Assessment evidence: observation, oral questions and learner work reviewed per lesson (ASSESSMENT column).`,
+    `- Lesson structure: ${doublePairs.length ? `${doubleLessonsSummary(doublePairs, lessonsPerWeek, lessonDuration || undefined)} — each pair is one merged scheme row covering both lesson slots.` : "Single lessons throughout; no double lessons selected."}`,
     showTextbookPages
       ? `- Learning resources: selected textbook(s) with exact pages where available, plus lesson aids (Learning Resources column).`
       : `- Learning resources: selected textbook(s) and lesson aids (Learning Resources column).`,
@@ -387,9 +422,9 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
     "- Challenges and support needed: ________________________________________",
     "- Next term priorities: ________________________________________",
     "",
-    `_Teaching plan: ${input.weeks} weeks · ${lessonsPerWeek} lessons per week · ${actualLessons.length} planned lessons · ${breakWeeks.size} interruption week(s). School calendar: ${calendar || "Teacher to confirm actual dates and interruptions"}._`,
+    `_Teaching plan: ${input.weeks} weeks · ${lessonsPerWeek} lessons per week · ${plannedTeachingLessons} lesson slots in ${actualLessons.length} scheme rows${doublePairs.length ? ` · ${doubleLessonsSummary(doublePairs, lessonsPerWeek, lessonDuration || undefined)} (${doubleRowCount} merged double-lesson rows)` : ""} · ${breakWeeks.size} interruption week(s). School calendar: ${calendar || "Teacher to confirm actual dates and interruptions"}._`,
     "",
-    "_Automatically prepared by BRITECH EDU RESOURCES. Review learning outcomes against the current approved curriculum design before classroom use._",
+    "_BY BRITECH · BRITECH EDU RESOURCES. Automatically prepared by BRITECH EDU RESOURCES. Review learning outcomes against the current approved curriculum design before classroom use._",
   ].join("\n");
   const cleanContent = sanitizeGeneratedContent(content, { showTextbookPages });
 
@@ -399,13 +434,14 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
 
   const checks = [
     { label: "Non-empty scheme content", passed: cleanContent.trim().length > 500 && actualLessons.length > 0, detail: `${cleanContent.length} characters and ${actualLessons.length} teaching lessons` },
-    { label: "Every teaching week allocated", passed: new Set(lessons.map(item => item.week)).size === input.weeks && actualLessons.length === plannedTeachingLessons, detail: `${teachingWeekCount} teaching weeks × ${lessonsPerWeek} lessons, with ${breakWeeks.size} interruption week(s)` },
+    { label: "Every teaching week allocated", passed: new Set(lessons.map(item => item.week)).size === input.weeks && actualLessons.length === plannedTeachingLessons - doubleRowCount, detail: `${teachingWeekCount} teaching weeks × ${lessonsPerWeek} lessons (${plannedTeachingLessons} slots in ${actualLessons.length} rows), with ${breakWeeks.size} interruption week(s)` },
     { label: "Selected topics distributed by workload", passed: topicSequence.length > 0 && actualLessons.every(item => Boolean(item.topic)) && topicSequence.every(topic => actualLessons.some(item => item.topic.split("; ").includes(topic))), detail: `${topicSequence.length} curriculum topic(s) allocated across ${actualLessons.length} lessons using estimated scope complexity; multiple sub-strands are combined when lesson capacity is lower than scope` },
     { label: "Strands mapped to lessons", passed: strands.length > 0 && actualLessons.every(item => Boolean(item.strand)), detail: `${strands.length} strand(s) available for lesson mapping` },
     { label: "Learning activities included", passed: actualLessons.every(item => item.experiences.length > 40), detail: "Teacher and learner actions appear in every lesson" },
     { label: "Assessment included", passed: actualLessons.every(item => item.assessment.length > 20), detail: "Assessment evidence appears in every lesson" },
     { label: "Teacher remarks left blank", passed: lessons.every(item => item.remarks === ""), detail: "Remarks cells are intentionally empty for teacher completion" },
     { label: "Textbook page preference respected", passed: showTextbookPages || !/\bpp?\.\s*\d|\bpages?\s+\d/i.test(cleanContent), detail: showTextbookPages ? "Exact textbook pages cited where available" : "No textbook page numbers shown, as selected by the teacher" },
+    { label: "Double lessons merged as selected", passed: doubleRowCount === doublePairs.length * teachingWeekCount, detail: doublePairs.length ? `${doubleLessonsSummary(doublePairs, lessonsPerWeek, lessonDuration || undefined)}; ${doubleRowCount} merged row(s)` : "No double lessons selected" },
     { label: "Objectives use the required lesson wording", passed: actualLessons.every(item => item.outcome.startsWith("By the end of the lesson, the learner should be able to:")), detail: "Each lesson has measurable learner-centred objectives" },
   ];
   const passed = checks.filter(check => check.passed).length;

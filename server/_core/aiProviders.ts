@@ -2,6 +2,7 @@ import { z } from "zod";
 import { recordDiagnostic } from "./diagnostics";
 import { generateAutomaticScheme } from "./automaticSchemeEngine";
 import { generateLessonDocument, isLessonDocumentType } from "@shared/lessonEngine";
+import { generateAssessmentDocument, isAssessmentDocumentType } from "@shared/assessmentEngine";
 import { showTextbookPagesFromInstructions } from "../../shared/schemeContent";
 
 const inputSchema = z.object({
@@ -145,8 +146,23 @@ async function callProvider(p: Provider, prompt: string): Promise<string> {
   if (typeof content!=="string" || !content.trim()) throw new Error(`${p.name} returned an empty response`);
   return content.trim();
 }
+function assessmentDocument(input: TeachingDocumentInput): string {
+  const details = input.additionalInstructions || "";
+  return generateAssessmentDocument({
+    level: input.level, grade: input.grade, pathway: input.pathway, subject: input.subject,
+    term: input.term, weeks: input.weeks, teacher: input.teacher || "", school: input.school || "",
+    docType: input.docType, additionalInstructions: details,
+    lessonDuration: Number(details.match(/lesson duration:\s*(\d+)/i)?.[1]) || 40,
+    lessonsPerWeek: Number(details.match(/Lessons per week:\s*(\d+)|Lesson frequency:\s*(\d+)/i)?.slice(1).find(Boolean)) || 5,
+  });
+}
+
 /** Built-in (no external AI key) document generation, exported for tests. */
 export function generateBuiltInDocument(input: TeachingDocumentInput): string {
+  // CATs / KNEC-format exams / marking schemes / past-paper practice:
+  // dedicated deterministic assessment engine (exact mark totals,
+  // blueprint and marking scheme), shared with the client.
+  if (isAssessmentDocumentType(input.docType)) return assessmentDocument(input);
   // Lesson Plans and Lesson Notes have their own dedicated generator
   // engine (shared/lessonEngine.ts), shared with the client so the
   // no-AI-key path produces the same CBE-structured documents either way.
@@ -378,6 +394,11 @@ function sanitizeSchemeResources(content: string): string {
 
 export async function generateTeachingDocument(raw: TeachingDocumentInput) {
   const input=inputSchema.parse(raw), ready=configured();
+  if (isAssessmentDocumentType(input.docType)) {
+    const content = assessmentDocument(input);
+    recordDiagnostic({level:"info",category:"ai",event:"BRITECH Assessment Engine generated",message:"CAT/exam/marking document generated with the deterministic BRITECH Assessment Engine (KNEC-format practice, exact mark total and marking scheme)."});
+    return { content, provider:"BRITECH Assessment Engine", model:"assessment-engine-v1" };
+  }
   if (!ready.length) {
     if (/scheme|annual teaching plan/i.test(input.docType)) {
       const automatic = generateAutomaticScheme(input);
