@@ -32,7 +32,10 @@ describe("BRITECH Offline Teaching Engine", () => {
     const content = generateOfflineLessonResource(input);
     // Coloured labelled SVG diagram (replaces the old ASCII pathway)
     expect(content).toContain("data:image/svg+xml");
-    expect(content).toContain("Tools and Safety First");
+    // Subject-gated: Integrated Science laboratory safety gets the
+    // science investigation diagram, not the workshop tools diagram.
+    expect(content).toContain("Scientific Investigation Steps");
+    expect(content).not.toContain("Tools and Safety First");
     expect(content).toContain("Remember:");
   });
 
@@ -67,7 +70,7 @@ describe("BRITECH Offline Teaching Engine", () => {
   it("provides a usable generic learning diagram when no topics are selected", () => {
     const content = generateOfflineLessonResource({ ...input, additionalInstructions: "" });
     expect(content).toContain("data:image/svg+xml");
-    expect(content).toContain("Figure:");
+    expect(content).toContain("Figure 1:");
     expect(content).toContain("Remember:");
   });
 
