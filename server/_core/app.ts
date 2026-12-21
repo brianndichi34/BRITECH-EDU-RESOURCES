@@ -1,6 +1,7 @@
 import express from "express";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./oauth";
+import { registerGoogleAuthRoutes } from "./googleAuth";
 import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
@@ -53,6 +54,7 @@ export function createApp() {
   app.post("/api/mpesa/callback", mpesaCallbackHandler);
   // Document downloads use the verified-checkout tRPC PDF endpoint.\n  registerStorageProxy(app);
   registerOAuthRoutes(app);
+  registerGoogleAuthRoutes(app);
   app.post("/api/auth/register", async (req, res) => {
     try {
       const { registerTeacher } = await import("./emailAuth");
