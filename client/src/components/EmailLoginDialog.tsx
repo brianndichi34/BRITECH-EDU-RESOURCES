@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { BrandLogo } from "@/components/BrandLogo";
@@ -18,7 +18,17 @@ export function EmailLoginDialog({ open, onClose, defaultRole = "user" }: { open
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [referralCode, setReferralCode] = useState(() => new URLSearchParams(window.location.search).get("referral_code") || "");
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(() => new URLSearchParams(window.location.search).get("auth_error") || "");
+  const [googleEnabled, setGoogleEnabled] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    fetch("/api/auth/google/config")
+      .then(response => response.ok ? response.json() : { enabled: false })
+      .then(body => { if (!cancelled) setGoogleEnabled(body?.enabled === true); })
+      .catch(() => { if (!cancelled) setGoogleEnabled(false); });
+    return () => { cancelled = true; };
+  }, [open ]);
   const [registrationComplete, setRegistrationComplete] = useState(false);
   const [registrationEmailSent, setRegistrationEmailSent] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -152,6 +162,15 @@ export function EmailLoginDialog({ open, onClose, defaultRole = "user" }: { open
       <div className="britech-auth-brand"><BrandLogo /><span className="britech-auth-shield"><ShieldCheck size={17} /> Secure access</span></div>
       <div className="britech-auth-intro"><span className="britech-auth-eyebrow">YOUR TEACHING WORKSPACE</span><h2 id="britech-auth-title">{mustChangePassword ? "Create your new password" : resetMode ? "Reset your password" : registerMode ? "Create your account" : registrationComplete ? "Account created — sign in" : "Welcome back"}</h2><p>{mustChangePassword ? "Your temporary password has been verified. Set a permanent password to continue." : resetMode ? "Use the code sent to your email to choose a new password." : registerMode ? "Join educators creating better CBE learning resources." : registrationComplete ? "Confirm the temporary password email, then use it below to open your teacher dashboard." : "Sign in to continue to your BRITECH dashboard."}</p></div>
       {registrationComplete && !mustChangePassword && !resetMode && <div className="britech-auth-confirmation" role="status"><div className="britech-auth-confirmation-icon"><ShieldCheck size={20} /></div><div><strong>{registrationEmailSent ? "Check your email now" : "Your account is ready — resend the email"}</strong><span>{registrationEmailSent ? <>We sent a temporary password to <b>{email}</b>. Check Inbox and Spam/Junk. It expires in 15 minutes.</> : <>The account was created, but the temporary-password email could not be delivered. Use the resend button below.</>}</span><small>After signing in, BRITECH will ask you to create your permanent password.</small></div></div>}
+      {!mustChangePassword && !resetMode && <div className="britech-google-auth">
+        <button type="button" className="britech-google-button" disabled={busy || googleEnabled !== true} aria-disabled={busy || googleEnabled !== true}
+          onClick={() => { window.location.href = "/api/auth/google/start"; }}>
+          <svg width="19" height="19" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.7-.4-3.9z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.9 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="m24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.7-.4-3.9z"/></svg>
+          <span>{googleEnabled === null ? "Continue with Google" : googleEnabled ? "Continue with Google" : "Google sign-in is being set up"}</span>
+        </button>
+        {googleEnabled === false && <small>Google sign-in is not available yet — use your email and password below.</small>}
+        <div className="britech-auth-divider" aria-hidden="true"><span>or</span></div>
+      </div>}
       {!mustChangePassword && <div className="britech-role-tabs" role="tablist" aria-label="Account type">
         <button type="button" role="tab" aria-selected={role === "user"} className={`teacher-tab ${role === "user" ? "active" : ""} ${modeClass}`} style={tabStyle(appearance.teacherColor, 0)} onClick={() => { setRole("user"); setRegisterMode(false); setResetMode(false); setRegistrationComplete(false); setMessage(""); }}><UserRound size={17} /><span>Teacher</span></button>
         <button type="button" role="tab" aria-selected={role === "admin"} className={`admin-tab ${role === "admin" ? "active" : ""} ${modeClass}`} style={tabStyle(appearance.adminColor, 1)} onClick={() => { setRole("admin"); setRegisterMode(false); setResetMode(false); setRegistrationComplete(false); setMessage(""); }}><ShieldCheck size={17} /><span>Administrator</span></button>
