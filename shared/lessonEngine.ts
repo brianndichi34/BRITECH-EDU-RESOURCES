@@ -84,6 +84,8 @@ export type LessonContext = {
   textbookPages: string;
   additionalTextbooks: string[];
   breaks: string[];
+  startWeek: number;
+  academicYear: string;
 };
 
 export function parseLessonContext(details: string, subject: string): LessonContext {
@@ -114,6 +116,8 @@ export function parseLessonContext(details: string, subject: string): LessonCont
     textbookPages: field(details, "Textbook page\\(s\\)/reference range"),
     additionalTextbooks,
     breaks: splitList(field(details, "Non-teaching weeks / breaks")),
+    startWeek: Math.max(1, Math.min(52, Number(details.match(/Schedule begins at week\s*(\d+)/i)?.[1] || field(details, "Starting week") || 1))),
+    academicYear: details.match(/Academic year:\s*(\d{4})/i)?.[1] || String(new Date().getFullYear()),
   };
 }
 
@@ -365,14 +369,18 @@ export function lessonSchedule(input: LessonEngineInput, context: LessonContext)
   const breaks = breakWeeks(context);
   const result: LessonSlot[] = [];
   let number = 0;
-  for (let week = 1; week <= weeks; week += 1) {
-    if (breaks.has(week)) continue;
+  const teachingWeeks = Array.from({ length: weeks }, (_, index) => context.startWeek + index).filter(week => !breaks.has(week));
+  const totalSlots = Math.max(1, teachingWeeks.length * frequency);
+  for (const week of teachingWeeks) {
     for (let period = 1; period <= frequency; period += 1) {
       number += 1;
-      result.push({ number, week, period, topic: context.topics[(number - 1) % context.topics.length] });
+      // Contiguous topic blocks (finish one sub-strand before the next),
+      // not round-robin cycling between topics every lesson.
+      const topicIndex = Math.min(context.topics.length - 1, Math.floor((number - 1) * context.topics.length / totalSlots));
+      result.push({ number, week, period, topic: context.topics[topicIndex] });
     }
   }
-  return result.length ? result : [{ number: 1, week: 1, period: 1, topic: context.topics[0] }];
+  return result.length ? result : [{ number: 1, week: context.startWeek, period: 1, topic: context.topics[0] }];
 }
 
 /** Split a lesson into CBE phases whose minutes sum to the duration. */
@@ -412,13 +420,13 @@ function header(input: LessonEngineInput, context: LessonContext, isNotes: boole
     : "\n## Term breaks and interruptions\n- No breaks or interruptions were selected for this document.\n";
   return `# ${input.docType}: ${titleCase(context.topics[0] || input.subject)}
 
-**School:** ${input.school || "________________"}  
-**Teacher:** ${input.teacher || "________________"}  
+**School:** ${input.school && !/^your school$/i.test(input.school.trim()) ? input.school : "________________"}  
+**Teacher:** ${input.teacher && !/^your name$/i.test(input.teacher.trim()) ? input.teacher : "________________"}  
 **Level / Grade:** ${input.level} · ${input.grade}${input.pathway ? ` · ${input.pathway} pathway` : ""} (${profile.band})  
 **Learning area:** ${input.subject}  
 **Strand(s):** ${context.strands.join("; ") || "As selected in the curriculum design"}  
 **Sub-strand / topic focus:** ${context.topics.slice(0, 4).join(", ")}  
-**Term:** ${input.term}  
+**Term:** ${input.term} · **Academic year:** ${context.academicYear}  
 **Textbook reference:** ${textbookReference(context)}
 
 > BRITECH Lesson Engine (${isNotes ? "notes maker" : "lesson plan generator"}). This editable draft follows Kenya's CBE lesson structure for ${profile.band}. Specific learning outcomes below are teacher-developed lesson outcomes — check them against the current KICD curriculum design for ${input.grade} ${input.subject} before use; they are not presented as official KICD quotations.

@@ -31,6 +31,9 @@ const INTERNAL_PATTERNS: RegExp[] = [
   /check your edition/gi,
   /page-matching guidance/gi,
   /internal only/gi,
+  /signatories:\s*off\s*[—-]\s*change these in profile[^.;|]*/gi,
+  /change these in profile[^.;|]*/gi,
+  /automatically prepared by britech[^.;|]*/gi,
 ];
 
 function cleanSegment(value: string): string {
@@ -116,21 +119,29 @@ export function schemeCompleteness(content: string): SchemeCompletenessItem[] {
   return [
     { label: "Teacher remarks (optional — completed after teaching)", passed: hasTable || /teacher\s+remarks?|\|\s*remarks\s*\|/.test(text), optional: true },
     { label: "Teacher reflection", passed: /teacher\s+reflection|end-of-term reflection|reflection\s*:/.test(text) },
-    { label: "Specific learning outcomes", passed: /specific learning outcome|learning outcomes|by the end of the lesson, the learner should be able to/.test(text) },
+    { label: "Specific learning outcomes", passed: /specific learning outcome|learning outcomes|by the end of the lesson, the learner should be able to|\|\s*objectives\s*\|/.test(text) },
     { label: "Key inquiry questions", passed: /key inquiry q|inquiry question/.test(text) },
     { label: "Learner experiences", passed: /learning experiences|learner activities|\|\s*activities\s*\|/.test(text) },
     { label: "Assessment evidence", passed: /assessment/.test(text) },
     { label: "Core competencies", passed: /core competencies|competencies\s*:/.test(text) },
     { label: "PCIs and values", passed: /pcis?\s*(?:and|&)?\s*values|pertinent and contemporary/.test(text) },
-    { label: "Learning resources", passed: /learning resources/.test(text) },
+    { label: "Learning resources", passed: /learning resources|t\/l aids|teaching (?:and )?learning aids/.test(text) },
   ];
 }
 
 /** Count teaching lesson rows, weeks, duplicate rows and empty resource cells. */
 export function schemeRowStats(content: string) {
-  const rows = content.split("\n")
-    .filter(line => /^\|\s*\d+\s*\|\s*\d+\s*\|/.test(line.trim()))
-    .map(line => line.trim().slice(1, -1).split("|").map(cell => cell.trim()));
+  let resourceIndex = 7;
+  const rows: string[][] = [];
+  for (const rawLine of content.split("\n")) {
+    const line = rawLine.trim();
+    if (!line.startsWith("|") || !line.endsWith("|")) continue;
+    const cells = line.slice(1, -1).split("|").map(cell => cell.trim());
+    const labels = cells.map(cell => cell.replace(/[^a-z0-9]/gi, "").toLowerCase());
+    const found = labels.findIndex(cell => /^(?:tlaids?|teaching(?:and)?learningaids?|learningresources?)$/.test(cell));
+    if (found >= 0) { resourceIndex = found; continue; }
+    if (/^\d+$/.test(cells[0] ?? "") && /^\d+$/.test(cells[1] ?? "")) rows.push(cells);
+  }
   const weeks = new Set(rows.map(row => row[0]));
   const seen = new Map<string, number>();
   let duplicates = 0;
@@ -139,7 +150,7 @@ export function schemeRowStats(content: string) {
     const key = row.slice(2, 6).join("|").toLowerCase();
     if (seen.has(key)) duplicates++;
     seen.set(key, 1);
-    if (!(row[7] || "").trim()) emptyResources++;
+    if (!(row[resourceIndex] || "").trim()) emptyResources++;
   }
   return { lessons: rows.length, weeks: weeks.size, duplicates, emptyResources };
 }

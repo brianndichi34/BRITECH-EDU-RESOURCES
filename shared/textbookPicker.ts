@@ -116,7 +116,13 @@ export function filterTextbooks<T extends TextbookCatalogEntry>(
 
 /** Split the teacher-added titles field into individual exact titles. */
 export function parseTeacherAddedTextbooks(value: string): string[] {
-  return [...new Set(value.split(/[;\n]+/).map(item => item.replace(/\s+/g, " ").trim()).filter(Boolean))];
+  const seen = new Set<string>();
+  return value.split(/[;\n]+/).map(item => item.replace(/\s+/g, " ").trim()).filter(item => {
+    const key = item.toLowerCase();
+    if (!item || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 export type TextbookPageValidation = {
@@ -180,7 +186,7 @@ export function validateTextbookPageReference(input: {
     // A bare unit/chapter number is not a page reference.
     const withoutUnit = pages.replace(/\b(?:unit|chapter|topic|strand)\s*\d+/gi, "");
     const pageNumbers = [...withoutUnit.matchAll(/\d{1,4}/g)].map(match => Number(match[0]));
-    if (!pageNumbers.length || pageNumbers.some(page => page < 1) || /(?:[-\u2013\u2014~]|\bto)\s*$/i.test(pages)) {
+    if (!pageNumbers.length || pageNumbers.some(page => page < 1 || page > 2000) || /(?:[-\u2013\u2014~]|\bto)\s*$/i.test(pages)) {
       return {
         ok: false,
         pageRequired: hasBook,
@@ -188,14 +194,15 @@ export function validateTextbookPageReference(input: {
         error: "Enter the required textbook page(s), for example pp. 34–38 or p. 12.",
       };
     }
-    const range = withoutUnit.match(/(\d{1,4})\s*(?:[-–—]|to)\s*(\d{1,4})/i);
-    if (range && Number(range[2]) < Number(range[1])) {
-      return {
-        ok: false,
-        pageRequired: hasBook,
-        normalizedValue: pages,
-        error: `The required page range ${range[1]}–${range[2]} ends before it starts. Check the printed pages in your textbook.`,
-      };
+    for (const range of withoutUnit.matchAll(/(\d{1,4})\s*(?:[-–—]|to)\s*(\d{1,4})/gi)) {
+      if (Number(range[2]) < Number(range[1])) {
+        return {
+          ok: false,
+          pageRequired: hasBook,
+          normalizedValue: pages,
+          error: `The required page range ${range[1]}–${range[2]} ends before it starts. Check the printed pages in your textbook.`,
+        };
+      }
     }
     void numbers;
     return { ok: true, pageRequired: hasBook, normalizedValue: pages };
@@ -268,10 +275,13 @@ export function parseTextbookToc(text: string): TextbookTocEntry[] {
       if (parts.length >= 3) {
         const pages = normalizeTextbookPageReference(parts[parts.length - 1].replace(/^(?:pp?\.?|pages?)\s*/i, "").trim());
         if (!/^\d+(?:\s*[-–—]\s*\d+)?(?:\s*,\s*\d+(?:\s*[-–—]\s*\d+)?)*$/.test(pages)) return null;
+        if ([...pages.matchAll(/(\d+)\s*[-–—]\s*(\d+)/g)].some(range => Number(range[2]) < Number(range[1]) || Number(range[1]) < 1)) return null;
         return { chapter: parts[0], topic: parts.slice(1, -1).join(" — "), pages };
       }
       const dotted = line.match(/^(.*?)[\s.·…]{2,}(?:pp?\.?\s*)?(\d+(?:\s*(?:[-–—]|to)\s*\d+)?)$/i);
       if (dotted && dotted[1].trim()) {
+        const range = dotted[2].match(/(\d+)\s*(?:[-–—]|to)\s*(\d+)/i);
+        if (range && Number(range[2]) < Number(range[1])) return null;
         return { chapter: "", topic: dotted[1].replace(/[\s.]+$/, "").trim(), pages: normalizeTextbookPageReference(dotted[2]) };
       }
       return null;

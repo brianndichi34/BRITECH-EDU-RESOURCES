@@ -14,16 +14,62 @@ export function validateScheduleWeeks(startWeek: number, weeks: number): string 
   return null;
 }
 
+/** Strict YYYY-MM-DD check: rejects rollovers such as 2026-02-31. */
+export function isValidIsoDate(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec((value ?? "").trim());
+  if (!match) return false;
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  return date.getUTCFullYear() === Number(match[1]) && date.getUTCMonth() === Number(match[2]) - 1 && date.getUTCDate() === Number(match[3]);
+}
+
 export function validateTermDates(termStartDate: string, termEndDate: string): string | null {
   if (Boolean(termStartDate) !== Boolean(termEndDate))
     return "Enter both the term start and end dates, or leave both blank.";
   if (!termStartDate) return null;
-  const start = new Date(termStartDate);
-  const end = new Date(termEndDate);
-  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()))
+  if (!isValidIsoDate(termStartDate) || !isValidIsoDate(termEndDate))
     return "Check the term dates — one of them is not a valid date.";
-  if (end < start) return "Term end date cannot be earlier than the start date.";
+  if (termEndDate < termStartDate) return "Term end date cannot be earlier than the start date.";
   return null;
+}
+
+/** Normalise a Kenyan mobile number to 2547…/2541… for M-Pesa, or null. */
+export function normalizeKenyanPhone(value: string): string | null {
+  const digits = (value ?? "").replace(/[^\d+]/g, "").replace(/^\+/, "");
+  const local = digits.startsWith("254") ? digits.slice(3) : digits.startsWith("0") ? digits.slice(1) : digits;
+  return /^[17]\d{8}$/.test(local) ? `254${local}` : null;
+}
+
+/** Academic-year choices around the current year (never hard-coded). */
+export function academicYearOptions(now = new Date()): string[] {
+  const year = now.getFullYear();
+  return [year - 1, year, year + 1, year + 2].map(String);
+}
+
+export type SchoolEventLike = { id: string; title: string; date: string; endDate: string; category: string; repeat: boolean; notes: string };
+
+/** Drop malformed restored calendar events instead of rendering them. */
+export function sanitizeSchoolEvents(value: unknown): SchoolEventLike[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  return value.flatMap((item): SchoolEventLike[] => {
+    if (!item || typeof item !== "object") return [];
+    const event = item as Record<string, unknown>;
+    const title = typeof event.title === "string" ? event.title.trim().slice(0, 160) : "";
+    const date = typeof event.date === "string" ? event.date.trim() : "";
+    const endDate = typeof event.endDate === "string" ? event.endDate.trim() : "";
+    if (!title || !isValidIsoDate(date) || (endDate && (!isValidIsoDate(endDate) || endDate < date))) return [];
+    const clean = {
+      id: typeof event.id === "string" && event.id ? event.id : `event-${date}-${title}`,
+      title, date, endDate,
+      category: typeof event.category === "string" && event.category.trim() ? event.category.trim().slice(0, 80) : "School event",
+      repeat: event.repeat === true,
+      notes: typeof event.notes === "string" ? event.notes.trim().slice(0, 300) : "",
+    };
+    const key = `${clean.title.toLowerCase()}|${clean.date}|${clean.endDate}|${clean.category.toLowerCase()}`;
+    if (seen.has(key)) return [];
+    seen.add(key);
+    return [clean];
+  }).sort((a, b) => a.date.localeCompare(b.date));
 }
 
 export function validatePathwaySelection(level: string, pathwayConfirmed: boolean): string | null {
@@ -97,9 +143,9 @@ export function normalizeTermDates(termStartDate: string, termEndDate: string, w
   const end = (termEndDate ?? "").trim();
   const spanDays = Math.max(1, Math.min(52, Number.isInteger(weeks) && weeks > 0 ? weeks : 12)) * 7 - 1;
   if (!start && !end) return { start: "", end: "", error: null, derived: false, message: "Term dates are optional — leave both blank, or set the start date and BRITECH will work out the end date." };
-  const startDate = start ? new Date(`${start}T00:00:00Z`) : null;
-  const endDate = end ? new Date(`${end}T00:00:00Z`) : null;
-  if ((start && Number.isNaN(startDate!.getTime())) || (end && Number.isNaN(endDate!.getTime())))
+  const startDate = start && isValidIsoDate(start) ? new Date(`${start}T00:00:00Z`) : null;
+  const endDate = end && isValidIsoDate(end) ? new Date(`${end}T00:00:00Z`) : null;
+  if ((start && !startDate) || (end && !endDate))
     return { start: "", end: "", error: "Check the term dates — one of them is not a valid date. Clear both dates or pick valid dates to continue.", derived: false, message: "" };
   if (startDate && endDate) {
     if (endDate < startDate)
