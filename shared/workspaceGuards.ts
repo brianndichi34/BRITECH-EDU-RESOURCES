@@ -113,3 +113,22 @@ export function normalizeTermDates(termStartDate: string, termEndDate: string, w
   const derivedStart = isoDate(new Date(endDate!.getTime() - spanDays * 86400000));
   return { start: derivedStart, end, error: null, derived: true, message: `Term start date set automatically to ${derivedStart} from your ${spanDays + 1}-day teaching period. You can change or clear both dates.` };
 }
+
+/**
+ * Sensible subject to open with after a level (or pathway/grade) change.
+ * The first list entry is not always sensible — Senior STEM lists
+ * Agriculture first, so Senior opened on Agriculture as if carried over.
+ * Prefer a core subject the new level actually offers; never carry a
+ * subject across levels.
+ */
+export function defaultSubjectForLevel(
+  level: string,
+  subjectList: readonly string[],
+  pathway?: string,
+): string {
+  const preferred =
+    level === "Senior School" && pathway === "STEM"
+      ? ["Core Mathematics", "Biology", "English"]
+      : ["English", "Language Activities", "Mathematics", "Mathematical Activities", "Core Mathematics"];
+  return preferred.find(item => subjectList.includes(item)) ?? subjectList[0] ?? "";
+}

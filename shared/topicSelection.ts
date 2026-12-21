@@ -91,3 +91,25 @@ export function resolvePlanTopics(input: {
     automatic: true,
   };
 }
+
+/** True when a strand has its own sourced sub-strand list. */
+export function hasSpecificSubtopics(
+  strand: string,
+  subStrandOptions: Record<string, string[]>,
+): boolean {
+  return Boolean(subStrandOptions[strand]?.length);
+}
+
+/**
+ * True when any strand falls back to the generic coverage steps
+ * (Concept development, Guided practice, …). No sourced Senior
+ * sub-strand data exists in this repo, so those steps are lesson
+ * phases/coverage steps and the UI must label them as such, never as
+ * official KICD sub-strands.
+ */
+export function usesGenericCoverageSteps(
+  strands: readonly string[],
+  subStrandOptions: Record<string, string[]>,
+): boolean {
+  return strands.some(strand => !hasSpecificSubtopics(strand, subStrandOptions));
+}
