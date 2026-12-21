@@ -74,7 +74,7 @@ function diagramFor(subject: string, topics: string[]): string {
 const table = (headers: string[], rows: string[][]) => [
   `| ${headers.join(" | ")} |`,
   `| ${headers.map(() => "---").join(" | ")} |`,
-  ...rows.map(row => `| ${headers.map((_, index) => row[index] ?? "").join(" | ")} |`),
+  ...rows.map(row => `| ${headers.map((_, index) => String(row[index] ?? "").replace(/\|/g, "/").replace(/\n/g, " ")).join(" | ")} |`),
 ].join("\n");
 
 const boundedWeeks = (value: number) => Math.max(1, Math.min(52, Number(value) || 13));
@@ -90,7 +90,7 @@ function documentHeader(input: OfflineLessonInput, topics: string[], engineName:
   const breakSection = breaks.length
     ? `\n## Term breaks and interruptions\n${breaks.map(item => `- ${item}`).join("\n")}\n\nThe break weeks above are excluded from normal lesson delivery and should be used for the stated interruption only.\n`
     : "\n## Term breaks and interruptions\n- No breaks or interruptions were selected for this document.\n";
-  return `# ${input.docType}: ${titleCase(topics[0] || input.subject)}\n\n**School:** ${input.school || "________________"}  \n**Teacher:** ${input.teacher || "________________"}  \n**Level / Grade:** ${input.level} · ${input.grade}  \n**Learning area:** ${input.subject}  \n**Term:** ${input.term}  \n**Academic year:** ${new Date().getFullYear()}  \n**Focus:** ${topicLabel(topics)}\n\n> ${engineName}. This editable BRITECH draft uses the selected curriculum context and should be checked against the current KICD design and school policy before use.\n${breakSection}`;
+  return `# ${input.docType}: ${titleCase(topics[0] || input.subject)}\n\n**School:** ${input.school && !/^your school$/i.test(input.school.trim()) ? input.school : "________________"}  \n**Teacher:** ${input.teacher && !/^your name$/i.test(input.teacher.trim()) ? input.teacher : "________________"}  \n**Level / Grade:** ${input.level} · ${input.grade}  \n**Learning area:** ${input.subject}  \n**Term:** ${input.term}  \n**Academic year:** ${input.additionalInstructions.match(/Academic year:\s*(\d{4})/i)?.[1] || new Date().getFullYear()}  \n**Focus:** ${topicLabel(topics)}\n\n> ${engineName}. This editable BRITECH draft uses the selected curriculum context and should be checked against the current KICD design and school policy before use.\n${breakSection}`;
 }
 
 function parseBreakWeeks(details: string): Set<number> {
@@ -192,9 +192,9 @@ export function generateOfflineDocumentResource(input: OfflineLessonInput): stri
   const weeks = boundedWeeks(input.weeks);
   const focus = topicLabel(topics);
   const header = documentHeader(input, topics, `BRITECH Free ${input.docType} Engine`);
-  const weekRows = Array.from({ length: Math.min(weeks, 16) }, (_, index) => {
+  const weekRows = Array.from({ length: weeks }, (_, index) => {
     const week = index + 1;
-    const topic = topics[index % topics.length];
+    const topic = topics[Math.min(topics.length - 1, Math.floor(index * topics.length / weeks))];
     return [String(week), topic, "Planned classroom evidence", "Learner work, observation or product", "Record coverage and next action"];
   });
   const taskRows = Array.from({ length: 6 }, (_, index) => [String(index + 1), `${titleCase(topics[index % topics.length])} — task ${index + 1}`, "Knowledge, skill or application", "Short response, practical product or explanation", "Review and give feedback"]);
