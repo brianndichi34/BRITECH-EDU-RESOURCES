@@ -25,4 +25,23 @@ describe("BRITECH purchased PDF helpers", () => {
       createPdfBuffer({ title: "BRITECH Payment Receipt", subtitle: "Official verified payment record · BR-42", content: email, orientation: "portrait", variant: "receipt" }).toString("base64"),
     );
   });
+
+  it("renders a branded, framed and verified payment receipt", () => {
+    const content = verifiedReceiptMarkdown({ purchaseId: 42, customerName: "Brian Ndichi", amountKes: "250", mpesaReceipt: "QWERTY1234", phoneNumber: "254712345678", documentTitle: "Lesson Notes", grade: "Grade 7", subject: "Mathematics", verifiedAt: "2026-12-17T04:00:00.000Z" });
+    const pdf = createPdfBuffer({ title: "BRITECH Payment Receipt", subtitle: "Official verified payment record · BR-42", variant: "receipt", orientation: "portrait", content }).toString("latin1");
+    expect(pdf).toContain("28 24 539 794 re S");
+    expect(pdf).toContain("BRITECH ORIGINAL");
+    expect(pdf).toContain("VERIFIED PAYMENT RECEIPT");
+    expect(pdf).toContain("AMOUNT PAID: KSh 250");
+    expect(pdf).toContain("PAYMENT STATUS: PAID");
+    expect(pdf).toContain("QWERTY1234");
+    expect(pdf).toContain("Brian Ndichi");
+  });
+
+  it("keeps the receipt stationery on every page", () => {
+    const content = Array.from({ length: 90 }, (_, index) => `Receipt detail ${index + 1}: Verified payment record`).join("\n");
+    const pdf = createPdfBuffer({ title: "BRITECH Payment Receipt", variant: "receipt", content }).toString("latin1");
+    expect((pdf.match(/28 24 539 794 re S/g) ?? []).length).toBeGreaterThan(1);
+    expect((pdf.match(/BRITECH ORIGINAL/g) ?? []).length).toBeGreaterThan(1);
+  });
 });

@@ -17,6 +17,18 @@ const guidance: Record<string,string> = {
   "Lesson Plans": "Create a complete Kenya CBE lesson plan for the selected level (Pre-Primary, Primary, Junior or Senior School pathway): lesson details, strand/sub-strand, specific learning outcomes, key inquiry question, core competencies, values and PCIs, success criteria, learning resources including the exact selected textbook and its required page(s) where supplied (never invent pages), introduction, timed lesson development, application, conclusion, differentiation/inclusion, assessment for/as learning, and teacher reflection.",
   "Lesson Notes": "Create structured Kenya CBE lesson notes for the selected level/pathway: learning outcomes, key vocabulary, sequenced accurate explanations, a worked/contextual example, learner activity, common misconceptions and correction, summary, check for understanding with an answer guide, and homework/extension. Cite the exact selected textbook and required page(s) where supplied; never invent textbook pages or present teacher-developed outcomes as official KICD quotations."
 };
+const annualCoverageGuidance = `
+AUTOMATIC THREE-TERM CURRICULUM PLANNING AND STRAND SELECTION:
+- Establish the complete curriculum scope for the exact grade and learning area from the current KICD curriculum design. Use actual strand names, sub-strands, specific learning outcomes and suggested learning experiences; never invent or rename official strands.
+- If the teacher has not selected strands/sub-strands, automatically select appropriate strands and sub-strands from that official design. Do not output "teacher to select", generic curriculum placeholders, or an arbitrary single strand.
+- Plan the academic year as Term 1, Term 2 and Term 3 before preparing the requested term. Spread the expected curriculum content across all three terms so required strands and learning outcomes are covered by year end without unnecessary repetition.
+- Allocate content by teaching workload, not equal heading counts: consider the number and complexity of specific learning outcomes, breadth of each sub-strand, practical/investigation time, prerequisite skills, assessment evidence and depth of learner practice. Give demanding sub-strands more lessons and concise/familiar sub-strands fewer.
+- Respect actual instructional capacity: use supplied teaching weeks, lessons per week, lesson duration, school calendar, holidays, mid-term breaks and examination weeks. Exclude interruptions from teaching capacity. If term lengths for all three terms are supplied, use them; if not, make a provisional balanced annual allocation and clearly limit the generated scheme to the requested term. Never invent dates or claim an assumed calendar is official.
+- Sequence learning from foundations and concrete experiences to guided application, complex problem-solving/investigation, independent performance and consolidation. Observe prerequisites and grade-to-grade progression in the KICD design.
+- Within the requested term, distribute lesson slots proportionally to sub-strand workload. Do not squeeze every outcome into one lesson, repeat a sub-strand without progression, or leave required content unallocated. If the available lessons cannot cover the scope, flag the shortfall and prioritize required outcomes transparently.
+- Keep term boundaries meaningful: do not pull later-term content forward to fill empty weeks, and do not repeat completed earlier-term content except for brief prerequisite retrieval or planned revision.
+- For annual plans, show a concise three-term coverage overview and workload rationale before the detailed scheme. For a single-term scheme, include only a short note showing how this term fits the annual sequence; do not add extra table columns.
+- Explicit teacher selections take precedence, but check their workload against available lessons and retain the correct official parent-strand mapping. `;
 const grade8IntegersOutcomes = [
   "a) identify integers in different situations",
   "b) represent integers on a number line in different situations",
@@ -58,6 +70,7 @@ Context: Curriculum section ${i.level}; Grade ${i.grade}; Pathway ${i.pathway ||
 Official curriculum reference: KICD Junior School curriculum design library for Grades 7–9: https://kicd.ac.ke/cbc-materials/curriculum-designs/junior-school-designs/
 Assessment reference: KNEC official website and current CBE/KJSEA assessment guidance: https://knec.ac.ke/
 Requirements: ${guidance[i.docType] ?? `Create a professional ${i.docType} suitable for a Kenyan teacher.`}
+${/scheme|annual teaching plan/i.test(i.docType) ? annualCoverageGuidance : ""}
 ${isGrade8Integers ? grade8IntegersFocus : ""}
 Quality standard — apply all relevant items to this document:
 1. Correct document type and professional title page.
@@ -231,7 +244,72 @@ ${table(["Week","Lesson","Strand","Sub-strand / topic","Specific learning outcom
   } else if (docType === "Lesson Plans") {
     body = `## Lesson preparation\n- **Strand/sub-strand:** To be selected from the approved curriculum design\n- **Specific learning outcome:** By the end of the lesson, learners should be able to demonstrate or explain a selected concept/skill in ${subject}..\n- ** Success criteria:** Learners can explain the idea, complete a relevant task and apply it to a familiar situation.\n- **Resources:** Textbook, locally available materials, board, charts and learner exercise books.\n\n## Lesson sequence\n\n| Stage | Suggested time | Teacher activities | Learner activities | Assessment |\n|---|---:|---|---|---|\n| Introduction | 5 min | Connect the topic to prior learning and a familiar experience. | Share ideas and ask questions. | Diagnostic oral questions. |\n| Exploration | 10 min | Demonstrate or present examples; guide safe investigation. | Observe, discuss and make predictions. | Targeted questions. |\n| Development | 15 min | Model the key process and facilitate guided practice. | Work individually or collaboratively on tasks. | Observation and feedback. |\n| Application | 7 min | Set a contextual problem or practical task. | Apply the learning and explain reasoning. | Task rubric/checklist. |\n| Closure | 3 min | Summarise and assign a short follow-up task. | State what they learned and identify questions. | Exit ticket. |\n\n## Differentiation and inclusion\n- Provide worked examples, visuals and guided steps for learners needing support.\n- Offer extension problems or independent investigation to learners ready for greater challenge.\n- Use accessible language, varied participation methods and locally available resources.\n\n## Teacher reflection\nWhat worked? What evidence showed learning? Who needs support? What will be adjusted next lesson?\n`;
   } else if (docType === "Lesson Notes") {
-    body = `## Learning focus\nPrepare notes on the specific concept in ${subject} selected from the approved ${grade} curriculum design.\n\n## Key vocabulary\n- **Term 1:** Definition to be completed from the approved textbook/curriculum source.\n- **Term 2:** Definition to be completed from the approved textbook/curriculum source.\n- **Term 3:** Definition to be completed from the approved textbook/curriculum source.\n\n## Concept explanation\n1. Introduce the concept using a familiar Kenyan context.\n2. Explain the main principles in clear, sequenced steps.\n3. Include labelled diagrams, worked examples or demonstrations where appropriate.\n4. Connect the concept to practical applications and prior learning.\n\n## Learner activity\nAsk learners to discuss a real-life example, complete a short practical or written task, and explain their reasoning.\n\n## Check for understanding\n1. Define or describe the key concept in your own words.\n2. Give one relevant example from everyday life.\n3. Apply the concept to a new situation.\n\n## Common misconceptions and correction\nRecord misconceptions observed during the lesson and address each using a counter-example, demonstration or guided practice.\n`;
+    const topic = selectedTopics[0] || scopeItems[0] || targetEndTopic || subStrandFocus;
+    const cleanTopic = topic.replace(/^\s*(?:strand|sub-strand|topic)\s*[:\-]?\s*/i, "").trim();
+    const isMaths = /math/i.test(subject);
+    const isBiology = /biology/i.test(subject);
+    const isScience = /science|chemistry|physics/i.test(subject);
+    const example = isMaths
+      ? `Worked example: Use a simple problem involving ${cleanTopic.toLowerCase()}. Write the given information, identify the rule or operation required, show each calculation step, and check the answer using the inverse operation or estimation. Learners should copy the method and solve a similar question independently.`
+      : isBiology || isScience
+        ? `Example: Relate ${cleanTopic.toLowerCase()} to an observable organism, material or process in the local environment. Identify what is observed, describe the relevant features, explain the process in the correct sequence, and state why it matters in everyday life. Use a labelled drawing or safe demonstration where it clarifies the explanation.`
+        : `Example: Apply ${cleanTopic.toLowerCase()} to a familiar home, school or community situation. Identify the key information, explain the idea in a logical sequence, and support the explanation with a clear example learners can discuss or write about.`;
+    body = `## Lesson focus
+**Topic:** ${cleanTopic}
+**Learning area:** ${subject} · **Grade:** ${grade} · **Term:** ${term}
+
+## Learning outcomes
+By the end of the lesson, learners should be able to:
+1. Explain the meaning and main features of ${cleanTopic.toLowerCase()}.
+2. Identify or describe the important parts, steps or rules involved.
+3. Apply the knowledge to a relevant question or familiar real-life situation.
+
+## Key vocabulary
+- **${cleanTopic}:** The main idea or area of study explored in this lesson. Learners should be able to explain it in their own words and recognise it in examples.
+- **Example:** A specific case, object, situation or process that makes the idea clear.
+- **Application:** Using the knowledge or skill to solve a problem or explain something in a new situation.
+
+## Teaching notes
+
+### 1. Introduction to the concept
+${cleanTopic} is studied in ${subject} because it helps learners describe, understand and respond to situations involving this area of knowledge. Begin with what learners already know, then introduce the new idea using a familiar Kenyan home, school or community example. State the key idea clearly before moving to details.
+
+### 2. Main explanation
+- Identify the important features or parts of ${cleanTopic}.
+- Explain each feature in a clear sequence, using correct subject vocabulary.
+- Show how the features are connected and why the concept or process is important.
+- Distinguish the main idea from examples that may look similar but are different.
+- Connect the explanation to prior learning and a practical use.
+
+### 3. Worked or contextual example
+${example}
+
+## Learner activity
+1. Write a short explanation of ${cleanTopic} using the key vocabulary.
+2. Work with a partner to identify an example from the school or local community.
+3. Complete a subject-related question or practical task and explain the steps or reasoning used.
+4. Share answers and correct them using evidence from the lesson.
+
+## Check for understanding
+1. What is meant by ${cleanTopic}?
+2. State two important features, stages or rules related to the topic.
+3. Give one relevant example and explain how it demonstrates the concept.
+4. Apply the idea to a new question or situation.
+
+## Common misconceptions
+Learners may confuse the meaning of a new term with an example, omit an important step, or apply a rule in an unsuitable situation. Ask learners to explain their reasoning, compare a correct and incorrect example, and practise the correct method with guidance.
+
+## Summary
+The key learning is that ${cleanTopic.toLowerCase()} can be explained through its meaning, important features and practical application. Learners should be able to describe the concept, recognise a suitable example and use the knowledge in a related task.
+
+## Short assessment
+1. Define or explain ${cleanTopic}.
+2. List or describe two important features or steps.
+3. Answer one question applying the topic to a familiar situation.
+
+## Further practice
+Write one original example or solve one additional question based on ${cleanTopic}. Review the explanation and correct any errors before the next lesson.
+`;
   } else if (docType === "Records of Work") {
     body = `## Record of curriculum implementation\n\n${table(["Date","Week","Strand","Sub-strand/topic","Lesson/content covered","Reference/resources","Learner activities","Assessment/evidence","Teacher remarks"], weeklyRows.map((r,i)=>[ "To complete",r[0],r[2],r[3],"To be completed after teaching","Approved curriculum design/textbook","To be completed","Learner work/observation","To complete"]))}\n`;
   } else {

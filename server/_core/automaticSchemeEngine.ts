@@ -97,6 +97,36 @@ function lessonSpecificResources(topic: string, candidates: string[]): string[] 
   });
 }
 
+function estimateTopicWorkload(topic: string): number {
+  const words = topic.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const demanding = (topic.match(/investigat|experiment|design|construct|analyse|analy[sz]e|evaluate|calculate|solve|demonstrat|project|fieldwork|practical|interpret|classif|measure|compose|model|apply|compare/gi) || []).length;
+  const breadth = (topic.match(/(?:and|including|with|through)|[,/]/gi) || []).length;
+  return 1 + Math.min(1.25, Math.max(0, words.length - 2) * 0.12) + Math.min(1.75, demanding * 0.35) + Math.min(0.8, breadth * 0.2);
+}
+
+function allocateTopicsByWorkload(topics: string[], lessonCount: number): string[] {
+  if (!topics.length || lessonCount <= 0) return [];
+  if (topics.length > lessonCount) {
+    // Keep every selected sub-strand in scope by combining adjacent items when
+    // the available lesson count is smaller than the selected curriculum scope.
+    return Array.from({ length: lessonCount }, (_, index) => {
+      const start = Math.floor(index * topics.length / lessonCount);
+      const end = Math.floor((index + 1) * topics.length / lessonCount);
+      return topics.slice(start, Math.max(start + 1, end)).join("; ");
+    });
+  }
+  const weights = topics.map(estimateTopicWorkload);
+  const remaining = lessonCount - topics.length;
+  const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
+  const exact = weights.map(weight => remaining * weight / totalWeight);
+  const extras = exact.map(value => Math.floor(value));
+  let unassigned = remaining - extras.reduce((sum, value) => sum + value, 0);
+  const order = exact.map((value, index) => ({ index, remainder: value - Math.floor(value) }))
+    .sort((a, b) => b.remainder - a.remainder || a.index - b.index);
+  for (let i = 0; i < unassigned; i++) extras[order[i].index]++;
+  return topics.flatMap((topic, index) => Array(extras[index] + 1).fill(topic));
+}
+
 function matchTextbookTopic(topic: string, entries: TextbookTocEntry[]): TextbookTocEntry | undefined {
   const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   const ignored = new Set(["and", "the", "of", "in", "to", "for", "with", "an", "a", "introduction"]);
@@ -231,6 +261,7 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
   }
   const teachingWeekCount = input.weeks - breakWeeks.size;
   const plannedTeachingLessons = teachingWeekCount * lessonsPerWeek;
+  const topicLessonSchedule = allocateTopicsByWorkload(topicSequence, plannedTeachingLessons);
   const academicYear = extractField(details, "Academic year") || String(new Date().getFullYear());
   const isIntegers = input.grade === "Grade 8" && input.subject.toLowerCase() === "mathematics" && topicSequence.some(topic => /integer/i.test(topic));
   const lessons: SchemeLesson[] = [];
@@ -244,8 +275,8 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
       continue;
     }
     for (let lessonIndex = 0; lessonIndex < lessonsPerWeek; lessonIndex++) {
-      const topicIndex = Math.min(topicSequence.length - 1, Math.floor(globalIndex * topicSequence.length / Math.max(1, plannedTeachingLessons)));
-      const topic = topicSequence[topicIndex] || topicSequence[0];
+      const topic = topicLessonSchedule[globalIndex] || topicSequence[0];
+      const topicIndex = Math.max(0, topicSequence.indexOf(topic.split("; ")[0]));
       const strandIndex = Math.min(strands.length - 1, Math.floor(topicIndex * strands.length / topicSequence.length));
       const lessonNumber = lessonIndex + 1;
       const matchedToc = matchTextbookTopic(topic, tocEntries);
@@ -311,7 +342,7 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
   const checks = [
     { label: "Non-empty scheme content", passed: content.trim().length > 500 && actualLessons.length > 0, detail: `${content.length} characters and ${actualLessons.length} teaching lessons` },
     { label: "Every teaching week allocated", passed: new Set(lessons.map(item => item.week)).size === input.weeks && actualLessons.length === plannedTeachingLessons, detail: `${teachingWeekCount} teaching weeks × ${lessonsPerWeek} lessons, with ${breakWeeks.size} interruption week(s)` },
-    { label: "Selected topics distributed", passed: topicSequence.length > 0 && actualLessons.every(item => Boolean(item.topic)), detail: `${topicSequence.length} curriculum topic(s) mapped across ${actualLessons.length} lessons` },
+    { label: "Selected topics distributed by workload", passed: topicSequence.length > 0 && actualLessons.every(item => Boolean(item.topic)) && topicSequence.every(topic => actualLessons.some(item => item.topic.split("; ").includes(topic))), detail: `${topicSequence.length} curriculum topic(s) allocated across ${actualLessons.length} lessons using estimated scope complexity; multiple sub-strands are combined when lesson capacity is lower than scope` },
     { label: "Strands mapped to lessons", passed: strands.length > 0 && actualLessons.every(item => Boolean(item.strand)), detail: `${strands.length} strand(s) available for lesson mapping` },
     { label: "Learning activities included", passed: actualLessons.every(item => item.experiences.length > 40), detail: "Teacher and learner actions appear in every lesson" },
     { label: "Assessment included", passed: actualLessons.every(item => item.assessment.length > 20), detail: "Assessment evidence appears in every lesson" },
