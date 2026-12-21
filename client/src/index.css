@@ -528,3 +528,15 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .textbook-page-toggle-options button{border:0;background:#fff;color:#0d7377;font-size:12px;font-weight:900;padding:10px 20px;min-height:44px;cursor:pointer}
 .textbook-page-toggle-options button.selected{background:#0d7377;color:#fff}
 @media (max-width:640px){.textbook-page-toggle-options{width:100%}.textbook-page-toggle-options button{flex:1}}
+
+/* Prominent textbook-page selection: must be findable without scrolling */
+.textbook-page-toggle-eyebrow{display:block;font-size:9px;font-weight:900;letter-spacing:.14em;color:#0d7377;margin-bottom:3px}
+.textbook-page-toggle-prominent{border:2px solid #0d7377;background:linear-gradient(180deg,#e6f5f3,#f0f8f7);border-radius:14px;padding:14px 15px;margin:0 0 16px;box-shadow:0 8px 22px rgba(13,115,119,.14);width:100%;box-sizing:border-box}
+.textbook-page-toggle-prominent strong{font-size:15px;color:#17494b}
+.textbook-page-toggle-prominent small{font-size:11.5px;color:#4d6f70}
+.textbook-page-toggle-prominent .textbook-page-toggle-options{border-width:2px}
+.textbook-page-toggle-prominent .textbook-page-toggle-options button{min-height:48px;min-width:76px;font-size:14px;padding:12px 26px}
+.textbook-page-toggle-prominent .textbook-page-toggle-options button:focus-visible{outline:3px solid #7fc8c5;outline-offset:2px}
+.scheme-create-panel .textbook-page-toggle-prominent{margin-top:14px}
+@media (max-width:640px){.textbook-page-toggle-prominent{padding:13px 12px}.textbook-page-toggle-prominent .textbook-page-toggle-options{width:100%}.textbook-page-toggle-prominent .textbook-page-toggle-options button{flex:1;min-height:48px}}
+.exact-scheme-active>.workspace-textbook-page-toggle{display:none!important}
