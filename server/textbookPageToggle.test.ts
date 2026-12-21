@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { generateAutomaticScheme } from "./_core/automaticSchemeEngine";
 import { enforceConciseSchemeColumns } from "./_core/documentQuality";
@@ -94,5 +95,37 @@ describe("show reference textbook page automatically toggle", () => {
     expect(showTextbookPagesFromInstructions(planning(true))).toBe(true);
     expect(showTextbookPagesFromInstructions(planning(false))).toBe(false);
     expect(showTextbookPagesFromInstructions("")).toBe(true);
+  });
+});
+
+describe("textbook page toggle discoverability", () => {
+  const home = readFileSync(new URL("../client/src/pages/Home.tsx", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../client/src/index.css", import.meta.url), "utf8");
+
+  it("is prominent on the Schemes start screen, Step 1, top of Step 3 and the workspace generator", () => {
+    // Schemes start screen, exact-flow Step 1, top of Step 3, workspace generator.
+    expect(home.match(/renderTextbookPageToggle\("prominent"\)/g)).toHaveLength(4);
+    expect(home).toContain('className="workspace-textbook-page-toggle"');
+    // Top of Step 3: toggle is the first item in the form, before School Name
+    // and well before the Reference Books picker (no scrolling to find it).
+    const step3 = home.indexOf("Details</h2>");
+    const toggleAt = home.indexOf('renderTextbookPageToggle("prominent")', step3);
+    expect(toggleAt).toBeGreaterThan(step3);
+    expect(toggleAt).toBeLessThan(home.indexOf("School Name", step3));
+    expect(toggleAt).toBeLessThan(home.indexOf("Reference Books", step3));
+    // Step 4 keeps its standard toggle beside the auto-selected page panel.
+    expect(home).toContain("{renderTextbookPageToggle()}{showTextbookPages && (selectedTextbooks.length > 0");
+    // All instances share one state/persistence key, so they stay in sync.
+    expect(home).toContain('localStorage.setItem("britech-show-textbook-pages"');
+    // On and Off buttons in the single shared renderer used by every instance.
+    expect(home.match(/onClick=\{\(\) => changeShowTextbookPages\(/g)).toHaveLength(2);
+  });
+
+  it("prominent variant is a labelled card with 48px touch targets, full-width on mobile", () => {
+    expect(css).toContain(".textbook-page-toggle-prominent{border:2px solid #0d7377");
+    expect(css).toContain("min-height:48px");
+    expect(css).toMatch(/@media \(max-width:640px\)\{\.textbook-page-toggle-prominent/);
+    expect(home).toContain("REFERENCE TEXTBOOK PAGE");
+    expect(home).toContain('aria-label="Show reference textbook page automatically"');
   });
 });
