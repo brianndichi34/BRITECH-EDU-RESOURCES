@@ -112,11 +112,12 @@ export function sanitizeGeneratedContent(content: string, options: SanitizeConte
     const trimmed = line.trim();
     if (trimmed.startsWith("|") && trimmed.endsWith("|")) {
       const cells = trimmed.slice(1, -1).split("|").map(cell => cell.trim());
-      const labels = cells.map(cell => cell.replace(/[^a-z0-9]/gi, "").toLowerCase());
-      const isHeader = labels.some(cell => /^(?:tlaids?|teaching(?:and)?learningaids?|learningresources?)$/.test(cell));
+      const labels = cells.map(normalizeSchemeHeader);
+      const foundResource = schemeResourceColumnIndex(cells);
+      const isHeader = labels.includes("wk") && labels.includes("lsn") && foundResource >= 0;
       if (isHeader) {
-        resourceIndex = labels.findIndex(cell => /^(?:tlaids?|teaching(?:and)?learningaids?|learningresources?)$/.test(cell));
-        remarksIndex = labels.findIndex(cell => /^(?:teacher)?remarks?$/.test(cell));
+        resourceIndex = foundResource;
+        remarksIndex = labels.findIndex(cell => /^(?:teacher )?remarks?$/.test(cell));
         return line;
       }
       if (cells.every(cell => /^:?-{3,}:?$/.test(cell))) return line;
@@ -175,6 +176,88 @@ const splitTableRow = (line: string) => line.trim().slice(1, -1).split("|").map(
 const isTableLine = (line: string) => { const t = line.trim(); return t.startsWith("|") && t.endsWith("|") && t.length > 1; };
 const isSeparatorRow = (cells: string[]) => cells.length > 0 && cells.every(cell => /^:?-{3,}:?$/.test(cell));
 
+
+/** Normalise a scheme header cell: strip HTML/markdown, lowercase words. */
+export function normalizeSchemeHeader(cell: string): string {
+  return (cell || "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/[*_`#]/g, " ")
+    .toLowerCase()
+    .replace(/[^a-z0-9/]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Index of the Learning Resources column across header variants:
+ * "Learning Resources", "LEARNING RESOURCES", "Learning resources / T/L aids",
+ * "Teaching/Learning Resources", "T/L Aids", "Teaching and Learning Aids",
+ * "Learning Materials", "Resources". Falls back to column 8 (index 7) in a
+ * ten-column scheme when no header matches.
+ */
+export function schemeResourceColumnIndex(headers: string[]): number {
+  const labels = headers.map(normalizeSchemeHeader);
+  const exact = labels.findIndex(label =>
+    /^(?:learning resources?|t\/l aids?|teaching (?:and )?learning aids?|teaching learning resources?|learning materials?|resources?)$/.test(label));
+  if (exact >= 0) return exact;
+  const contains = labels.findIndex(label =>
+    label.includes("learning resource") || label.includes("t/l") ||
+    (label.includes("teaching") && label.includes("learning") && (label.includes("aid") || label.includes("resource") || label.includes("material"))) ||
+    label.includes("learning material"));
+  if (contains >= 0) return contains;
+  return headers.length >= 10 ? 7 : -1;
+}
+
+export type SchemeCellSegment = { text: string; bold?: boolean; italic?: boolean; break?: boolean };
+
+/**
+ * Split a scheme cell into safe render segments: <br> becomes a break,
+ * <strong>/<b> and **markdown** become bold, <em>/<i> italic, every other
+ * tag is stripped. Text is returned raw for React text-node rendering, so
+ * no literal markup and no HTML injection can reach the preview.
+ */
+export function parseSchemeCellSegments(cell: string): SchemeCellSegment[] {
+  const decoded = (cell || "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'");
+  const segments: SchemeCellSegment[] = [];
+  const pushText = (text: string, bold: boolean, italic: boolean) => {
+    // Markdown emphasis inside a text run.
+    const parts = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g).filter(Boolean);
+    for (const part of parts) {
+      if (/^\*\*[^*]+\*\*$/.test(part)) segments.push({ text: part.slice(2, -2), bold: true, italic });
+      else if (/^\*[^*]+\*$/.test(part)) segments.push({ text: part.slice(1, -1), bold, italic: true });
+      else if (part) segments.push({ text: part, bold: bold || undefined, italic: italic || undefined });
+    }
+  };
+  let bold = false;
+  let italic = false;
+  for (const token of decoded.split(/(<\/?(?:strong|b|em|i|br)\s*\/?>|<[^>]*>)/gi)) {
+    if (!token) continue;
+    const tag = /^<\s*(\/?)\s*(strong|b|em|i|br)\b/i.exec(token);
+    if (tag) {
+      const closing = tag[1] === "/";
+      const name = tag[2].toLowerCase();
+      if (name === "br") { if (!closing) segments.push({ text: "", break: true }); }
+      else if (name === "strong" || name === "b") bold = !closing;
+      else italic = !closing;
+      continue;
+    }
+    if (/^<[^>]*>$/.test(token)) continue; // strip unknown tags
+    pushText(token, bold, italic);
+  }
+  return segments;
+}
+
+/** Plain text of a scheme cell with all inline HTML/markdown removed. */
+export function schemeCellPlainText(cell: string): string {
+  return parseSchemeCellSegments(cell).map(segment => segment.break ? " " : segment.text).join("").replace(/\s+/g, " ").trim();
+}
+
 /**
  * Parse the first WK/LSN scheme table preserving exact document order.
  * The preview renders these rows itself (instead of a streaming markdown
@@ -193,11 +276,23 @@ export function parseSchemePreview(content: string): SchemePreviewTable | null {
     for (; j < lines.length && isTableLine(lines[j]); j++) {
       const cells = splitTableRow(lines[j]);
       if (isSeparatorRow(cells)) continue;
-      // Pad/truncate to header width so a stray pipe in a cell cannot
-      // shift Learning Resources/Remarks into the wrong column.
-      const padded = cells.length > headers.length
-        ? [...cells.slice(0, headers.length - 1), cells.slice(headers.length - 1).join(" | ")]
-        : [...cells, ...Array(Math.max(0, headers.length - cells.length)).fill("")];
+      // Realign to header width anchored from BOTH ends: first four and
+      // last three columns (Learning Resources, Assessment, Remarks) keep
+      // their identity even when a stray pipe inside Objectives/Activities
+      // creates extra cells; the surplus merges into Activities.
+      let padded: string[];
+      if (cells.length > headers.length && headers.length >= 8) {
+        const surplus = cells.length - headers.length;
+        padded = [
+          ...cells.slice(0, 5),
+          cells.slice(5, 6 + surplus).join(" | "),
+          ...cells.slice(6 + surplus),
+        ];
+      } else if (cells.length > headers.length) {
+        padded = [...cells.slice(0, headers.length - 1), cells.slice(headers.length - 1).join(" | ")];
+      } else {
+        padded = [...cells, ...Array(Math.max(0, headers.length - cells.length)).fill("")];
+      }
       rows.push(padded);
     }
     if (!rows.length) return null;
@@ -227,8 +322,7 @@ export function lessonSlotsInCell(value: string): number {
 export function schemeRowStats(content: string) {
   const table = parseSchemePreview(content);
   if (!table) return { lessons: 0, rows: 0, weeks: 0, duplicates: 0, emptyResources: 0 };
-  const labels = table.headers.map(cell => cell.replace(/[^a-z0-9]/gi, "").toLowerCase());
-  const resourceIndex = labels.findIndex(cell => /^(?:tlaids?|teaching(?:and)?learningaids?|learningresources?)$/.test(cell));
+  const resourceIndex = schemeResourceColumnIndex(table.headers);
   const teachingRows = table.rows.filter(row => /^\d+$/.test((row[0] ?? "").trim()) && lessonSlotsInCell(row[1] ?? "") > 0);
   const weeks = new Set(teachingRows.map(row => row[0].trim()));
   const seen = new Set<string>();
@@ -240,11 +334,7 @@ export function schemeRowStats(content: string) {
     const key = row.map(cell => cell.replace(/<br\s*\/?\s*>/gi, " ").replace(/\s+/g, " ").trim().toLowerCase()).join("|");
     if (seen.has(key)) duplicates++;
     seen.add(key);
-    const resources = (resourceIndex >= 0 ? row[resourceIndex] ?? "" : "")
-      .replace(/<br\s*\/?\s*>/gi, " ")
-      .replace(/<[^>]*>/g, " ")
-      .replace(/&nbsp;/gi, " ")
-      .trim();
+    const resources = schemeCellPlainText(resourceIndex >= 0 ? row[resourceIndex] ?? "" : "");
     if (!resources) emptyResources++;
   }
   return { lessons, rows: teachingRows.length, weeks: weeks.size, duplicates, emptyResources };
