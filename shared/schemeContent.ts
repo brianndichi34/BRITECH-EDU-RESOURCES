@@ -66,10 +66,44 @@ export function cleanLearningResourcesCell(value: string): string {
   return kept.join("; ");
 }
 
+/** Teacher preference: show the reference textbook page automatically. */
+export type SanitizeContentOptions = { showTextbookPages?: boolean };
+
+/** Read the preference from generation instructions (default: show pages). */
+export function showTextbookPagesFromInstructions(text: string): boolean {
+  return !/show reference textbook page automatically\s*:\s*(?:off|no|false)\b/i.test(text || "");
+}
+
+/**
+ * Remove every textbook page citation (pp. 69–80, p. 12, pages 34–38,
+ * required-page lines, "with exact pages where available") while keeping
+ * textbook titles and lesson materials. Used when the teacher turns the
+ * automatic reference-page selection off, so no page number can reach the
+ * scheme preview, downloads, clipboard or saved copies.
+ */
+export function stripTextbookPageCitations(content: string): string {
+  if (!content) return content;
+  return content
+    .split("\n")
+    .filter(line => !/^\s*(?:[-*]\s*)?(?:required page\(s\)|textbook page\(s\)(?:\/reference range)?|reference page)\s*:/i.test(line))
+    .map(line => line
+      .replace(/\bwith (?:the )?exact pages? where available\b/gi, "")
+      .replace(/\band (?:its |the )?required page\(s\)[^.;|]*/gi, "")
+      .replace(/\s*\(?\b(?:pp?\.|pages?)\s*\d{1,4}(?:\s*[\u2013\u2014-]\s*\d{1,4})?\)?/gi, "")
+      .replace(/\s+,/g, ",")
+      .replace(/,\s*;/g, ";")
+      .replace(/,\s*\|/g, " |")
+      .replace(/;\s*;/g, ";")
+      .replace(/[ \t]{2,}/g, " ")
+      .trimEnd())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n");
+}
+
 const INTERNAL_LINE = /auto-selected textbook pages|verified textbook reference data|page-matching guidance|coverage mode:|automatic term coverage:|do not copy this instruction|in every lesson\/week row,? cite/i;
 
 /** Strip internal instruction/metadata text from generated markdown content. */
-export function sanitizeGeneratedContent(content: string): string {
+export function sanitizeGeneratedContent(content: string, options: SanitizeContentOptions = {}): string {
   if (!content) return content;
   const lines = content.split("\n");
   let resourceIndex = -1;
@@ -102,7 +136,8 @@ export function sanitizeGeneratedContent(content: string): string {
     for (const pattern of INTERNAL_PATTERNS) text = text.replace(pattern, " ");
     return text.replace(/[ \t]{2,}/g, " ").replace(/\s*,\s*\./g, ".").trimEnd();
   });
-  return out.join("\n").replace(/\n{3,}/g, "\n\n");
+  const cleaned = out.join("\n").replace(/\n{3,}/g, "\n\n");
+  return options.showTextbookPages === false ? stripTextbookPageCitations(cleaned) : cleaned;
 }
 
 export type SchemeCompletenessItem = { label: string; passed: boolean; optional?: boolean };

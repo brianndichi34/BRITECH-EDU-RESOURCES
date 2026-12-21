@@ -162,6 +162,13 @@ export function normalizeTextbookPageReference(value: string): string {
  * value that is entered must still be a plausible page reference.
  * Page numbers are never invented by the generators.
  */
+/** Parse the persisted show-textbook-pages preference (default: on). */
+export function parseShowTextbookPagesPreference(value: unknown): boolean {
+  if (value === false) return false;
+  if (typeof value === "string" && /^(?:off|no|false)$/i.test(value.trim())) return false;
+  return true;
+}
+
 export function validateTextbookPageReference(input: {
   selectedTextbooks: string[];
   additionalTextbooks?: string;
@@ -174,7 +181,15 @@ export function validateTextbookPageReference(input: {
    * historic required-page rule) for callers that do not know.
    */
   pageDataAvailable?: boolean;
+  /**
+   * False when the teacher turned automatic reference-page display off:
+   * the page is hidden, never required and never blocks generation.
+   */
+  showTextbookPages?: boolean;
 }): TextbookPageValidation {
+  if (input.showTextbookPages === false) {
+    return { ok: true, pageRequired: false, normalizedValue: normalizeTextbookPageReference(input.textbookPages) };
+  }
   const hasBook =
     input.selectedTextbooks.some(title => title.trim()) ||
     parseTeacherAddedTextbooks(input.additionalTextbooks ?? "").length > 0;
