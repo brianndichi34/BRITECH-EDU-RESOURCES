@@ -105,12 +105,20 @@ export function filterTextbooks<T extends TextbookCatalogEntry>(
 ): T[] {
   const areas = learningAreas.map(area => area.trim()).filter(Boolean);
   const needle = normalizeBookLabel(query);
+  const seenTitles = new Set<string>();
   return catalog.filter(book => {
     if (book.grade !== grade) return false;
     if (areas.length && !areas.some(area => sameBookSubject(area, book.subject))) return false;
-    if (!needle) return true;
-    const haystack = normalizeBookLabel(`${book.title} ${book.publisher} ${book.subject} ${book.grade}`);
-    return needle.split(" ").every(word => haystack.includes(word));
+    if (needle) {
+      const haystack = normalizeBookLabel(`${book.title} ${book.publisher} ${book.subject} ${book.grade}`);
+      if (!needle.split(" ").every(word => haystack.includes(word))) return false;
+    }
+    // The catalogue can list the same title from more than one source.
+    // Selection is by title, so offer each title once for this grade/subject.
+    const titleKey = normalizeBookLabel(book.title);
+    if (seenTitles.has(titleKey)) return false;
+    seenTitles.add(titleKey);
+    return true;
   });
 }
 
