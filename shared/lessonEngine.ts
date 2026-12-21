@@ -19,6 +19,8 @@
  * quotations.
  */
 
+import { diagramFigure, visualFiguresMarkdown } from "./visualLearning";
+
 export type LessonEngineInput = {
   level: string;
   grade: string;
@@ -560,6 +562,7 @@ function lessonNotes(
   total: number,
   profile: LevelProfile,
   subject: SubjectProfile,
+  showFigure = true,
 ): string {
   const topic = slot.topic;
   const topicWords = [...new Set(topic.toLowerCase().split(/[^a-z]+/).filter(word => word.length > 3))].slice(0, 4);
@@ -589,10 +592,8 @@ ${table(["Word / phrase", "Meaning in this lesson", "Use it in a sentence about 
 - Distinguish the main idea from examples that look similar but are different.
 - Connect the explanation to prior learning and to a practical use in everyday life.
 
-**Concept pathway.**
-\`\`\`
-${subject.diagram(topic)}
-\`\`\`
+**Look at the picture — coloured diagram${showFigure ? " and photo where relevant" : ""}.**
+${showFigure ? visualFiguresMarkdown(input.subject, topic, vocabulary) : `Study the labelled diagram for ${topic.toLowerCase()} from the first lesson on this topic, then cover the labels and name each part from memory.`}
 
 **Worked / contextual example.**
 ${subject.workedExample(topic).map((step, index) => `${index + 1}. ${step}`).join("\n")}
@@ -646,7 +647,7 @@ export function generateLessonDocument(input: LessonEngineInput): string {
   const frequency = Math.max(1, Math.min(20, Number(input.lessonsPerWeek) || 5));
   const schedule = lessonSchedule(input, context);
   const total = schedule.length;
-  const coverage = `\n## Scheme-linked lesson coverage\nThis document contains **${total} separate ${isNotes ? "lesson notes" : "lesson plans"}**, one for each instructional lesson in the scheme: **${boundedWeeks(input.weeks)} weeks × ${frequency} lessons per week**, less the selected interruption weeks. Lesson numbers follow the scheme sequence; break weeks are not assigned normal lessons.\n\n## Concept pathway\n\`\`\`\n${subject.diagram(context.topics[0])}\n\`\`\`\n\n${table(
+  const coverage = `\n## Scheme-linked lesson coverage\nThis document contains **${total} separate ${isNotes ? "lesson notes" : "lesson plans"}**, one for each instructional lesson in the scheme: **${boundedWeeks(input.weeks)} weeks × ${frequency} lessons per week**, less the selected interruption weeks. Lesson numbers follow the scheme sequence; break weeks are not assigned normal lessons.\n\n## Visual overview — look, label, remember\n${diagramFigure(input.subject, context.topics[0], subject.vocabulary).markdown}\n\n${table(
     ["Lesson", "Scheme week", "Period", "Focus", "Progression purpose"],
     schedule.map(slot => [
       String(slot.number),
@@ -660,12 +661,18 @@ export function generateLessonDocument(input: LessonEngineInput): string {
           : "Build from the preceding lesson and prepare for the next",
     ]),
   )}\n`;
+  const seenTopics = new Set<string>();
   const lessons = schedule
-    .map(slot =>
-      isNotes
-        ? lessonNotes(input, context, slot, total, profile, subject)
-        : lessonPlan(input, context, slot, total, duration, profile, subject),
-    )
+    .map(slot => {
+      // One clear coloured figure (plus a real photo where relevant) at
+      // the first lesson of each topic/strand section; later lessons on
+      // the same topic point back to it for recall practice.
+      const firstOfTopic = !seenTopics.has(slot.topic);
+      seenTopics.add(slot.topic);
+      return isNotes
+        ? lessonNotes(input, context, slot, total, profile, subject, firstOfTopic)
+        : lessonPlan(input, context, slot, total, duration, profile, subject);
+    })
     .join("\n---\n");
   return header(input, context, isNotes, profile) + coverage + "\n" + lessons + "\n\n---\n\n_BY BRITECH · BRITECH EDU RESOURCES_\n";
 }

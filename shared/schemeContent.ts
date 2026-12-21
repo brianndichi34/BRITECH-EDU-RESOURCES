@@ -86,7 +86,7 @@ export function stripTextbookPageCitations(content: string): string {
   return content
     .split("\n")
     .filter(line => !/^\s*(?:[-*]\s*)?(?:required page\(s\)|textbook page\(s\)(?:\/reference range)?|reference page)\s*:/i.test(line))
-    .map(line => line
+    .map(line => /^\s*!\[[^\]]*\]\((?:data:image\/|https:\/\/commons\.wikimedia\.org\/)/.test(line) ? line : line
       .replace(/\bwith (?:the )?exact pages? where available\b/gi, "")
       .replace(/\band (?:its |the )?required page\(s\)[^.;|]*/gi, "")
       .replace(/\s*\(?\b(?:pp?\.|pages?)\s*\d{1,4}(?:\s*[\u2013\u2014-]\s*\d{1,4})?\)?/gi, "")
@@ -132,6 +132,9 @@ export function sanitizeGeneratedContent(content: string, options: SanitizeConte
     }
     resourceIndex = -1;
     remarksIndex = -1;
+    // Coloured diagram / photo figures pass through untouched: collapsing
+    // whitespace or stripping phrases inside a data URI would break it.
+    if (/^\s*!\[[^\]]*\]\((?:data:image\/|https:\/\/commons\.wikimedia\.org\/)/.test(line)) return line.trim();
     if (INTERNAL_LINE.test(line)) return "";
     let text = line;
     for (const pattern of INTERNAL_PATTERNS) text = text.replace(pattern, " ");

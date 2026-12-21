@@ -17,6 +17,7 @@
  */
 
 import { parseLessonContext, subjectProfile, type LessonEngineInput } from "./lessonEngine";
+import { diagramFigure, photoFigure, type VisualFigure } from "./visualLearning";
 
 export type AssessmentKind = "cat" | "exam" | "marking-scheme" | "past-paper-practice";
 
@@ -29,6 +30,9 @@ export type AssessmentQuestion = {
   prompt: string;
   options?: string[];
   expected: string;
+  /** Coloured diagram / real photo this question is based on. */
+  figure?: VisualFigure;
+  figureNumber?: number;
 };
 
 export type AssessmentPaper = {
@@ -253,6 +257,60 @@ function writtenQuestion(type: "short" | "structured" | "application", topic: st
   };
 }
 
+/**
+ * Turn one or two questions into figure-based questions: learners must
+ * observe, label and interpret a clear coloured diagram (and a real
+ * photograph where one is relevant). Marks and sections are unchanged;
+ * the marking scheme answers reference the figure labels.
+ */
+function attachFigureQuestions(questions: AssessmentQuestion[], input: LessonEngineInput, vocabulary: string[]): void {
+  if (!questions.length) return;
+  const writtenIndex = questions.findIndex(q => !q.options?.length);
+  const diagramIndex = writtenIndex >= 0 ? writtenIndex : Math.min(2, questions.length - 1);
+  let figureNumber = 0;
+  const attach = (index: number, figure: VisualFigure) => {
+    const q = questions[index];
+    figureNumber += 1;
+    q.figure = figure;
+    q.figureNumber = figureNumber;
+    const labels = figure.labels.join("; ");
+    if (q.options?.length) {
+      const correct = `The figure is labelled: ${labels}.`;
+      const distractors = [
+        "The figure has no labels, so nothing can be identified from it.",
+        `The labels in the figure are in the reverse order: ${[...figure.labels].reverse().join("; ")}.`,
+        "The figure is only decoration and gives no information for the question.",
+      ];
+      const options = [correct, ...distractors];
+      const rotate = q.number % options.length;
+      q.options = [...options.slice(rotate), ...options.slice(0, rotate)];
+      q.prompt = `Study Figure ${figureNumber} (${figure.title}) on ${q.topic.toLowerCase()}. Which statement correctly describes the labelled parts shown in the figure?`;
+      q.expected = `${"ABCD"[q.options.indexOf(correct)]} — Figure ${figureNumber} labels: ${labels}. ${figure.memoryHook}`;
+    } else {
+      const observe = figure.kind === "photo" ? "observe the photograph carefully" : "study the labelled diagram carefully";
+      q.prompt = `Study Figure ${figureNumber} (${figure.title}) and ${observe}. (a) Identify two labelled parts or features shown in Figure ${figureNumber}. (b) Explain how they are connected in ${q.topic.toLowerCase()}. (c) Give one example from home, school or the community that shows the same idea. (${q.marks} marks)`;
+      q.expected = `Figure ${figureNumber} labels: ${labels}. Award marks for: two correctly identified labelled parts/features from Figure ${figureNumber} (for example ${figure.labels.slice(0, 2).join(" and ")}), a correct explanation of how they are connected in ${q.topic.toLowerCase()}, and one relevant everyday example. Memory hook: ${figure.memoryHook} Accept equivalent correct wording; a learner who names different correct labels from the figure still earns the identification marks.`;
+    }
+  };
+  const diagramTarget = questions[diagramIndex];
+  attach(diagramIndex, diagramFigure(input.subject, diagramTarget.topic, vocabulary));
+  // A second, photo-based question where a real photo fits a topic.
+  for (let i = 0; i < questions.length; i++) {
+    if (i === diagramIndex || questions[i].figure) continue;
+    const photo = photoFigure(input.subject, questions[i].topic);
+    if (photo) { attach(i, photo); break; }
+  }
+  // Number figures in the order learners meet them in the paper.
+  questions.filter(q => q.figure).sort((a, b) => a.number - b.number).forEach((q, index) => {
+    const next = index + 1;
+    if (q.figureNumber !== next) {
+      q.prompt = q.prompt.replace(/Figure \d+/g, `Figure ${next}`);
+      q.expected = q.expected.replace(/Figure \d+/g, `Figure ${next}`);
+      q.figureNumber = next;
+    }
+  });
+}
+
 export function buildAssessmentPaper(input: LessonEngineInput, kind: AssessmentKind): AssessmentPaper {
   const context = parseLessonContext(input.additionalInstructions || "", input.subject);
   const profile = subjectProfile(input.subject);
@@ -275,6 +333,7 @@ export function buildAssessmentPaper(input: LessonEngineInput, kind: AssessmentK
       }
     }
   }
+  attachFigureQuestions(questions, input, profile.vocabulary);
   const totalMarks = questions.reduce((sum, q) => sum + q.marks, 0);
   const title = kind === "cat"
     ? `${input.docType}: ${input.grade} ${input.subject} — Class Assessment Test (CAT)`
@@ -316,6 +375,7 @@ function markingScheme(paper: AssessmentPaper): string {
     "Accept equivalent correct answers, methods and examples where the learning outcome allows them. Award method marks for correct working or reasoning even if the final answer is wrong, and do not penalise the same error twice when it is carried forward. For multiple-choice items award the mark only for the stated correct option.",
     "",
     ...(objective.length ? ["### Section A — Answer key", "", table(["No.", "Answer", "No.", "Answer"], keyRows), ""] : []),
+    ...objective.filter(q => q.figure).map(q => `- Question ${q.number} is based on Figure ${q.figureNumber} (${q.figure!.title}). Figure ${q.figureNumber} labels: ${q.figure!.labels.join("; ")}. ${q.figure!.memoryHook}`),
     ...(written.length ? ["### Section B — Marking points", "", table(["No.", "Topic / sub-strand", "Expected answer / marking guidance", "Marks"], rows), ""] : []),
     "",
     `**Total: ${paper.totalMarks} marks.** Moderate a sample of scripts with another teacher where possible, record common errors by topic, and reteach the weakest blueprint areas before the next assessment.`,
@@ -327,7 +387,8 @@ function paperBody(paper: AssessmentPaper): string {
   return sections.map(section => {
     const items = paper.questions.filter(q => q.section === section).map(q => {
       const options = q.options ? "\n" + q.options.map((option, index) => `   ${"ABCD"[index]}. ${option}`).join("\n") : "";
-      return `${q.number}. ${q.prompt}${q.options ? "" : ""}${options}`;
+      const figure = q.figure ? `${q.figure.markdown}\n\n` : "";
+      return `${figure}${q.number}. ${q.prompt}${options}`;
     });
     const sectionMarks = paper.questions.filter(q => q.section === section).reduce((sum, q) => sum + q.marks, 0);
     return `## ${section} (${sectionMarks} marks)\n\n${items.join("\n\n")}`;
