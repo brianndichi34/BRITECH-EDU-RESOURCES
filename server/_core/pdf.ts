@@ -106,6 +106,7 @@ function wrap(value: string, maxChars: number): string[] {
 type Block =
   | { type: "heading"; text: string; level: number }
   | { type: "paragraph"; text: string; bullet?: boolean }
+  | { type: "figure"; alt: string; src: string }
   | { type: "table"; rows: string[][] };
 
 function parseBlocks(content: string): Block[] {
@@ -126,6 +127,8 @@ function parseBlocks(content: string): Block[] {
       continue;
     }
     flushTable();
+    const image = /^!\[([^\]]*)\]\((data:image\/(?:svg\+xml|png|jpeg)[^)\s]*|https:\/\/commons\.wikimedia\.org\/[^)\s]+)\)$/.exec(line);
+    if (image) { blocks.push({ type: "figure", alt: image[1], src: image[2] }); continue; }
     const heading = /^(#{1,4})\s+(.*)$/.exec(line);
     if (heading) { blocks.push({ type: "heading", text: cleanMarkup(heading[2]), level: heading[1].length }); continue; }
     const bullet = /^[-*+]\s+(.*)$/.exec(line) || /^\d+[.)]\s+(.*)$/.exec(line);
@@ -133,6 +136,99 @@ function parseBlocks(content: string): Block[] {
   }
   flushTable();
   return blocks;
+}
+
+
+/** Hex colour (#rrggbb) to PDF rgb operands; null when unrecognised. */
+function pdfColour(value: string | undefined): string | null {
+  const match = /^#([0-9a-f]{6})$/i.exec((value ?? "").trim());
+  if (!match) return null;
+  const n = parseInt(match[1], 16);
+  return [16, 8, 0].map(shift => (((n >> shift) & 255) / 255).toFixed(3)).join(" ");
+}
+
+const svgAttr = (attrs: string, name: string): string | undefined =>
+  new RegExp(`${name}="([^"]*)"`).exec(attrs)?.[1];
+const svgNum = (attrs: string, name: string, fallback = 0): number => {
+  const value = Number(svgAttr(attrs, name));
+  return Number.isFinite(value) ? value : fallback;
+};
+
+/**
+ * Render our own labelled SVG diagrams as real coloured vector shapes in
+ * the PDF. Only simple primitives are translated (rect, circle, ellipse,
+ * line, polygon, text) and only from data:image/svg+xml figures we
+ * generated — no scripts, links or external references are honoured.
+ * Returns drawing commands for a box of width x height at (x, yTop).
+ */
+export function svgFigureCommands(src: string, x: number, yTop: number, width: number, height: number): string[] | null {
+  const comma = src.indexOf(",");
+  if (!src.startsWith("data:image/svg+xml") || comma < 0) return null;
+  let svg: string;
+  try { svg = decodeURIComponent(src.slice(comma + 1)); } catch { return null; }
+  if (/<script|<a\s|href=|url\(/i.test(svg)) return null;
+  const viewBox = /viewBox="([\d.\s-]+)"/.exec(svg)?.[1].trim().split(/\s+/).map(Number);
+  const vbWidth = viewBox?.[2] || 800;
+  const vbHeight = viewBox?.[3] || 450;
+  const scale = Math.min(width / vbWidth, height / vbHeight);
+  const originX = x + (width - vbWidth * scale) / 2;
+  const originY = yTop - (height - vbHeight * scale) / 2;
+  const px = (value: number) => (originX + value * scale).toFixed(2);
+  const py = (value: number) => (originY - value * scale).toFixed(2);
+  const commands: string[] = [];
+  const paint = (attrs: string, path: string) => {
+    const fill = pdfColour(svgAttr(attrs, "fill"));
+    const stroke = pdfColour(svgAttr(attrs, "stroke"));
+    const strokeWidth = Math.max(0.4, svgNum(attrs, "stroke-width", 1) * scale);
+    if (fill && stroke) commands.push(`${fill} rg`, `${stroke} RG`, `${strokeWidth.toFixed(2)} w`, `${path} B`);
+    else if (fill) commands.push(`${fill} rg`, `${path} f`);
+    else if (stroke) commands.push(`${stroke} RG`, `${strokeWidth.toFixed(2)} w`, `${path} S`);
+  };
+  const ellipsePath = (cx: number, cy: number, rx: number, ry: number) => {
+    const k = 0.5523;
+    return [
+      `${px(cx + rx)} ${py(cy)} m`,
+      `${px(cx + rx)} ${py(cy + k * ry)} ${px(cx + k * rx)} ${py(cy + ry)} ${px(cx)} ${py(cy + ry)} c`,
+      `${px(cx - k * rx)} ${py(cy + ry)} ${px(cx - rx)} ${py(cy + k * ry)} ${px(cx - rx)} ${py(cy)} c`,
+      `${px(cx - rx)} ${py(cy - k * ry)} ${px(cx - k * rx)} ${py(cy - ry)} ${px(cx)} ${py(cy - ry)} c`,
+      `${px(cx + k * rx)} ${py(cy - ry)} ${px(cx + rx)} ${py(cy - k * ry)} ${px(cx + rx)} ${py(cy)} c h`,
+    ].join(" ");
+  };
+  const element = /<(rect|circle|ellipse|line|polygon|text)\b([^>]*?)(?:\/>|>([\s\S]*?)<\/\1>)/g;
+  let match: RegExpExecArray | null;
+  while ((match = element.exec(svg)) !== null) {
+    const [, tag, attrs, inner] = match;
+    if (tag === "rect") {
+      const rx = svgNum(attrs, "x"), ry = svgNum(attrs, "y");
+      const rw = svgNum(attrs, "width"), rh = svgNum(attrs, "height");
+      paint(attrs, `${px(rx)} ${py(ry + rh)} ${(rw * scale).toFixed(2)} ${(rh * scale).toFixed(2)} re`);
+    } else if (tag === "circle") {
+      paint(attrs, ellipsePath(svgNum(attrs, "cx"), svgNum(attrs, "cy"), svgNum(attrs, "r"), svgNum(attrs, "r")));
+    } else if (tag === "ellipse") {
+      paint(attrs, ellipsePath(svgNum(attrs, "cx"), svgNum(attrs, "cy"), svgNum(attrs, "rx"), svgNum(attrs, "ry")));
+    } else if (tag === "line") {
+      const stroke = pdfColour(svgAttr(attrs, "stroke")) ?? "0.06 0.18 0.32";
+      commands.push(`${stroke} RG`, `${Math.max(0.4, svgNum(attrs, "stroke-width", 1) * scale).toFixed(2)} w`,
+        `${px(svgNum(attrs, "x1"))} ${py(svgNum(attrs, "y1"))} m ${px(svgNum(attrs, "x2"))} ${py(svgNum(attrs, "y2"))} l S`);
+    } else if (tag === "polygon") {
+      const points = (svgAttr(attrs, "points") ?? "").trim().split(/\s+/).map(pair => pair.split(",").map(Number)).filter(pair => pair.length === 2 && pair.every(Number.isFinite));
+      if (points.length >= 3) {
+        paint(attrs, points.map(([vx, vy], i) => `${px(vx)} ${py(vy)} ${i === 0 ? "m" : "l"}`).join(" ") + " h");
+      }
+    } else if (tag === "text") {
+      const value = (inner ?? "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').trim();
+      if (!value) continue;
+      const size = Math.max(5, svgNum(attrs, "font-size", 24) * scale);
+      const fill = pdfColour(svgAttr(attrs, "fill")) ?? "0.06 0.18 0.32";
+      const anchor = svgAttr(attrs, "text-anchor") ?? "start";
+      const estimated = ascii(value).length * size * 0.55;
+      const tx = svgNum(attrs, "x") * scale + originX - (anchor === "middle" ? estimated / 2 : anchor === "end" ? estimated : 0);
+      const bold = /bold/.test(svgAttr(attrs, "font-weight") ?? "");
+      commands.push(`${fill} rg`, "BT", `${bold ? "/F2" : "/F1"} ${size.toFixed(1)} Tf`,
+        `${tx.toFixed(2)} ${py(svgNum(attrs, "y"))} Td`, `(${pdfText(value)}) Tj`, "ET");
+    }
+  }
+  return commands.length ? commands : null;
 }
 
 /** Generates a paginated, print-ready PDF with real table cells and repeating table headers. */
@@ -203,6 +299,33 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
         y -= size + 3;
       }
       y -= 2;
+      continue;
+    }
+    if (block.type === "figure") {
+      const figureWidth = Math.min(contentWidth, landscape ? 620 : 500);
+      const figureHeight = figureWidth * 0.5625;
+      const figureX = margin + (contentWidth - figureWidth) / 2;
+      if (y - figureHeight - 14 < bottomLimit) newPage();
+      const drawn = svgFigureCommands(block.src, figureX, y, figureWidth, figureHeight);
+      if (drawn) {
+        commands.push(...drawn);
+      } else {
+        // Real photo (or unsupported image): a clear coloured figure box
+        // with the alt description; the caption paragraph that follows in
+        // the document carries the labels, memory hook and credit, so the
+        // printed page still teaches even without the photo pixels.
+        commands.push("0.93 0.97 1.00 rg", figureX + " " + (y - figureHeight) + " " + figureWidth + " " + figureHeight + " re f");
+        commands.push("0.04 0.31 0.49 RG", "1.4 w", figureX + " " + (y - figureHeight) + " " + figureWidth + " " + figureHeight + " re S");
+        commands.push("0.04 0.31 0.49 rg", figureX + " " + (y - 30) + " " + figureWidth + " 30 re f");
+        commands.push("1 1 1 rg", "BT", "/F2 10 Tf", (figureX + 12) + " " + (y - 20) + " Td", "(" + pdfText("PHOTO FIGURE - see caption below") + ") Tj", "ET");
+        let altY = y - 58;
+        for (const lineText of wrap(block.alt, 72).slice(0, 8)) {
+          commands.push("0.12 0.16 0.21 rg", "BT", "/F1 9.5 Tf", (figureX + 14) + " " + altY + " Td", "(" + pdfText(lineText) + ") Tj", "ET");
+          altY -= 15;
+        }
+        commands.push("0.30 0.38 0.46 rg", "BT", "/F1 8 Tf", (figureX + 14) + " " + (y - figureHeight + 12) + " Td", "(" + pdfText("Photo: Wikimedia Commons - open the document online to view the photograph.") + ") Tj", "ET");
+      }
+      y -= figureHeight + 10;
       continue;
     }
     if (block.type === "paragraph") {
