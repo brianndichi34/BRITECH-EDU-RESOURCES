@@ -1,5 +1,5 @@
 import type { TeachingDocumentInput } from "./aiProviders";
-import { sanitizeGeneratedContent } from "../../shared/schemeContent";
+import { sanitizeGeneratedContent, showTextbookPagesFromInstructions } from "../../shared/schemeContent";
 
 type SchemeLesson = {
   week: number;
@@ -22,7 +22,7 @@ const FIELD_LABELS = [
   "Selected strands", "Selected topics/sub-strands", "Final topic to cover up to",
   "Additional curriculum scope", "Academic year", "Lessons per week", "Lesson duration",
   "Starting week", "Calendar dates", "Selected learning resources", "Selected textbook(s)",
-  "Textbook page(s)/reference range", "Auto-selected textbook pages by sub-strand", "In every lesson/week row", "Additional textbooks", "Extracted textbook table of contents",
+  "Show reference textbook page automatically", "Textbook page(s)/reference range", "Auto-selected textbook pages by sub-strand", "In every lesson/week row", "Additional textbooks", "Extracted textbook table of contents",
   "Learning areas/sections", "Primary curriculum focus", "Term date range", "Teaching weeks", "Lesson frequency", "Schedule begins", "School events", "Calendar view",
   "Verified textbook reference data (internal only)",
   "Non-teaching weeks / breaks", "Reference scheme/template ID", "Additional available resources", "Preferred methodologies", "Assessment approaches",
@@ -252,10 +252,13 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
   const resources = extractList(details, "Selected learning resources");
   const assessments = extractList(details, "Assessment approaches");
   const textbooks = unique([...extractList(details, "Selected textbook(s)"), ...extractList(details, "Additional textbooks")]);
-  const rawPages = extractField(details, "Textbook page(s)/reference range");
+  // Teacher toggle: when off, no page data is read at all, so rows list
+  // textbook titles and lesson materials only.
+  const showTextbookPages = showTextbookPagesFromInstructions(details);
+  const rawPages = showTextbookPages ? extractField(details, "Textbook page(s)/reference range") : "";
   const pageMatch = rawPages.match(/(?:pp?\.?|pages?)\s*\d+(?:\s*[-\u2013\u2014]\s*\d+)?/i);
   const pages = pageMatch ? pageMatch[0].replace(/\s+/g, " ") : "";
-  const autoSelectedPages: TextbookTocEntry[] = extractField(details, "Auto-selected textbook pages by sub-strand").split(/\.?\s+In every lesson\/week row/i)[0]
+  const autoSelectedPages: TextbookTocEntry[] = (showTextbookPages ? extractField(details, "Auto-selected textbook pages by sub-strand") : "").split(/\.?\s+In every lesson\/week row/i)[0]
     .split(";")
     .map(part => part.trim())
     .map(part => {
@@ -267,7 +270,7 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
     || extractRawField(details, "Extracted textbook table of contents"))
     .split(/\.?\s+Use it only to verify/i)[0]
     .trim();
-  const tocEntries = parseTextbookToc(tocText);
+  const tocEntries = showTextbookPages ? parseTextbookToc(tocText) : [];
   const additionalResources = extractField(details, "Additional available resources");
   const methodologies = extractList(details, "Preferred methodologies");
   const calendar = extractField(details, "Calendar dates");
@@ -374,7 +377,9 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
     `- Core competencies: ${extractList(details, "Core competencies").join(", ") || "Communication and collaboration; critical thinking and problem solving; creativity and imagination; digital literacy"}.`,
     `- PCIs and values: ${extractList(details, "PCIs and values").join(", ") || "Safety and environmental awareness; integrity, respect and responsibility"}.`,
     `- Assessment evidence: observation, oral questions and learner work reviewed per lesson (ASSESSMENT column).`,
-    `- Learning resources: selected textbook(s) with exact pages where available, plus lesson aids (Learning Resources column).`,
+    showTextbookPages
+      ? `- Learning resources: selected textbook(s) with exact pages where available, plus lesson aids (Learning Resources column).`
+      : `- Learning resources: selected textbook(s) and lesson aids (Learning Resources column).`,
     "",
     "## Teacher reflection (end of term)",
     "- Coverage completed / not completed: ________________________________________",
@@ -386,7 +391,7 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
     "",
     "_Automatically prepared by BRITECH EDU RESOURCES. Review learning outcomes against the current approved curriculum design before classroom use._",
   ].join("\n");
-  const cleanContent = sanitizeGeneratedContent(content);
+  const cleanContent = sanitizeGeneratedContent(content, { showTextbookPages });
 
   if (!cleanContent.trim() || cleanContent.length < 500 || actualLessons.length === 0) {
     throw new Error("BRITECH could not build a complete scheme because no teaching lessons were allocated. Check the number of teaching weeks and remove any calendar entries that mark every week as a break, then try again.");
@@ -400,6 +405,7 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
     { label: "Learning activities included", passed: actualLessons.every(item => item.experiences.length > 40), detail: "Teacher and learner actions appear in every lesson" },
     { label: "Assessment included", passed: actualLessons.every(item => item.assessment.length > 20), detail: "Assessment evidence appears in every lesson" },
     { label: "Teacher remarks left blank", passed: lessons.every(item => item.remarks === ""), detail: "Remarks cells are intentionally empty for teacher completion" },
+    { label: "Textbook page preference respected", passed: showTextbookPages || !/\bpp?\.\s*\d|\bpages?\s+\d/i.test(cleanContent), detail: showTextbookPages ? "Exact textbook pages cited where available" : "No textbook page numbers shown, as selected by the teacher" },
     { label: "Objectives use the required lesson wording", passed: actualLessons.every(item => item.outcome.startsWith("By the end of the lesson, the learner should be able to:")), detail: "Each lesson has measurable learner-centred objectives" },
   ];
   const passed = checks.filter(check => check.passed).length;

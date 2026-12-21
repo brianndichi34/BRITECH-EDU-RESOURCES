@@ -2,6 +2,7 @@ import { z } from "zod";
 import { recordDiagnostic } from "./diagnostics";
 import { generateAutomaticScheme } from "./automaticSchemeEngine";
 import { generateLessonDocument, isLessonDocumentType } from "@shared/lessonEngine";
+import { showTextbookPagesFromInstructions } from "../../shared/schemeContent";
 
 const inputSchema = z.object({
   level: z.string().min(1).max(50), grade: z.string().min(1).max(30),
@@ -64,12 +65,14 @@ Apply these 15 scheme improvements where relevant:
 Write in natural, varied Kenyan teacher language: concise, warm and practical. Avoid repetitive AI-style introductions, inflated claims, generic filler, robotic phrases, and identical activity wording across rows. Vary realistic classroom tasks and use direct, ordinary teacher language while keeping the scheme professional.
 `;
 function buildPrompt(i: TeachingDocumentInput) {
+  const showTextbookPages = showTextbookPagesFromInstructions(i.additionalInstructions || "");
   const isGrade8Integers = i.grade === "Grade 8" && i.subject.trim().toLowerCase() === "mathematics" && /integers/i.test(i.additionalInstructions || "");
   return `Generate a classroom-ready ${i.docType} for BRITECH EDU RESOURCES, aligned to Kenya's current Competency-Based Education (CBE) implementation and CBC curriculum designs.
 Context: Curriculum section ${i.level}; Grade ${i.grade}; Pathway ${i.pathway || "Not applicable"}; Learning area ${i.subject}; Term ${i.term}; Teaching weeks ${i.weeks}; School ${i.school || "Not provided"}; Teacher ${i.teacher || "Not provided"}; Additional instructions and teacher-selected curriculum scope: ${i.additionalInstructions || "None"}.
 Official curriculum reference: KICD Junior School curriculum design library for Grades 7–9: https://kicd.ac.ke/cbc-materials/curriculum-designs/junior-school-designs/
 Assessment reference: KNEC official website and current CBE/KJSEA assessment guidance: https://knec.ac.ke/
 Requirements: ${guidance[i.docType] ?? `Create a professional ${i.docType} suitable for a Kenyan teacher.`}
+${showTextbookPages ? "" : "TEXTBOOK PAGES OFF: The teacher turned automatic reference textbook pages off. Do not include any textbook page numbers anywhere in this document (no pp., p. or page references). List selected textbook titles and lesson materials only, and do not ask for or require a page. This overrides any instruction above to cite pages."}
 ${/scheme|annual teaching plan/i.test(i.docType) ? annualCoverageGuidance : ""}
 ${isGrade8Integers ? grade8IntegersFocus : ""}
 Quality standard — apply all relevant items to this document:

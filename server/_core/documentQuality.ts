@@ -1,6 +1,6 @@
 import { generateTeachingDocument as generateBase, type TeachingDocumentInput } from "./aiProviders";
 import { generateAutomaticScheme } from "./automaticSchemeEngine";
-import { cleanLearningResourcesCell, sanitizeGeneratedContent } from "../../shared/schemeContent";
+import { cleanLearningResourcesCell, sanitizeGeneratedContent, showTextbookPagesFromInstructions, type SanitizeContentOptions } from "../../shared/schemeContent";
 
 type QualityCheck = { label: string; passed: boolean; detail: string };
 
@@ -29,8 +29,8 @@ function conciseAidCell(value: string): string {
 }
 
 /** Enforces short, lesson-specific aids and keeps planned teacher remarks empty in scheme tables. */
-export function enforceConciseSchemeColumns(content: string): string {
-  const lines = sanitizeGeneratedContent(content).split("\n");
+export function enforceConciseSchemeColumns(content: string, options: SanitizeContentOptions = {}): string {
+  const lines = sanitizeGeneratedContent(content, options).split("\n");
   let resourceIndex = -1;
   let remarksIndex = -1;
   let insideTable = false;
@@ -94,6 +94,7 @@ function inspectDocument(input: TeachingDocumentInput, content: string): Quality
       { label: "Exact ten-column scheme layout", passed: content.includes(expectedHeader), detail: "The ten required columns appear in the correct order" },
       { label: "Standard lesson objective wording", passed: /by the end of the lesson, the learner should be able to:/i.test(text), detail: "Objectives use the required learner-centred wording" },
       { label: "Blank teacher remarks", passed: hasBlankRemarks, detail: "Every lesson REMARKS cell is empty" },
+      ...(showTextbookPagesFromInstructions(input.additionalInstructions || "") ? [] : [{ label: "No textbook page numbers (teacher turned pages off)", passed: !/\bpp?\.\s*\d|\bpages?\s+\d/i.test(content), detail: "Book titles and materials only, no page citations" }]),
       { label: "No internal planning metadata in scheme", passed: !/auto-selected textbook pages|teacher-supplied reference|verified textbook reference data|page-matching guidance|in every lesson\/week row,? cite/i.test(content), detail: "Only clean resources reach preview and downloads" },
       { label: "Detailed lesson-specific Learning Resources", passed: tableRows.filter(line => /^\s*\|/.test(line)).slice(2).filter(line => !/\|\s*\|\s*$/.test(line)).every(line => {
         const cells = line.trim().slice(1, -1).split("|");
@@ -132,7 +133,8 @@ function criticalFailures(input: TeachingDocumentInput, checks: QualityCheck[]) 
 
 export async function generateQualityTeachingDocument(input: TeachingDocumentInput) {
   const first = await generateBase(input);
-  let content = input.docType.toLowerCase().includes("scheme") ? enforceConciseSchemeColumns(first.content) : sanitizeGeneratedContent(first.content);
+  const pageOptions: SanitizeContentOptions = { showTextbookPages: showTextbookPagesFromInstructions(input.additionalInstructions || "") };
+  let content = input.docType.toLowerCase().includes("scheme") ? enforceConciseSchemeColumns(first.content, pageOptions) : sanitizeGeneratedContent(first.content, pageOptions);
   let provider = first.provider;
   let model = first.model;
   let checks = inspectDocument(input, content);
@@ -151,7 +153,7 @@ export async function generateQualityTeachingDocument(input: TeachingDocumentInp
       ...input,
       additionalInstructions: [input.additionalInstructions, repairInstructions].filter(Boolean).join("\n\n").slice(0, 4000),
     });
-    const secondContent = input.docType.toLowerCase().includes("scheme") ? enforceConciseSchemeColumns(second.content) : sanitizeGeneratedContent(second.content);
+    const secondContent = input.docType.toLowerCase().includes("scheme") ? enforceConciseSchemeColumns(second.content, pageOptions) : sanitizeGeneratedContent(second.content, pageOptions);
     const secondChecks = inspectDocument(input, secondContent);
     if (criticalFailures(input, secondChecks).length < failures.length || second.content.length > content.length) {
       content = secondContent;
