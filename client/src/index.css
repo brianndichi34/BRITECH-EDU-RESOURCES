@@ -508,3 +508,13 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   .scheme-document-preview thead{display:table-header-group}
   .scheme-document-preview tr{break-inside:avoid}
 }
+
+/* Error-sweep accessibility/mobile updates */
+:focus-visible{outline:3px solid #f3b33d;outline-offset:2px}
+@media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+@media (max-width:640px){
+  input,select,textarea{font-size:16px!important}
+  .site-footer{flex-wrap:wrap;gap:8px}
+  .exact-chip{min-height:40px}
+  .icon-btn{width:36px;height:36px}
+}
