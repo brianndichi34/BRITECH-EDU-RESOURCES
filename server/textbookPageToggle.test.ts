@@ -4,7 +4,7 @@ import { generateAutomaticScheme } from "./_core/automaticSchemeEngine";
 import { enforceConciseSchemeColumns } from "./_core/documentQuality";
 import { sanitizeGeneratedContent, showTextbookPagesFromInstructions, stripTextbookPageCitations } from "../shared/schemeContent";
 import { autoTextbookPages, parseShowTextbookPagesPreference, SHOW_TEXTBOOK_PAGES_STORAGE_KEY, validateTextbookPageReference } from "../shared/textbookPicker";
-import { autoSelectTermContent, topicGroupsForStrands } from "../shared/topicSelection";
+import { autoSelectTermContent, automaticSelectionNeedsFill, restoredAutomaticTermCoverage, topicGroupsForStrands } from "../shared/topicSelection";
 
 const planning = (showPages: boolean) => [
   "Coverage mode: teacher-edited selection.",
@@ -149,5 +149,39 @@ describe("textbook page toggle single placement + automatic term content", () =>
     expect(home).toContain("Automatic {term} selection");
     expect(home).toContain("reselect according to your interest");
     expect(home).toContain("setAutomaticTermCoverage(false)");
+  });
+
+  it("first Step 4 arrival re-auto-selects when selection was cleared/restored empty", () => {
+    // Live QA anomaly: Grade 4 English Term 1, first arrival showed
+    // 0 selected / Continue disabled while status claimed automatic.
+    const groups = topicGroupsForStrands(["Listening and Speaking", "Reading", "Writing", "Grammar"], {
+      "Listening and Speaking": ["Listening", "Speaking"],
+      Reading: ["Reading fluency", "Comprehension"],
+      Writing: ["Handwriting", "Composition"],
+      Grammar: ["Nouns", "Verbs"],
+    });
+    const auto = autoSelectTermContent({ groups, term: "Term 1", weeks: 13, lessonsPerWeek: 5 });
+    expect(auto.topics.length).toBeGreaterThan(0);
+    // Cleared selection + automatic on => must fill (status count then
+    // matches selected count and Continue enables).
+    expect(automaticSelectionNeedsFill({ automatic: true, selectedSubStrands: [], autoTopics: auto.topics })).toBe(true);
+    // Already filled with the automatic workload => no churn/loop.
+    expect(automaticSelectionNeedsFill({ automatic: true, selectedSubStrands: auto.topics, autoTopics: auto.topics })).toBe(false);
+    // Stale selection from another subject/term => refill.
+    expect(automaticSelectionNeedsFill({ automatic: true, selectedSubStrands: ["Whole numbers"], autoTopics: auto.topics })).toBe(true);
+    // Manual reselect/clear wins: never refill in manual mode.
+    expect(automaticSelectionNeedsFill({ automatic: false, selectedSubStrands: [], autoTopics: auto.topics })).toBe(false);
+    expect(automaticSelectionNeedsFill({ automatic: false, selectedSubStrands: ["Nouns"], autoTopics: auto.topics })).toBe(false);
+    // Draft restore: explicit flag wins; legacy empty re-auto-selects;
+    // legacy non-empty is a manual selection and is respected.
+    expect(restoredAutomaticTermCoverage({ savedFlag: true, selectedSubStrands: [] })).toBe(true);
+    expect(restoredAutomaticTermCoverage({ savedFlag: false, selectedSubStrands: [] })).toBe(false);
+    expect(restoredAutomaticTermCoverage({ savedFlag: undefined, selectedSubStrands: [] })).toBe(true);
+    expect(restoredAutomaticTermCoverage({ savedFlag: undefined, selectedSubStrands: ["Nouns"] })).toBe(false);
+    // Wiring: effect reacts to the selection itself; draft saves flag.
+    expect(home).toContain("automaticSelectionNeedsFill({ automatic: automaticTermCoverage, selectedSubStrands");
+    expect(home).toContain("selectedSubStrands, weeks, lessonsPerWeek]);");
+    expect(home).toContain("restoredAutomaticTermCoverage({ savedFlag: draft.automaticTermCoverage");
+    expect(home).toContain("selectedSubStrands, automaticTermCoverage, targetEndTopic, docType");
   });
 });

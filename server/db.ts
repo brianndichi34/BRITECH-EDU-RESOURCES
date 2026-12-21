@@ -708,6 +708,45 @@ export async function listMpesaTestTransactions() {
 
 
 /** Promote an account only after the caller has verified the server-side admin email allowlist. */
+/**
+ * Find-or-create the account for a verified Google identity.
+ * An existing email/password account with the same verified email is linked
+ * (same row, role and password untouched) instead of duplicated. A brand-new
+ * Google teacher gets a `google:<sub>` openId and the teacher role.
+ */
+export async function upsertGoogleUser(profile: { sub: string; email: string; name: string }) {
+  await ensureEmailAuthSchema();
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const email = profile.email.trim().toLowerCase();
+  const existing = await getUserByEmail(email);
+  if (existing) {
+    const methods = (existing.loginMethod ?? "").split("|").filter(Boolean);
+    if (!methods.includes("google")) methods.push("google");
+    await db.update(users).set({
+      loginMethod: methods.join("|").slice(0, 128),
+      name: existing.name?.trim() ? existing.name : profile.name,
+      lastSignedIn: new Date(),
+      updatedAt: new Date(),
+    }).where(eq(users.id, existing.id));
+    const linked = await getUserByOpenId(existing.openId);
+    if (!linked) throw new Error("Unable to sign in with Google.");
+    return linked;
+  }
+  const openId = `google:${profile.sub}`.slice(0, 64);
+  await db.insert(users).values({ openId, email, name: profile.name, role: "user", loginMethod: "google" })
+    .onConflictDoUpdate({ target: users.openId, set: { email, name: profile.name, lastSignedIn: new Date(), updatedAt: new Date() } });
+  const created = await getUserByOpenId(openId);
+  if (!created) throw new Error("Unable to create the account.");
+  await ensureWalletReferralSchema();
+  const p = getPool();
+  if (p) {
+    const code = "BR" + String(created.id).padStart(6, "0");
+    await p.query(`UPDATE "users" SET "referralCode"=COALESCE("referralCode",$2::varchar) WHERE "id"=$1::integer`, [created.id, code]);
+  }
+  return created;
+}
+
 export async function promoteUserToAdmin(userId: number): Promise<void> {
   await ensureEmailAuthSchema();
   const db = await getDb();
