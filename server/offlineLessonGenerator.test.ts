@@ -28,9 +28,10 @@ describe("BRITECH Offline Teaching Engine", () => {
 
   it("includes a colourful subject-relevant science investigation diagram", () => {
     const content = generateOfflineLessonResource(input);
-    expect(content).toContain("🟦 OBSERVE");
-    expect(content).toContain("🟩 PLAN A FAIR TEST");
-    expect(content).toContain("DRAW A CONCLUSION");
+    // Coloured labelled SVG diagram (replaces the old ASCII pathway)
+    expect(content).toContain("data:image/svg+xml");
+    expect(content).toContain("Tools and Safety First");
+    expect(content).toContain("Remember:");
   });
 
   it("creates a timed lesson plan and allocates the full lesson duration", () => {
@@ -48,8 +49,9 @@ describe("BRITECH Offline Teaching Engine", () => {
       subject: "Mathematics",
       additionalInstructions: "Selected topics/sub-strands: Integers; Number lines.",
     });
-    expect(content).toContain("UNDERSTAND THE PROBLEM");
-    expect(content).toContain("CHECK THE ANSWER");
+    expect(content).toContain("data:image/svg+xml");
+    expect(content).toContain("Number Line: Numbers in Order");
+    expect(content).toContain("Remember:");
   });
 
   it("keeps the timed activity segments within a short lesson period", () => {
@@ -62,8 +64,9 @@ describe("BRITECH Offline Teaching Engine", () => {
 
   it("provides a usable generic learning diagram when no topics are selected", () => {
     const content = generateOfflineLessonResource({ ...input, additionalInstructions: "" });
-    expect(content).toContain("CONNECT TO PRIOR KNOWLEDGE");
-    expect(content).toContain("APPLY IN A NEW CONTEXT");
+    expect(content).toContain("data:image/svg+xml");
+    expect(content).toContain("Figure:");
+    expect(content).toContain("Remember:");
   });
 
   it("generates representative non-scheme resources locally without an API", () => {
