@@ -92,7 +92,7 @@ export default function Admin() {
   const providerStatus = trpc.generation.providerStatus.useQuery(undefined, { enabled: isAdmin, refetchInterval: 30000 });
   const aiSettingsQuery = trpc.generation.aiSettings.useQuery(undefined, { enabled: isAdmin });
   const updateAiSettings = trpc.generation.updateAiSettings.useMutation({ onSuccess: () => { setSaved(true); aiSettingsQuery.refetch(); providerStatus.refetch(); } });
-  const [aiPolish, setAiPolish] = useState({ polishEnabled: true, polishProvider: "auto", fallbackEnabled: true });
+  const [aiPolish, setAiPolish] = useState<any>({ polishEnabled: true, polishProvider: "auto", fallbackEnabled: true, polishMode: "all", concurrencyCap: 11, parallelTimeoutMs: 25000 });
   useEffect(() => { if (aiSettingsQuery.data) setAiPolish(aiSettingsQuery.data); }, [aiSettingsQuery.data]);
   const mediaLibrary = trpc.media.list.useQuery(undefined, { enabled: isAdmin, refetchInterval: 60000 });
   const uploadMedia = trpc.media.upload.useMutation({ onSuccess: () => { mediaLibrary.refetch(); setSelectedPhoto(null); } });
@@ -495,6 +495,8 @@ export default function Admin() {
               <div className="admin-status-row"><span>Primary generator</span><b className="status-ready">BRITECH Generator Engines</b></div>
               {(providerStatus.data?.engines ?? []).map((engine: string) => <div className="admin-status-row" key={engine}><span>{engine}</span><b className="status-ready">Primary</b></div>)}
               <div className="admin-status-row"><span>AI backup providers configured</span><b>{providerStatus.data?.configuredCount ?? 0} / {providerStatus.data?.totalProviders ?? 11}</b></div>
+              <div className="admin-status-row"><span>Polish mode</span><b>{providerStatus.data?.polishMode === "all" ? "All AI at same time" : providerStatus.data?.polishMode === "single" ? "Single provider" : "Auto fallback"}</b></div>
+              <div className="admin-status-row"><span>AI running in parallel</span><b className="status-ready">{providerStatus.data?.parallelCount ?? 0} configured provider(s) at the same time</b></div>
               <div className="admin-status-row"><span>Polish provider</span><b>{providerStatus.data?.polishProvider ?? "Checking…"}</b></div>
               <div className="admin-status-row"><span>Automatic fallback</span><b className={providerStatus.data?.fallbackEnabled ? "status-ready" : "status-warning"}>{providerStatus.data?.fallbackEnabled ? "Enabled" : "Off"}</b></div>
             </div>
@@ -507,6 +509,21 @@ export default function Admin() {
               ))}
             </div>
             <label className="admin-free-toggle"><input type="checkbox" checked={aiPolish.polishEnabled} onChange={e => setAiPolish({ ...aiPolish, polishEnabled: e.target.checked })} /> AI polish/perfect after BRITECH engine generation</label>
+            {(providerStatus.data?.lastPolishRun?.results ?? []).length > 0 && (
+              <div className="admin-provider-list">
+                <div className="admin-status-row"><span><strong>Last AI polish run</strong><small> {providerStatus.data?.lastPolishRun?.mode} · winner {providerStatus.data?.lastPolishRun?.winner ?? "none (engine output kept)"}</small></span></div>
+                {(providerStatus.data?.lastPolishRun?.results ?? []).map((r: any) => (
+                  <div className="admin-status-row" key={r.provider}><span>{r.provider}</span><b className={r.valid ? "status-ready" : "status-warning"}>{r.success ? (r.valid ? `Valid · score ${r.score}` : `Rejected`) : "Failed"} · {r.durationMs}ms</b></div>
+                ))}
+              </div>
+            )}
+            <label>AI polish mode
+              <select aria-label="AI polish mode" value={aiPolish.polishMode ?? "all"} onChange={e => setAiPolish({ ...aiPolish, polishMode: e.target.value })}>
+                <option value="all">All AI at same time (parallel ensemble, best wins)</option>
+                <option value="single">Single provider</option>
+                <option value="auto">Auto fallback (one by one)</option>
+              </select>
+            </label>
             <label>Polish provider
               <select aria-label="AI polish provider" value={aiPolish.polishProvider} onChange={e => setAiPolish({ ...aiPolish, polishProvider: e.target.value })}>
                 <option value="auto">Auto (first configured)</option>
