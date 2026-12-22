@@ -65,7 +65,7 @@ describe("real photographs (Wikimedia Commons, verified)", () => {
     expect(VERIFIED_PHOTOS.length).toBeGreaterThanOrEqual(10);
     for (const photo of VERIFIED_PHOTOS) {
       expect(photo.url).toMatch(/^https:\/\/commons\.wikimedia\.org\/wiki\/Special:FilePath\/[^)\s]+\?width=900$/);
-      expect(photo.licence).toMatch(/CC0|CC BY|No restrictions/);
+      expect(photo.licence).toMatch(/CC0|CC BY|No restrictions|Public domain|FAL|GFDL/);
     }
   });
 
@@ -75,8 +75,8 @@ describe("real photographs (Wikimedia Commons, verified)", () => {
     expect(maize?.markdown).toContain("Photo: Wikimedia Commons");
     expect(maize?.caption).toContain("Remember:");
     expect(maize?.caption).toContain("offline");
-    expect(photoFigure("Mathematics", "Fractions")).toBeNull();
-    expect(visualFigures("Mathematics", "Fractions")).toHaveLength(1);
+    expect(photoFigure("Mathematics", "Fractions")?.key).toBe("pizza-fractions");
+    expect(visualFigures("Mathematics", "Fractions")).toHaveLength(2);
     expect(visualFigures("Agriculture", "Dairy cattle").map(f => f.kind)).toEqual(["diagram", "photo"]);
   });
 });

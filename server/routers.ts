@@ -10,7 +10,7 @@ import { generateAutomaticScheme } from "./_core/automaticSchemeEngine";
 import { z } from "zod";
 import { attachMpesaTestCheckout, attachPurchaseCheckout, createDocumentPurchase, createMpesaTestTransaction, failMpesaTestInitiation, getMpesaTestTransaction, getPricingForDocument, getPurchaseStatus, getPurchaseEmailDetails, listMpesaTestTransactions, listPaymentSummary, listDocumentPrices, getSiteAppearance, saveSiteAppearance, getDashboardCardSettings, saveDashboardCardSettings, upsertDocumentPrice, getPurchaseEmailPreferences, savePurchaseEmailPreferences, getTeacherWalletDashboard } from "./db";
 import { getDownloadContent, getMpesaConfigurationStatus, initiateTillStkPush, isMpesaConfigured } from "./_core/mpesa";
-import { createPdfBuffer, safePdfFileName, purchasedDocumentPdfOptions, verifiedReceiptMarkdown } from "./_core/pdf";
+import { createPdfBuffer, createPdfBufferWithPhotos, safePdfFileName, purchasedDocumentPdfOptions, verifiedReceiptMarkdown } from "./_core/pdf";
 import { deleteTeacherDocumentDraft, listAdminTeacherAccounts, listTeacherDocumentDrafts, saveTeacherDocumentDraft, listAdminMedia, saveAdminMedia } from "./db";
 import { storagePutPublic } from "./storage";
 
@@ -185,7 +185,7 @@ export const appRouter = router({
       if (!payment || payment.status !== "success") throw new Error("The document becomes available after M-Pesa payment is verified.");
       const document = await getDownloadContent(input.purchaseId);
       if (!document?.content) throw new Error("The purchased document could not be found. Contact BRITECH support.");
-      const pdf = createPdfBuffer(purchasedDocumentPdfOptions(document));
+      const pdf = await createPdfBufferWithPhotos(purchasedDocumentPdfOptions(document));
       return { fileName: safePdfFileName(document.title), contentBase64: pdf.toString("base64"), mimeType: "application/pdf" as const };
     }),
     // Admin-only free download: adminProcedure rejects non-admins server-side,
@@ -197,9 +197,9 @@ export const appRouter = router({
       grade: z.string().max(20).optional(),
       subject: z.string().max(100).optional(),
       content: z.string().min(1).max(400000),
-    })).mutation(({ input, ctx }) => {
+    })).mutation(async ({ input, ctx }) => {
       if (ctx.user.role !== "admin") throw new Error("Admin free download is available to administrators only.");
-      const pdf = createPdfBuffer(purchasedDocumentPdfOptions({ documentType: input.documentType, title: input.title, grade: input.grade, subject: input.subject, content: input.content }));
+      const pdf = await createPdfBufferWithPhotos(purchasedDocumentPdfOptions({ documentType: input.documentType, title: input.title, grade: input.grade, subject: input.subject, content: input.content }));
       return { fileName: safePdfFileName(input.title), contentBase64: pdf.toString("base64"), mimeType: "application/pdf" as const, adminFree: true as const };
     }),
     downloadReceiptPdf: publicProcedure.input(z.object({ purchaseId: z.number().int().positive(), checkoutRequestId: z.string().min(10).max(120) })).mutation(async ({ input }) => {

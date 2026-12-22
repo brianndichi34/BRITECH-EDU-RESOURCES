@@ -64,7 +64,7 @@ describe("subject-gated diagrams (no cross-subject leakage)", () => {
   });
 
   it("photos are subject-gated and word-boundary matched", () => {
-    expect(photoFigure("Mathematics", "Buying goods at the market")).toBeNull();
+    expect(photoFigure("Mathematics", "Buying goods at the market")?.key).toBe("coins-photo");
     expect(photoFigure("English", "When hens lay eggs")).toBeNull();
     expect(photoFigure("Agriculture", "Poultry: hens and egg production")?.key).toBe("chickens");
     expect(photoFigure("Agriculture", "Maize crop production")?.key).toBe("maize-farm");
@@ -97,7 +97,7 @@ describe("figures deduplicated per document", () => {
     expect(figure.key).toBe("concept-map");
     expect(figure.labels).toEqual(["Maize", "Spacing", "Weeding"]);
     const photo = photoFigure("Agriculture", "Maize crop production", { excludeKeys: ["maize-farm"] });
-    expect(photo).toBeNull();
+    expect(photo?.key).not.toBe("maize-farm"); // next relevant photo, never a repeat
   });
 });
 

@@ -49,7 +49,7 @@ describe("CBE sub-strand diagram relevance and labelling", () => {
     // No microscope photo in the curated set, and cell topics get the
     // labelled cell diagram with no microscope figure at all.
     expect(VERIFIED_PHOTOS.map(photo => photo.key)).not.toContain("microscope");
-    expect(photoFigure("Integrated Science", "The Cell")).toBeNull();
+    expect(photoFigure("Integrated Science", "The Cell")?.key).toBe("plant-cell-photo");
     expect(photoFigure("Integrated Science", "Using a microscope")).toBeNull();
     const notes = generateStudentNotes({
       level: "Junior School", grade: "Grade 7", subject: "Integrated Science",
@@ -100,7 +100,7 @@ describe("CBE sub-strand diagram relevance and labelling", () => {
       expect(diagramFigure(subject, topic, ["One", "Two", "Three"]).key, `${subject} / ${topic}`).toBe(key);
     }
     // Photos only where they show the exact topic.
-    expect(photoFigure("Social Studies", "Map work")).toBeNull();
-    expect(photoFigure("Integrated Science", "Soil erosion")).toBeNull();
+    expect(photoFigure("Social Studies", "Map work")?.key).toBe("world-map");
+    expect(photoFigure("Integrated Science", "Soil erosion")?.key).toBe("soil-erosion");
   });
 });
