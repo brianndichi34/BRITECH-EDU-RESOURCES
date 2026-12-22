@@ -143,32 +143,9 @@ export async function generateQualityTeachingDocument(input: TeachingDocumentInp
   let provider = first.provider;
   let model = first.model;
   let checks = inspectDocument(input, content);
-  let repaired = false;
+  const repaired = false;
   const failures = criticalFailures(input, checks);
-
-  if (failures.length && !first.provider.toLowerCase().includes("built-in")) {
-    const repairInstructions = [
-      "QUALITY-CONTROL REVISION REQUIRED: Rewrite and improve the complete document, not just a note about the problems.",
-      `Correct these failed checks: ${failures.map(f => f.label).join(", ")}.`,
-      "Produce a complete, classroom-usable document with the selected grade and learning area clearly stated.",
-      "Preserve any official curriculum outcomes supplied in the generation instructions. Keep teacher-developed lesson focuses separate from official outcomes. If an official outcome is not supplied, use a clearly labelled practical lesson focus; do not insert a generic verification warning into the finished scheme. Never invent dates, textbook pages or assessment rules.",
-      "Avoid empty placeholders. Give concrete, editable examples and practical learner tasks. Preserve the teacher's selected curriculum scope and constraints.",
-    ].join("\n");
-    const second = await generateBase({
-      ...input,
-      additionalInstructions: [input.additionalInstructions, repairInstructions].filter(Boolean).join("\n\n").slice(0, 4000),
-    });
-    const secondContent = input.docType.toLowerCase().includes("scheme") ? enforceConciseSchemeColumns(second.content, pageOptions) : sanitizeGeneratedContent(second.content, pageOptions);
-    const secondChecks = inspectDocument(input, secondContent);
-    if (criticalFailures(input, secondChecks).length < failures.length || second.content.length > content.length) {
-      content = secondContent;
-      provider = second.provider;
-      model = second.model;
-      checks = secondChecks;
-      repaired = true;
-    }
-  }
-
+  // BRITECH engines are primary; AI polish (inside generateBase) must never replace engine structure, so no AI rewrite repair here.
   if (input.docType.toLowerCase().includes("scheme") && criticalFailures(input, checks).length) {
     const fallback = generateAutomaticScheme(input);
     return {

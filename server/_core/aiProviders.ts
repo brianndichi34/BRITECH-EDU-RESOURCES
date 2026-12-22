@@ -4,6 +4,7 @@ import { generateAutomaticScheme } from "./automaticSchemeEngine";
 import { generateLessonDocument, isLessonDocumentType } from "@shared/lessonEngine";
 import { generateAssessmentDocument, isAssessmentDocumentType } from "@shared/assessmentEngine";
 import { showTextbookPagesFromInstructions } from "../../shared/schemeContent";
+import { AI_PROVIDER_CATALOG, BRITECH_ENGINES, normalizeAiPolishSettings } from "../../shared/aiPolish";
 
 const inputSchema = z.object({
   level: z.string().min(1).max(50), grade: z.string().min(1).max(30),
@@ -100,31 +101,62 @@ Before returning, review the document for missing sections, contradictions, repe
 For Grades 7–9, use learning-area naming and grade availability shown in the current KICD Junior School library. For schemes, allocate each teaching week and lesson using the teacher's stated lesson count, term duration, all selected strands and topics/sub-strands, and additional curriculum scope. Distribute selected topics in the order supplied and continue through the teacher's requested final topic. Use the official curriculum outcomes supplied in the prompt when they match the selected grade, learning area and sub-strand. Do not insert a generic warning or verification placeholder in the finished scheme. If an outcome is not available in the supplied curriculum context, write a clearly labelled teacher-developed lesson focus rather than presenting it as an official KICD quotation.
 Include practical learner-centred experiences, key inquiry questions, core competencies, PCIs, values, relevant Community Service Learning where appropriate, locally available resources, inclusive adaptations/differentiation, assessment methods and evidence, feedback, teacher reflection and follow-up. For a Grade 8 Mathematics Integers scheme, also apply the 15 scheme improvements below:\n${isGrade8Integers ? schemeRefinements : "Use the same practical, specific and natural writing principles for the selected learning area."} Show lesson allocation and dates as supplied; do not invent school calendar dates. Use professional Kenyan English, structured Markdown headings and readable tables. For schemes, use exactly these ten columns in this order: WK, LSN, STRAND, SUB-STRAND, OBJECTIVES, ACTIVITIES, KEY INQUIRY Q., Learning Resources, ASSESSMENT, REMARKS. Do not add extra columns. Keep every REMARKS cell empty; do not write sample remarks, instructions, reflection prompts or placeholders in it. The Learning Resources cell must contain concrete details for every teaching lesson: the specific textbook title and verified page reference where available, plus the exact equipment, charts, diagrams, specimens, worksheets or exercise books required for that lesson. Use short comma-separated item names; remove generic suggestions, explanations, sentences, teacher preparation instructions, comments and placeholders. Never leave a teaching-lesson Learning Resources cell empty. Never guess textbook titles or page numbers. Integrate competencies, PCIs and values naturally in the ACTIVITIES cell rather than adding columns. Keep all cells concise for A4 landscape printing. Return only document content with a clear cover heading, planning summary and weekly/lesson table.`;
 }
-type Provider = { name:string; key:string; url:string; model:string; kind:"openai"|"gemini" };
-const providers: Provider[] = [
-  {name:"Groq",key:"GROQ_API_KEY",url:"https://api.groq.com/openai/v1/chat/completions",model:process.env.GROQ_MODEL || "llama-3.3-70b-versatile",kind:"openai"},
-  {name:"Google Gemini",key:"GEMINI_API_KEY",url:"https://generativelanguage.googleapis.com/v1beta/models",model:process.env.GEMINI_MODEL || "gemini-2.0-flash",kind:"gemini"},
-  {name:"Cerebras",key:"CEREBRAS_API_KEY",url:"https://api.cerebras.ai/v1/chat/completions",model:process.env.CEREBRAS_MODEL || "llama-3.3-70b",kind:"openai"},
-  {name:"SambaNova",key:"SAMBANOVA_API_KEY",url:"https://api.sambanova.ai/v1/chat/completions",model:process.env.SAMBANOVA_MODEL || "Meta-Llama-3.3-70B-Instruct",kind:"openai"},
-  {name:"OpenRouter",key:"OPENROUTER_API_KEY",url:"https://openrouter.ai/api/v1/chat/completions",model:process.env.OPENROUTER_MODEL || "meta-llama/llama-3.3-70b-instruct:free",kind:"openai"},
-  {name:"Hugging Face",key:"HUGGINGFACE_API_KEY",url:"https://router.huggingface.co/v1/chat/completions",model:process.env.HUGGINGFACE_MODEL || "meta-llama/Llama-3.3-70B-Instruct",kind:"openai"},
-];
-const configured = () => providers.filter(p => Boolean(process.env[p.key]?.trim()));
-export function getAIProviderStatus() {
+type Provider = { name:string; key:string; url:string; model:string; kind:"openai"|"gemini"; note:string; keyEnv:string };
+function providerUrl(name: string): string {
+  switch (name) {
+    case "Google Gemini": return "https://generativelanguage.googleapis.com/v1beta/models";
+    case "Muse AI": return (process.env.MUSE_BASE_URL || "").trim().replace(/\/$/, "") + (process.env.MUSE_BASE_URL?.includes("/chat/completions") ? "" : "/chat/completions");
+    case "Groq": return "https://api.groq.com/openai/v1/chat/completions";
+    case "DeepSeek": return "https://api.deepseek.com/chat/completions";
+    case "Mistral": return "https://api.mistral.ai/v1/chat/completions";
+    case "Cohere": return "https://api.cohere.com/compatibility/v1/chat/completions";
+    case "Together": return "https://api.together.xyz/v1/chat/completions";
+    case "Cerebras": return "https://api.cerebras.ai/v1/chat/completions";
+    case "SambaNova": return "https://api.sambanova.ai/v1/chat/completions";
+    case "OpenRouter": return "https://openrouter.ai/api/v1/chat/completions";
+    case "Hugging Face": return "https://router.huggingface.co/v1/chat/completions";
+    default: return "";
+  }
+}
+function allProviders(): Provider[] {
+  return AI_PROVIDER_CATALOG.map(info => ({
+    name: info.name, key: info.keyEnv, keyEnv: info.keyEnv, note: info.note,
+    url: providerUrl(info.name),
+    model: process.env[info.modelEnv] || info.defaultModel,
+    kind: info.name === "Google Gemini" ? "gemini" as const : "openai" as const,
+  }));
+}
+const providers = allProviders();
+function isConfigured(p: Provider): boolean {
+  if (!process.env[p.key]?.trim()) return false;
+  if (p.name === "Muse AI") return Boolean(process.env.MUSE_BASE_URL?.trim() && process.env.MUSE_MODEL?.trim());
+  return Boolean(p.url);
+}
+const configured = () => allProviders().filter(isConfigured);
+export function getAIProviderStatus(settingsInput?: unknown) {
+  const settings = normalizeAiPolishSettings(settingsInput);
+  const all = allProviders();
   const ready = configured();
+  const chosen = settings.polishProvider !== "auto" ? ready.find(p => p.name === settings.polishProvider) : ready[0];
   return {
-    provider: ready[0]?.name ?? "Built-in free document generator",
+    // BRITECH engines are PRIMARY; AI is backup polish only.
+    provider: "BRITECH Generator Engines (primary)",
+    primaryEngine: "BRITECH Generator Engines",
+    engines: BRITECH_ENGINES,
+    polishProvider: chosen?.name ?? "None configured",
+    polishEnabled: settings.polishEnabled,
     configured: true,
     availableProviders: [...ready.map(p=>p.name), "Built-in free document generator"],
+    providers: all.map(p => ({ name: p.name, configured: isConfigured(p), keyEnv: p.keyEnv, model: p.model, note: p.note, role: "AI backup — polish/perfect only" })),
     configuredCount: ready.length,
-    totalProviders: providers.length,
-    fallbackEnabled: true,
+    totalProviders: all.length,
+    fallbackEnabled: settings.fallbackEnabled,
     localFallback: true,
   };
 }
-async function callProvider(p: Provider, prompt: string): Promise<string> {
+async function callProvider(p: Provider, prompt: string, timeoutMs = 25_000): Promise<string> {
   const key = process.env[p.key]!.trim();
-  const signal = AbortSignal.timeout(50_000);
+  const signal = AbortSignal.timeout(timeoutMs);
   let response: Response;
   if (p.kind === "gemini") {
     response = await fetch(`${p.url}/${p.model}:generateContent?key=${encodeURIComponent(key)}`, {
@@ -392,51 +424,57 @@ function sanitizeSchemeResources(content: string): string {
   }).join("\n");
 }
 
-export async function generateTeachingDocument(raw: TeachingDocumentInput) {
-  const input=inputSchema.parse(raw), ready=configured();
-  if (/lesson notes/i.test(input.docType)) {
-    // Student notes always come from the dedicated engine so the
-    // copyable BY BRITECH format and coloured figures are guaranteed,
-    // whether or not an external AI provider is configured.
-    const content = generateBuiltInDocument(input);
-    recordDiagnostic({level:"info",category:"ai",event:"BRITECH Student Notes Engine generated",message:"Lesson Notes generated as complete student notes (one section per strand/sub-strand) with the deterministic BRITECH Lesson Engine."});
-    return { content, provider:"BRITECH Student Notes Engine", model:"student-notes-v1" };
-  }
-  if (isAssessmentDocumentType(input.docType)) {
-    const content = assessmentDocument(input);
-    recordDiagnostic({level:"info",category:"ai",event:"BRITECH Assessment Engine generated",message:"CAT/exam/marking document generated with the deterministic BRITECH Assessment Engine (KNEC-format practice, exact mark total and marking scheme)."});
-    return { content, provider:"BRITECH Assessment Engine", model:"assessment-engine-v1" };
-  }
-  if (!ready.length) {
-    if (/scheme|annual teaching plan/i.test(input.docType)) {
-      const automatic = generateAutomaticScheme(input);
-      recordDiagnostic({level:"info",category:"ai",event:"Automatic curriculum scheme generated",message:"No external AI key configured; generated a week-by-week and lesson-by-lesson scheme with the BRITECH Automatic Curriculum Engine."});
-      return automatic;
-    }
-    const content = generateBuiltInDocument(input);
-    recordDiagnostic({level:"info",category:"ai",event:"Built-in document generated",message:"No external AI key configured; generated with the free built-in template engine."});
-    return { content, provider:"Built-in free document generator", model:"local-template-v1" };
-  }
-  const failures:string[]=[];
-  for (const provider of ready) {
+function engineDocument(input: TeachingDocumentInput): { content: string; provider: string; model: string } {
+  if (/lesson notes/i.test(input.docType)) return { content: generateBuiltInDocument(input), provider: "BRITECH Student Notes Engine", model: "student-notes-v1" };
+  if (isAssessmentDocumentType(input.docType)) return { content: assessmentDocument(input), provider: "BRITECH Assessment Engine", model: "assessment-engine-v1" };
+  if (/scheme|annual teaching plan/i.test(input.docType)) { const a = generateAutomaticScheme(input); return { content: a.content, provider: "BRITECH Automatic Curriculum Engine", model: "automatic-scheme-v1" }; }
+  if (isLessonDocumentType(input.docType)) return { content: generateBuiltInDocument(input), provider: "BRITECH Lesson Engine", model: "lesson-engine-v1" };
+  return { content: generateBuiltInDocument(input), provider: "BRITECH Built-in Document Engine", model: "local-template-v1" };
+}
+
+function polishIsSafe(original: string, polished: string, docType: string): boolean {
+  if (!polished.trim() || polished.length < original.length * 0.6 || polished.length > original.length * 1.8) return false;
+  const headings = (t: string) => (t.match(/^#{1,4} /gm) || []).length;
+  if (headings(polished) < Math.max(1, headings(original) - 2)) return false;
+  if (/scheme|annual/i.test(docType) && !polished.includes("| WK | LSN | STRAND |")) return false;
+  if (/lesson notes/i.test(docType) && !/COMPLETE.*NOTES.*BY BRITECH/i.test(polished)) return false;
+  if (isAssessmentDocumentType(docType) && !/marking scheme|section a/i.test(polished)) return false;
+  if (/vyntex|whatsapp/i.test(polished) && !/vyntex|whatsapp/i.test(original)) return false;
+  return true;
+}
+
+async function polishWithAI(input: TeachingDocumentInput, engine: { content: string; provider: string; model: string }) {
+  let settings = normalizeAiPolishSettings(null);
+  try { const { getAiPolishSettings } = await import("../db"); settings = await getAiPolishSettings(); } catch { /* defaults */ }
+  const ready = configured();
+  if (!settings.polishEnabled || !ready.length) return { ...engine, polish: { applied: false, provider: null as string | null, note: !settings.polishEnabled ? "AI polish off (admin setting); BRITECH engine output used." : "No AI polish provider configured; BRITECH engine output used." } };
+  if (engine.content.length > 35000) return { ...engine, polish: { applied: false, provider: null as string | null, note: "Document too long for safe AI polish; BRITECH engine output used unchanged." } };
+  const ordered = settings.polishProvider !== "auto"
+    ? [...ready.filter(p => p.name === settings.polishProvider), ...(settings.fallbackEnabled ? ready.filter(p => p.name !== settings.polishProvider) : [])]
+    : ready;
+  const prompt = `Polish and perfect the BRITECH-generated ${input.docType} below for ${input.grade} ${input.subject} (${input.term}). BRITECH engine structure is PRIMARY: keep every heading, section order, table column, figure/diagram/photo markdown, mark total, textbook page reference and BY BRITECH branding exactly. Only improve language clarity, detail, Kenyan examples and correctness. Do not remove sections, do not invent textbook pages, dates, official KICD quotations or KNEC papers. Return the complete polished document only.\n\n--- DOCUMENT ---\n${engine.content}`;
+  for (const provider of ordered) {
     try {
-      const rawContent=await callProvider(provider,buildPrompt(input));
-      const content=/scheme|annual teaching plan/i.test(input.docType) ? sanitizeSchemeResources(rawContent) : rawContent;
-      recordDiagnostic({level:"info",category:"ai",event:"Document generated",message:`Generation succeeded using ${provider.name}`});
-      return {content,provider:provider.name,model:provider.model};
+      const polished = await callProvider(provider, prompt, 25_000);
+      const cleaned = /scheme|annual teaching plan/i.test(input.docType) ? sanitizeSchemeResources(polished) : polished;
+      if (!polishIsSafe(engine.content, cleaned, input.docType)) {
+        recordDiagnostic({level:"warning",category:"ai",event:"AI polish rejected; engine output kept",message:`${provider.name} polish changed structure/length too much; BRITECH engine output stands.`});
+        continue;
+      }
+      recordDiagnostic({level:"info",category:"ai",event:"AI polish applied",message:`${engine.provider} output polished by ${provider.name} (backup only).`});
+      return { content: cleaned, provider: engine.provider, model: engine.model, polish: { applied: true, provider: provider.name, note: `Polished by ${provider.name} (AI backup); BRITECH engine structure preserved.` } };
     } catch (error) {
-      const status=(error as any)?.status;
-      const message=error instanceof Error?error.message:"Unknown provider error";
-      failures.push(message);
-      recordDiagnostic({level:"warning",category:"ai",event:"AI provider failed; trying fallback",message,code:String((error as any)?.code||"provider_error"),status});
+      recordDiagnostic({level:"warning",category:"ai",event:"AI polish failed; engine output kept",message:error instanceof Error ? error.message : "Unknown provider error",code:String((error as any)?.code||"provider_error"),status:(error as any)?.status});
+      if (!settings.fallbackEnabled) break;
     }
   }
-  if (/scheme|annual teaching plan/i.test(input.docType)) {
-    const automatic = generateAutomaticScheme(input);
-    recordDiagnostic({level:"warning",category:"ai",event:"Automatic curriculum engine fallback",message:`External AI providers failed (${failures.join("; ")}). Generated a sequenced scheme without an external AI service.`});
-    return { ...automatic, provider: "BRITECH Automatic Curriculum Engine (fallback)" };
-  }
-  const content = generateBuiltInDocument(input);
-  recordDiagnostic({level:"warning",category:"ai",event:"Using built-in generator fallback",message:`External AI providers failed (${failures.join("; ")}). A local editable document template was generated instead.`});
-  return { content, provider:"Built-in free document generator (fallback)", model:"local-template-v1" };
+  return { ...engine, polish: { applied: false, provider: null as string | null, note: "AI polish unavailable/failed; BRITECH engine output used unchanged." } };
+}
+
+export async function generateTeachingDocument(raw: TeachingDocumentInput) {
+  const input = inputSchema.parse(raw);
+  // BRITECH generator engines are PRIMARY for every document type.
+  const engine = engineDocument(input);
+  recordDiagnostic({level:"info",category:"ai",event:"BRITECH engine generated (primary)",message:`${engine.provider} generated ${input.docType}; AI is backup polish only.`});
+  return polishWithAI(input, engine);
 }
