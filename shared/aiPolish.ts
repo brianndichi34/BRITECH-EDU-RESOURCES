@@ -1,10 +1,40 @@
 export type AiPolishMode = "all" | "single" | "auto";
+/** How a document is generated (admin default + per-generation choice). */
+export type GenerationMode = "default" | "ai-only" | "engines-only" | "both";
+export const GENERATION_MODES: Array<{ value: GenerationMode; label: string; description: string }> = [
+  { value: "default", label: "Current default", description: "BRITECH engines primary + AI polish as configured in Admin." },
+  { value: "ai-only", label: "All AIs only", description: "Every available (configured) AI generates in parallel; best valid result wins. Falls back to BRITECH engines if none are available or all fail." },
+  { value: "engines-only", label: "Generation engines only", description: "BRITECH generator engines only — no AI calls at all." },
+  { value: "both", label: "Both (engines + all AIs)", description: "BRITECH engine generates, then every available AI polishes in parallel; best valid polish wins." },
+];
+export function normalizeGenerationMode(value: unknown): GenerationMode {
+  return value === "ai-only" || value === "engines-only" || value === "both" || value === "default" ? value : "default";
+}
+export function generationModeLabel(mode: GenerationMode): string {
+  return GENERATION_MODES.find(m => m.value === mode)?.label ?? "Current default";
+}
+/** Plan for a mode. Only configured/available providers are ever used. */
+export function generationModePlan(mode: GenerationMode) {
+  switch (mode) {
+    case "ai-only": return { mode, useEngineFirst: false, aiGenerateParallel: true, aiPolish: false, forceAllPolish: false, engineFallback: true };
+    case "engines-only": return { mode, useEngineFirst: true, aiGenerateParallel: false, aiPolish: false, forceAllPolish: false, engineFallback: false };
+    case "both": return { mode, useEngineFirst: true, aiGenerateParallel: false, aiPolish: true, forceAllPolish: true, engineFallback: false };
+    default: return { mode: "default" as GenerationMode, useEngineFirst: true, aiGenerateParallel: false, aiPolish: true, forceAllPolish: false, engineFallback: false };
+  }
+}
+/** Per-generation selection wins; otherwise the admin-saved default. */
+export function resolveGenerationMode(selected: unknown, adminDefault: unknown): GenerationMode {
+  if (selected === "ai-only" || selected === "engines-only" || selected === "both" || selected === "default") return selected;
+  return normalizeGenerationMode(adminDefault);
+}
 export type AiPolishSettings = {
   polishEnabled: boolean;
   polishProvider: string; // "auto" or provider name (single mode)
   fallbackEnabled: boolean;
   /** all = every configured AI at the same time (default); single = one chosen; auto = sequential fallback */
   polishMode: AiPolishMode;
+  /** Admin-saved default generation mode (site_settings). */
+  generationMode: GenerationMode;
   /** max providers running concurrently in "all" mode (default: all 11) */
   concurrencyCap: number;
   /** per-provider timeout in ms */
@@ -15,6 +45,7 @@ export const DEFAULT_AI_POLISH_SETTINGS: AiPolishSettings = {
   polishProvider: "auto",
   fallbackEnabled: true,
   polishMode: "all",
+  generationMode: "default",
   concurrencyCap: 11,
   parallelTimeoutMs: 25000,
 };
@@ -25,6 +56,7 @@ export function normalizeAiPolishSettings(value: unknown): AiPolishSettings {
     polishProvider: typeof v.polishProvider === "string" && v.polishProvider.trim() ? v.polishProvider.trim() : "auto",
     fallbackEnabled: v.fallbackEnabled !== false,
     polishMode: v.polishMode === "single" || v.polishMode === "auto" || v.polishMode === "all" ? v.polishMode : "all",
+    generationMode: normalizeGenerationMode(v.generationMode),
     concurrencyCap: Math.max(1, Math.min(11, Math.floor(Number(v.concurrencyCap) || 11))),
     parallelTimeoutMs: Math.max(5000, Math.min(60000, Math.floor(Number(v.parallelTimeoutMs) || 25000))),
   };
@@ -88,3 +120,13 @@ export const BRITECH_ENGINES = [
   "BRITECH Assessment Engine (CATs, KNEC-format exams, marking schemes)",
   "BRITECH Built-in Document Engine (all other document types)",
 ];
+
+/** Score a standalone AI-generated document (All AIs only mode), using the
+ *  engine document only as a structural reference for validity. */
+export function scoreAiGenerated(reference: string, candidate: string, docType = ""): { valid: boolean; score: number; reasons: string[] } {
+  const base = scoreAiPolish(reference, candidate, docType);
+  const reasons = [...base.reasons];
+  if (candidate.trim().split(/\s+/).filter(Boolean).length < 120) reasons.push("too short");
+  if (!/^#{1,3} /m.test(candidate)) reasons.push("no headings");
+  return { valid: reasons.length === 0, score: reasons.length ? Math.min(base.score, 40) : base.score, reasons };
+}
