@@ -1,5 +1,5 @@
 import { sanitizeGeneratedContent } from "../../shared/schemeContent";
-export type PdfOptions = { title: string; subtitle?: string; content: string; orientation?: "portrait" | "landscape"; variant?: "standard" | "receipt" | "scheme" };
+export type PdfOptions = { title: string; subtitle?: string; content: string; orientation?: "portrait" | "landscape"; variant?: "standard" | "receipt" | "scheme" | "notes" };
 
 export type PurchaseDocumentPdfInput = {
   title: string;
@@ -25,14 +25,20 @@ export function isSchemeDocument(documentType: string | null | undefined, title?
   return /scheme|annual teaching plan/i.test(`${documentType ?? ""} ${title ?? ""}`);
 }
 
+export function isStudentNotesDocument(documentType: string | null | undefined, title?: string | null, content?: string | null): boolean {
+  return /lesson notes/i.test(`${documentType ?? ""} ${title ?? ""}`)
+    || (/COMPLETE NOTES — BY BRITECH/.test(content ?? "") && /COMPLETE RATIONALISED NOTES/.test(content ?? ""));
+}
+
 export function purchasedDocumentPdfOptions(input: PurchaseDocumentPdfInput): PdfOptions {
   const scheme = isSchemeDocument(input.documentType, input.title);
+  const notes = !scheme && isStudentNotesDocument(input.documentType, input.title, input.content);
   return {
     title: scheme ? "" : input.title,
-    subtitle: scheme ? undefined : [input.grade, input.subject, "BRITECH EDU RESOURCES"].filter(Boolean).join(" · "),
+    subtitle: scheme || notes ? undefined : [input.grade, input.subject, "BRITECH EDU RESOURCES"].filter(Boolean).join(" · "),
     content: input.content,
     orientation: scheme ? "landscape" : "portrait",
-    variant: scheme ? "scheme" : "standard",
+    variant: scheme ? "scheme" : notes ? "notes" : "standard",
   };
 }
 
@@ -73,7 +79,7 @@ function ascii(value: string): string {
     .replace(/\u2260/g, "!=").replace(/\u00D7/g, "x").replace(/\u00F7/g, "/").replace(/\u00B1/g, "+/-")
     .replace(/\u221A/g, "sqrt").replace(/\u03C0/g, "pi").replace(/\u00B0/g, " degrees")
     .replace(/\u00BD/g, "1/2").replace(/\u00BC/g, "1/4").replace(/\u00BE/g, "3/4")
-    .replace(/\u2713/g, "Yes").replace(/\u2717/g, "No")
+    .replace(/\u2713/g, "Yes").replace(/\u2717/g, "No").replace(/\u2610/g, "[ ]").replace(/\u00b7/g, "-")
     .replace(/\u00A0/g, " ").normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
     .replace(/[^\x20-\x7E]/g, "?");
 }
@@ -105,7 +111,7 @@ function wrap(value: string, maxChars: number): string[] {
 }
 type Block =
   | { type: "heading"; text: string; level: number }
-  | { type: "paragraph"; text: string; bullet?: boolean }
+  | { type: "paragraph"; text: string; bullet?: boolean; boldPrefix?: string }
   | { type: "figure"; alt: string; src: string }
   | { type: "table"; rows: string[][] };
 
@@ -127,12 +133,20 @@ function parseBlocks(content: string): Block[] {
       continue;
     }
     flushTable();
+    if (/^-{3,}$/.test(line)) continue;
     const image = /^!\[([^\]]*)\]\((data:image\/(?:svg\+xml|png|jpeg)[^)\s]*|https:\/\/commons\.wikimedia\.org\/[^)\s]+)\)$/.exec(line);
     if (image) { blocks.push({ type: "figure", alt: image[1], src: image[2] }); continue; }
     const heading = /^(#{1,4})\s+(.*)$/.exec(line);
     if (heading) { blocks.push({ type: "heading", text: cleanMarkup(heading[2]), level: heading[1].length }); continue; }
-    const bullet = /^[-*+]\s+(.*)$/.exec(line) || /^\d+[.)]\s+(.*)$/.exec(line);
-    blocks.push({ type: "paragraph", text: cleanMarkup(bullet ? bullet[1] : line), bullet: !!bullet });
+    const bullet = /^[-*+•]\s+(.*)$/.exec(line) || /^\d+[.)]\s+(.*)$/.exec(line);
+    const rawText = (bullet ? bullet[1] : line).replace(/^>\s?/, "");
+    const boldLead = /^\*\*([^*]+)\*\*\s*(.*)$/.exec(rawText);
+    blocks.push({
+      type: "paragraph",
+      text: cleanMarkup(boldLead ? boldLead[2] : rawText),
+      bullet: !!bullet,
+      boldPrefix: boldLead ? cleanMarkup(boldLead[1]) : undefined,
+    });
   }
   flushTable();
   return blocks;
@@ -231,9 +245,49 @@ export function svgFigureCommands(src: string, x: number, yTop: number, width: n
   return commands.length ? commands : null;
 }
 
+
+export type NotesCover = {
+  levelGrade: string;
+  subject: string;
+  termLine: string;
+  strands: string[];
+  figures: Array<{ alt: string; src: string }>;
+  footerLabel: string;
+};
+
+/** Parse the BRITECH student-notes cover block; inner starts at Name:. */
+export function parseNotesCover(content: string): { cover: NotesCover; inner: string } | null {
+  if (!/COMPLETE NOTES — BY BRITECH/.test(content) || !/COMPLETE RATIONALISED NOTES/.test(content)) return null;
+  const headings = [...content.matchAll(/^#{2,3}\s+(.+)$/gm)].map(m => m[1].trim());
+  const levelGrade = headings.find(line => /^(PRE-PRIMARY|PRIMARY|JUNIOR SECONDARY|SENIOR SECONDARY)\b/.test(line)) ?? "";
+  const subject = headings.find(line => line && line !== levelGrade && !/COMPLETE RATIONALISED NOTES|COMPETENCE BASED|·/.test(line)) ?? "";
+  const termLine = headings.find(line => /·\s*TERM/.test(line)) ?? "";
+  const strands = [...content.matchAll(/^- ☐ \*\*Strand \d+: ([^*]+)\*\*/gm)].map(m => m[1].trim());
+  const figures: Array<{ alt: string; src: string }> = [];
+  for (const line of content.split("\n")) {
+    const match = /^!\[([^\]]*)\]\((data:image\/(?:svg\+xml|png|jpeg)[^)\s]*|https:\/\/commons\.wikimedia\.org\/[^)\s]+)\)$/.exec(line.trim());
+    if (match && !figures.some(item => item.src === match[2])) figures.push({ alt: match[1], src: match[2] });
+    if (figures.length >= 4) break;
+  }
+  const gradeNumber = /GRADE\s+(\d{1,2})/i.exec(levelGrade)?.[1];
+  const subjectTitle = subject.toLowerCase().replace(/\b\w/g, ch => ch.toUpperCase());
+  const innerStart = content.indexOf("**Name:**");
+  return {
+    cover: {
+      levelGrade, subject, termLine, strands, figures,
+      footerLabel: `${gradeNumber ? "G" + gradeNumber + " " : ""}${subjectTitle} Notes By BRITECH`,
+    },
+    inner: innerStart >= 0 ? content.slice(innerStart) : content,
+  };
+}
+
 /** Generates a paginated, print-ready PDF with real table cells and repeating table headers. */
 export function createPdfBuffer(options: PdfOptions): Buffer {
-  const landscape = options.orientation === "landscape";
+  const sanitizedContent = sanitizeGeneratedContent(options.content);
+  const notesParsed = options.variant === "notes" || (options.variant === "standard" || !options.variant)
+    ? parseNotesCover(sanitizedContent) : null;
+  const isNotes = Boolean(notesParsed);
+  const landscape = options.orientation === "landscape" && !isNotes;
   const pageWidth = landscape ? 842 : 595;
   const pageHeight = landscape ? 595 : 842;
   const margin = landscape ? 34 : 42;
@@ -258,12 +312,20 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
       commands.push("0.91 0.70 0.32 rg", (pageWidth - margin - 116) + " " + (pageHeight - 58) + " 104 16 re f");
       commands.push("0.04 0.17 0.29 rg", "BT", "/F2 7 Tf", (pageWidth - margin - 108) + " " + (pageHeight - 52) + " Td", "(" + pdfText("BRITECH ORIGINAL") + ") Tj", "ET");
     }
-    if (options.variant !== "scheme") {
+    if (isNotes && pageIndex > 0) {
+      // Orange/blue wave top border + faint BRITECH badge watermark.
+      commands.push("0.98 0.45 0.09 rg", "0 " + pageHeight + " m " + (pageWidth * 0.52) + " " + pageHeight + " l " + (pageWidth * 0.42) + " " + (pageHeight - 26) + " " + (pageWidth * 0.18) + " " + (pageHeight - 12) + " 0 " + (pageHeight - 30) + " c h f");
+      commands.push("0.01 0.42 0.65 rg", (pageWidth * 0.42) + " " + pageHeight + " m " + pageWidth + " " + pageHeight + " l " + pageWidth + " " + (pageHeight - 28) + " " + (pageWidth * 0.72) + " " + (pageHeight - 8) + " " + (pageWidth * 0.55) + " " + (pageHeight - 34) + " " + (pageWidth * 0.42) + " " + (pageHeight - 22) + " c h f");
+      const wmX = pageWidth / 2, wmY = pageHeight / 2 + 30;
+      commands.push("0.90 0.92 0.95 rg", "BT", "/F2 30 Tf", (wmX - 82) + " " + (wmY + 8) + " Td", "(BRITECH) Tj", "ET");
+      commands.push("0.90 0.92 0.95 rg", "BT", "/F2 11 Tf", (wmX - 62) + " " + (wmY - 22) + " Td", "(EDU RESOURCES) Tj", "ET");
+      commands.push("0.95 0.92 0.82 rg", wmX + " " + (wmY + 52) + " m " + (wmX - 58) + " " + (wmY + 34) + " l " + (wmX - 58) + " " + (wmY + 62) + " l " + wmX + " " + (wmY + 44) + " l " + (wmX + 58) + " " + (wmY + 62) + " l " + (wmX + 58) + " " + (wmY + 34) + " l h f");
+    } else if (options.variant !== "scheme" && !isNotes) {
       commands.push("0.07 0.24 0.40 rg", "BT", "/F2 9 Tf", margin + " " + (pageHeight - 27) + " Td", "(" + pdfText("BRITECH EDU RESOURCES") + ") Tj", "ET");
       commands.push("0.78 0.84 0.89 RG", margin + " " + (pageHeight - 37) + " m " + (pageWidth - margin) + " " + (pageHeight - 37) + " l S");
     }
-    y = options.variant === "scheme" ? pageHeight - 48 : topLimit;
-    if (pageIndex === 0 && options.variant !== "scheme") {
+    y = options.variant === "scheme" ? pageHeight - 48 : isNotes ? pageHeight - 58 : topLimit;
+    if (pageIndex === 0 && options.variant !== "scheme" && !isNotes) {
       const titleLines = wrap(options.title, landscape ? 76 : 48).slice(0, 3);
       y = options.variant === "receipt" ? pageHeight - 102 : pageHeight - 76;
       if (options.variant === "receipt") {
@@ -284,9 +346,138 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
   const finishPage = () => { commands.push("Q"); pages.push(commands); };
   const newPage = () => { finishPage(); startPage(pages.length + 1); };
 
+  const drawText = (value: string, x: number, yy: number, size: number, bold: boolean, colour: string, align: "left" | "center" = "left") => {
+    const estimated = ascii(value).length * size * (bold ? 0.58 : 0.52);
+    const tx = align === "center" ? x - estimated / 2 : x;
+    commands.push(colour + " rg", "BT", (bold ? "/F2 " : "/F1 ") + size + " Tf", tx.toFixed(1) + " " + yy.toFixed(1) + " Td", "(" + pdfText(value) + ") Tj", "ET");
+  };
+  const drawNotesCover = () => {
+    if (!notesParsed) return;
+    const cover = notesParsed.cover;
+    const cx = pageWidth / 2;
+    commands.push("1.00 0.97 0.91 rg", "0 0 " + pageWidth + " " + pageHeight + " re f");
+    commands.push("0.91 0.82 0.58 RG", "2 w", "22 22 " + (pageWidth - 44) + " " + (pageHeight - 44) + " re S");
+    // Arched COMPETENCE (black) BASED (red) CURRICULUM (green).
+    const words: Array<[string, string]> = [["COMPETENCE", "0.07 0.07 0.07"], ["BASED", "0.78 0.12 0.12"], ["CURRICULUM", "0.08 0.50 0.24"]];
+    let wordX = 44;
+    for (const [word, colour] of words) {
+      const size = word.length > 6 ? 24 : 28;
+      const letterWidth = size * 0.62;
+      [...word].forEach((letter, index) => {
+        const mid = (word.length - 1) / 2;
+        const lift = (1 - Math.abs(index - mid) / Math.max(1, mid)) * 20;
+        const angle = (mid - index) * 0.07;
+        const lx = wordX + index * letterWidth;
+        const ly = pageHeight - 92 + lift;
+        const cos = Math.cos(angle).toFixed(3), sin = Math.sin(angle).toFixed(3);
+        commands.push(colour + " rg", "BT", "/F2 " + size + " Tf",
+          cos + " " + sin + " " + (-Number(sin)).toFixed(3) + " " + cos + " " + lx.toFixed(1) + " " + ly.toFixed(1) + " Tm",
+          "(" + pdfText(letter) + ") Tj", "ET");
+      });
+      wordX += word.length * letterWidth + 14;
+    }
+    drawText(cover.levelGrade, cx, pageHeight - 142, 21, true, "0.07 0.07 0.07", "center");
+    for (const [index, line] of wrap(cover.subject, 30).slice(0, 2).entries())
+      drawText(line, cx, pageHeight - 176 - index * 30, 27, true, "0.07 0.07 0.07", "center");
+    drawText("COMPLETE RATIONALISED NOTES", cx, pageHeight - 248, 19, true, "0.49 0.18 0.05", "center");
+    if (cover.termLine) drawText(cover.termLine, cx, pageHeight - 272, 10.5, true, "0.28 0.33 0.41", "center");
+    // Subject photo/diagram collage around the BRITECH badge:
+    // two stacked pictures each side of the tall centre badge.
+    const collageY = pageHeight - 292;
+    const slotPositions: Array<[number, number]> = cover.figures.length >= 4
+      ? [[42, collageY - 86], [42, collageY - 176], [403, collageY - 86], [403, collageY - 176]]
+      : cover.figures.length === 3
+        ? [[42, collageY - 86], [42, collageY - 176], [403, collageY - 131]]
+        : cover.figures.length === 2
+          ? [[42, collageY - 131], [403, collageY - 131]]
+          : [[42, collageY - 131]];
+    const slots: Array<[number, number, number, number]> = slotPositions.map(([x, y]) => [x, y, 150, 84]);
+    cover.figures.slice(0, 4).forEach((figure, index) => {
+      const [fx, fy, fw, fh] = slots[index];
+      const drawn = svgFigureCommands(figure.src, fx, fy + fh, fw, fh);
+      if (drawn) commands.push(...drawn);
+      else {
+        commands.push("0.85 0.93 0.85 rg", fx + " " + fy + " " + fw + " " + fh + " re f");
+        commands.push("0.08 0.50 0.24 RG", "1.4 w", fx + " " + fy + " " + fw + " " + fh + " re S");
+        wrap(figure.alt.replace(/^Photograph:\s*/, ""), 24).slice(0, 4).forEach((line, li) =>
+          drawText(line, fx + 8, fy + fh - 18 - li * 13, 8.5, true, "0.08 0.28 0.16"));
+        drawText("PHOTO", fx + fw / 2, fy + 9, 8, true, "0.08 0.50 0.24", "center");
+      }
+    });
+    // BRITECH badge: gold-ringed navy book + cap, drawn as vectors.
+    const bx = cx - 42, by = collageY - 184;
+    commands.push("1 1 1 rg", bx + " " + by + " 84 184 re f");
+    commands.push("0.95 0.71 0.09 RG", "3 w", bx + " " + by + " 84 184 re S");
+    commands.push("0.98 0.75 0.14 rg", cx + " " + (by + 164) + " m " + (cx + 14) + " " + (by + 164) + " " + (cx + 16) + " " + (by + 150) + " " + cx + " " + (by + 136) + " c " + (cx - 16) + " " + (by + 150) + " " + (cx - 14) + " " + (by + 164) + " " + cx + " " + (by + 164) + " c f");
+    commands.push("0.07 0.24 0.48 rg", cx + " " + (by + 138) + " m " + (cx - 34) + " " + (by + 120) + " l " + (cx + 34) + " " + (by + 120) + " l h f");
+    commands.push("0.95 0.71 0.09 rg", (cx - 31) + " " + (by + 62) + " 62 44 re f");
+    commands.push("1 1 1 rg", (cx - 27) + " " + (by + 67) + " 25 34 re f", (cx + 2) + " " + (by + 67) + " 25 34 re f");
+    commands.push("0.05 0.45 0.75 RG", "1.8 w",
+      (cx - 21) + " " + (by + 90) + " m " + (cx - 8) + " " + (by + 90) + " l S",
+      (cx - 21) + " " + (by + 81) + " m " + (cx - 8) + " " + (by + 81) + " l S",
+      (cx + 8) + " " + (by + 90) + " m " + (cx + 21) + " " + (by + 90) + " l S",
+      (cx + 8) + " " + (by + 81) + " m " + (cx + 21) + " " + (by + 81) + " l S");
+    commands.push("0.07 0.24 0.48 rg", (cx - 1.5) + " " + (by + 62) + " 3 44 re f");
+    drawText("BRITECH", cx, by + 38, 13, true, "0.04 0.16 0.32", "center");
+    drawText("EDU RESOURCES", cx, by + 22, 7, true, "0.71 0.42 0.04", "center");
+    drawText("BY BRITECH", cx, by + 9, 7.5, true, "0.71 0.42 0.04", "center");
+    drawText("BRITECH EDU RESOURCES", cx, collageY - 208, 14, true, "0.04 0.16 0.32", "center");
+    drawText("BY BRITECH", cx, collageY - 228, 12, true, "0.71 0.42 0.04", "center");
+    // Strand names centred on yellow highlight.
+    let strandY = collageY - 264;
+    for (const strand of cover.strands.slice(0, 6)) {
+      const label = strand + ".";
+      const width = Math.min(contentWidth - 40, ascii(label).length * 8.8 + 30);
+      commands.push("0.99 0.88 0.08 rg", (cx - width / 2) + " " + (strandY - 6) + " " + width + " 25 re f");
+      drawText(label, cx, strandY + 2, 15, true, "0.07 0.07 0.07", "center");
+      strandY -= 36;
+    }
+    // Bottom split box: peach left, pale-green checklist right.
+    const boxY = 58, boxH = 132, boxX = 42, boxW = pageWidth - 84;
+    commands.push("1.00 0.89 0.78 rg", boxX + " " + boxY + " " + (boxW / 2) + " " + boxH + " re f");
+    commands.push("0.86 0.99 0.91 rg", (boxX + boxW / 2) + " " + boxY + " " + (boxW / 2) + " " + boxH + " re f");
+    commands.push("0.91 0.82 0.58 RG", "1.4 w", boxX + " " + boxY + " " + boxW + " " + boxH + " re S");
+    drawText("BRITECH EDU", boxX + 24, boxY + boxH - 42, 17, true, "0.49 0.18 0.05");
+    drawText("RESOURCES", boxX + 24, boxY + boxH - 66, 17, true, "0.49 0.18 0.05");
+    drawText("schemes.briantech.eu.cc", boxX + 24, boxY + 34, 11.5, true, "0.04 0.31 0.49");
+    ["Notes", "Schemes of work", "Lesson plans", "CATs & Exams", "Marking schemes", "KNEC-format practice"]
+      .forEach((item, index) => {
+        const yy = boxY + boxH - 28 - index * 19;
+        const tickX = boxX + boxW / 2 + 22;
+        commands.push("0.08 0.50 0.24 RG", "2.2 w", tickX + " " + (yy + 3) + " m " + (tickX + 5) + " " + (yy - 2) + " l " + (tickX + 13) + " " + (yy + 9) + " l S");
+        drawText(item, boxX + boxW / 2 + 42, yy, 12, true, "0.08 0.33 0.19");
+      });
+  };
+
   startPage(0);
-  const blocks = parseBlocks(sanitizeGeneratedContent(options.content));
+  if (isNotes) { drawNotesCover(); newPage(); }
+  const blocks = parseBlocks(isNotes && notesParsed ? notesParsed.inner : sanitizedContent);
   for (const block of blocks) {
+    if (block.type === "heading" && isNotes) {
+      const isStrand = /^STRAND \d+-/.test(block.text);
+      const isSub = /^\d+\.\d+-/.test(block.text);
+      const isLettered = /^[a-z]\.\s/.test(block.text);
+      const size = isStrand ? 14 : isSub ? 12.5 : 11;
+      const lines = wrap(block.text, 78);
+      const needed = lines.length * (size + 5) + (isSub || isLettered ? 16 : 12);
+      if (y - needed < bottomLimit) newPage();
+      y -= isStrand ? 14 : 10;
+      if (isSub || isLettered) {
+        commands.push(isSub ? "1.00 0.93 0.85 rg" : "0.90 0.91 0.92 rg",
+          margin + " " + (y - lines.length * (size + 5) - 4) + " " + contentWidth + " " + (lines.length * (size + 5) + 12) + " re f");
+        if (isSub) commands.push("0.98 0.45 0.09 rg", margin + " " + (y - lines.length * (size + 5) - 4) + " 6 " + (lines.length * (size + 5) + 12) + " re f");
+      }
+      for (const line of lines) {
+        drawText(line, margin + (isSub || isLettered ? 12 : 0), y, size, true, isStrand ? "0.07 0.07 0.07" : isSub ? "0.26 0.08 0.02" : "0.07 0.07 0.07");
+        if (isStrand || (!isSub && !isLettered)) {
+          const width = Math.min(contentWidth, ascii(line).length * size * 0.58);
+          commands.push("0.07 0.07 0.07 RG", "1.1 w", margin + " " + (y - 4) + " m " + (margin + width) + " " + (y - 4) + " l S");
+        }
+        y -= size + 5;
+      }
+      y -= 6;
+      continue;
+    }
     if (block.type === "heading") {
       const size = block.level === 1 ? 12 : block.level === 2 ? 10.5 : 9.5;
       const gap = block.level === 1 ? 10 : 7;
@@ -343,6 +534,25 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
         commands.push("0.88 0.96 0.91 rg", margin + " " + (y - 17) + " 220 22 re f");
         commands.push("0.08 0.43 0.27 rg", "BT", "/F2 8.5 Tf", (margin + 9) + " " + (y - 10) + " Td", "(" + pdfText(text) + ") Tj", "ET");
         y -= 29;
+        continue;
+      }
+      if (isNotes) {
+        const size = 10.5;
+        const prefix = block.boldPrefix ? block.boldPrefix + " " : "";
+        const marker = block.bullet ? "- " : "";
+        const lines = wrap(marker + prefix + block.text, 86);
+        lines.forEach((line, index) => {
+          if (y - 14 < bottomLimit) newPage();
+          if (index === 0 && block.boldPrefix) {
+            drawText(marker + block.boldPrefix, margin, y, size, true, "0.07 0.07 0.07");
+            const rest = line.slice((marker + block.boldPrefix).length).trimStart();
+            if (rest) drawText(rest, margin + ascii(marker + block.boldPrefix).length * size * 0.52 + 6, y, size, false, "0.12 0.16 0.21");
+          } else {
+            drawText(line, margin + (block.bullet && index > 0 ? 14 : 0), y, size, false, "0.12 0.16 0.21");
+          }
+          y -= 14.5;
+        });
+        y -= 4;
         continue;
       }
       const lines = wrap(text, landscape ? 128 : 88);
@@ -420,19 +630,24 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
   objects[1] = "<< /Type /Catalog /Pages 2 0 R >>";
   objects[3] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>";
   objects[4] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>";
+  objects[5] = "<< /Type /Font /Subtype /Type1 /BaseFont /ZapfDingbats >>";
   const refs: string[] = [];
   pages.forEach((page, index) => {
-    const pageId = 5 + index * 2;
+    const pageId = 6 + index * 2;
     const streamId = pageId + 1;
     refs.push(pageId + " 0 R");
-    const footer = ["0.55 0.61 0.67 rg", "BT", "/F1 7 Tf", margin + " 22 Td", "(" + pdfText("BY BRITECH  |  BRITECH EDU RESOURCES") + ") Tj", "ET",
-      "0.55 0.61 0.67 rg", "BT", "/F1 7 Tf", (pageWidth - margin - 72) + " 22 Td", "(Page " + (index + 1) + " of " + pages.length + ") Tj", "ET"];
+    const footer = isNotes && notesParsed
+      ? ["0.35 0.32 0.28 rg", "BT", "/F2 7.5 Tf", margin + " 26 Td", "(" + pdfText(notesParsed.cover.footerLabel) + ") Tj", "ET",
+         "0.35 0.32 0.28 rg", "BT", "/F1 7.5 Tf", (pageWidth / 2 - 58) + " 26 Td", "(schemes.briantech.eu.cc) Tj", "ET",
+         "0.35 0.32 0.28 rg", "BT", "/F2 7.5 Tf", (pageWidth - margin - 52) + " 26 Td", "(Page | " + (index + 1) + ") Tj", "ET"]
+      : ["0.55 0.61 0.67 rg", "BT", "/F1 7 Tf", margin + " 22 Td", "(" + pdfText("BY BRITECH  |  BRITECH EDU RESOURCES") + ") Tj", "ET",
+         "0.55 0.61 0.67 rg", "BT", "/F1 7 Tf", (pageWidth - margin - 72) + " 22 Td", "(Page " + (index + 1) + " of " + pages.length + ") Tj", "ET"];
     const stream = [...page, ...footer].join("\n");
-    objects[pageId] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + pageWidth + " " + pageHeight + "] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents " + streamId + " 0 R >>";
+    objects[pageId] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + pageWidth + " " + pageHeight + "] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents " + streamId + " 0 R >>";
     objects[streamId] = "<< /Length " + Buffer.byteLength(stream, "ascii") + " >>\nstream\n" + stream + "\nendstream";
   });
   objects[2] = "<< /Type /Pages /Kids [" + refs.join(" ") + "] /Count " + pages.length + " >>";
-  const infoId = 5 + pages.length * 2;
+  const infoId = 6 + pages.length * 2;
   objects[infoId] = "<< /Title (" + pdfText(options.title) + ") /Author (BRITECH EDU RESOURCES) /Subject (CBE teaching and learning resource) /Creator (BRITECH PDF exporter) >>";
   let output = "%PDF-1.4\n";
   const offsets = [0];

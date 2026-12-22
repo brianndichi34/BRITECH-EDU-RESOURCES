@@ -37,9 +37,9 @@ describe("built-in Lesson Notes generation", () => {
 
     expect(result.provider).toBe("BRITECH Student Notes Engine");
     expect(result.content).toMatch(/Integers/);
-    expect(result.content).toContain("BRITECH Lesson Engine");
+    expect(result.content).toContain("COMPLETE RATIONALISED NOTES");
     expect(result.content).toContain("COMPLETE NOTES — BY BRITECH");
-    expect(result.content).toContain("**Worked example**");
+    expect(result.content).toContain("#### Worked example.");
     expect(result.content).toContain("Check yourself");
     expect(result.content).toContain("Assignment — Strand 1");
     expect(result.content).not.toMatch(/learning outcomes|core competencies|teacher activity/i);
