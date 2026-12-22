@@ -1,12 +1,22 @@
+export type AiPolishMode = "all" | "single" | "auto";
 export type AiPolishSettings = {
   polishEnabled: boolean;
-  polishProvider: string; // "auto" or provider name
+  polishProvider: string; // "auto" or provider name (single mode)
   fallbackEnabled: boolean;
+  /** all = every configured AI at the same time (default); single = one chosen; auto = sequential fallback */
+  polishMode: AiPolishMode;
+  /** max providers running concurrently in "all" mode (default: all 11) */
+  concurrencyCap: number;
+  /** per-provider timeout in ms */
+  parallelTimeoutMs: number;
 };
 export const DEFAULT_AI_POLISH_SETTINGS: AiPolishSettings = {
   polishEnabled: true,
   polishProvider: "auto",
   fallbackEnabled: true,
+  polishMode: "all",
+  concurrencyCap: 11,
+  parallelTimeoutMs: 25000,
 };
 export function normalizeAiPolishSettings(value: unknown): AiPolishSettings {
   const v = (value && typeof value === "object" ? value : {}) as Partial<AiPolishSettings>;
@@ -14,7 +24,42 @@ export function normalizeAiPolishSettings(value: unknown): AiPolishSettings {
     polishEnabled: v.polishEnabled !== false,
     polishProvider: typeof v.polishProvider === "string" && v.polishProvider.trim() ? v.polishProvider.trim() : "auto",
     fallbackEnabled: v.fallbackEnabled !== false,
+    polishMode: v.polishMode === "single" || v.polishMode === "auto" || v.polishMode === "all" ? v.polishMode : "all",
+    concurrencyCap: Math.max(1, Math.min(11, Math.floor(Number(v.concurrencyCap) || 11))),
+    parallelTimeoutMs: Math.max(5000, Math.min(60000, Math.floor(Number(v.parallelTimeoutMs) || 25000))),
   };
+}
+
+/** Validate + score an AI polish against the BRITECH engine original. */
+export function scoreAiPolish(original: string, polished: string, docType = ""): { valid: boolean; score: number; reasons: string[] } {
+  const reasons: string[] = [];
+  const count = (t: string, re: RegExp) => (t.match(re) || []).length;
+  if (!polished.trim()) return { valid: false, score: 0, reasons: ["empty"] };
+  const ratio = polished.length / Math.max(1, original.length);
+  if (ratio < 0.6 || ratio > 1.8) reasons.push("length changed too much");
+  const hO = count(original, /^#{1,4} /gm), hP = count(polished, /^#{1,4} /gm);
+  if (hP < Math.max(1, hO - 2)) reasons.push("headings lost");
+  const tO = count(original, /^\|.*\|$/gm), tP = count(polished, /^\|.*\|$/gm);
+  if (tO > 0 && tP < tO * 0.8) reasons.push("table rows lost");
+  const fO = count(original, /!\[[^\]]*\]\([^)]+\)/g), fP = count(polished, /!\[[^\]]*\]\([^)]+\)/g);
+  if (fP < fO) reasons.push("figures lost");
+  const marks = (t: string) => new Set([...t.matchAll(/(\d+)\s*marks?/gi)].map(m => m[1]));
+  const mO = marks(original), mP = marks(polished);
+  if ([...mO].some(m => !mP.has(m))) reasons.push("mark totals changed");
+  if (/BY BRITECH/i.test(original) && !/BY BRITECH/i.test(polished)) reasons.push("BRITECH branding lost");
+  if (/scheme|annual/i.test(docType) && original.includes("| WK |") && !polished.includes("| WK |")) reasons.push("scheme table header lost");
+  if (/lesson notes/i.test(docType) && /COMPLETE.*NOTES.*BY BRITECH/i.test(original) && !/COMPLETE.*NOTES.*BY BRITECH/i.test(polished)) reasons.push("notes cover lost");
+  if (/cat|exam|marking|past paper/i.test(docType) && /section a/i.test(original) && !/section a/i.test(polished)) reasons.push("assessment sections lost");
+  if (/vyntex/i.test(polished) && !/vyntex/i.test(original)) reasons.push("foreign branding added");
+  const score = Math.round(
+    Math.min(25, hO ? (hP / hO) * 25 : 25) +
+    Math.min(20, tO ? (tP / tO) * 20 : 20) +
+    Math.min(15, fO ? (fP / fO) * 15 : 15) +
+    Math.max(0, 15 - Math.max(0, 1 - ratio) * 25 - Math.max(0, ratio - 1.4) * 10) +
+    Math.min(15, Math.max(0, (polished.split(/\s+/).length / Math.max(1, original.split(/\s+/).length) - 0.85)) * 30) +
+    Math.min(10, count(polished, /==[^=]+==/g) + count(polished, /^- /gm) / 10)
+  );
+  return { valid: reasons.length === 0, score: reasons.length ? Math.min(score, 40) : score, reasons };
 }
 export type AiProviderInfo = {
   name: string;
