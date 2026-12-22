@@ -18,7 +18,7 @@ import {
   Menu, Pencil, Plus, Printer, RefreshCw, Search, Send, ShieldCheck, Sparkles, Table2,
   UserRound, WalletCards, X, LogOut
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Streamdown } from "streamdown";
 
 type Level = "Primary School" | "Junior School" | "Senior School";
@@ -445,10 +445,10 @@ function markdownToExportHtml(markdown: string): string {
     if (line.startsWith("|") && line.endsWith("|")) { closeList(); tableRows.push(line.slice(1, -1).split("|").map(cell => cell.trim())); continue; }
     flushTable();
     if (!line) { closeList(); continue; }
-    const figure = line.match(/^!\[([^\]]*)\]\((data:image\/(?:svg\+xml|png|jpeg)[^)\s]*|https:\/\/commons\.wikimedia\.org\/[^)\s]+)\)$/);
+    const figure = line.match(/^!\[([^\]]*)\]\((data:image\/(?:svg\+xml|png|jpeg)[^)\s]*|https:\/\/commons\.wikimedia\.org\/[^)\s]+|\/brand\/britech-logo\.svg)\)$/);
     if (figure) { closeList(); html.push('<figure class="britech-figure"><img alt="' + escapeHtml(figure[1]) + '" src="' + escapeHtml(figure[2]) + '"></figure>'); continue; }
     const heading = line.match(/^(#{1,3})\s+(.+)$/);
-    if (heading) { closeList(); const level = heading[1].length; html.push("<h" + level + ">" + inline(heading[2]) + "</h" + level + ">"); continue; }
+    if (heading) { closeList(); const level = heading[1].length; const cls = /^STRAND \d+-/.test(heading[2]) ? "britech-notes-strand" : /^\d+\.\d+-/.test(heading[2]) ? "britech-notes-substrand" : /^[a-z]\. /.test(heading[2]) ? "britech-notes-lettered" : level === 4 ? "britech-notes-underlined" : ""; html.push("<h" + level + (cls ? ' class="' + cls + '"' : "") + ">" + inline(heading[2]) + "</h" + level + ">"); continue; }
     if (line.startsWith(">")) { closeList(); html.push("<blockquote>" + inline(line.replace(/^>\s?/, "")) + "</blockquote>"); continue; }
     const unordered = line.match(/^[-*+]\s+(.+)$/);
     const ordered = line.match(/^\d+[.)]\s+(.+)$/);
@@ -483,7 +483,183 @@ function SelectField({ label, value, onChange, options }: { label: string; value
  * else goes through Streamdown as before.
  */
 const FIGURE_LINE = /^!\[([^\]]*)\]\((data:image\/(?:svg\+xml|png|jpeg)[^)\s]*|https:\/\/commons\.wikimedia\.org\/[^)\s]+)\)$/;
+
+/**
+ * BRITECH student-notes preview: cream cover page (arched CBC title,
+ * badge with subject photo/diagram collage, yellow strand highlights,
+ * peach + pale-green bottom boxes) and inner pages with orange/blue
+ * wave header, peach sub-strand bars, grey lettered bars, underlined
+ * subheadings, faint badge watermark and page footers. Content is the
+ * original BRITECH markdown from the student-notes engine; rendering
+ * is text-node only (no raw HTML), figures allowlisted as before.
+ */
+function notesInline(text: string, keyPrefix: string) {
+  const parts = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g).filter(Boolean);
+  return parts.map((part, index) => {
+    const key = keyPrefix + "-" + index;
+    if (/^\*\*[^*]+\*\*$/.test(part)) return <strong key={key}>{part.slice(2, -2)}</strong>;
+    if (/^\*[^*]+\*$/.test(part)) return <em key={key}>{part.slice(1, -1)}</em>;
+    if (/^`[^`]+`$/.test(part)) return <code key={key}>{part.slice(1, -1)}</code>;
+    return <span key={key}>{part}</span>;
+  });
+}
+
+function NotesInner({ content, footerLabel }: { content: string; footerLabel: string }) {
+  const lines = content.split("\n");
+  const blocks: ReactNode[] = [];
+  let page = 2;
+  let strandSeen = 0;
+  const footer = (key: string) => (
+    <div className="britech-notes-footer" key={key}>
+      <span>{footerLabel}</span><span>schemes.briantech.eu.cc</span><span>Page | {page}</span>
+    </div>
+  );
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i].trim();
+    if (!line) { i += 1; continue; }
+    if (/^-{3,}$/.test(line)) { blocks.push(<hr className="britech-notes-rule" key={"hr" + i} />); i += 1; continue; }
+    const figure = FIGURE_LINE.exec(line);
+    if (figure) {
+      blocks.push(<figure className="britech-figure" key={"fig" + i}><img alt={figure[1]} src={figure[2]} loading="lazy" /></figure>);
+      i += 1; continue;
+    }
+    if (line.startsWith("|") && line.endsWith("|")) {
+      const rows: string[][] = [];
+      while (i < lines.length && lines[i].trim().startsWith("|")) {
+        const cells = lines[i].trim().slice(1, -1).split("|").map(cell => cell.trim());
+        if (!cells.every(cell => /^:?-{3,}:?$/.test(cell))) rows.push(cells);
+        i += 1;
+      }
+      if (rows.length) {
+        const [head, ...body] = rows;
+        blocks.push(
+          <table className="britech-notes-table" key={"tbl" + i}>
+            <thead><tr>{head.map((cell, c) => <th key={c}>{notesInline(cell, "th" + i + "-" + c)}</th>)}</tr></thead>
+            <tbody>{body.map((row, r) => <tr key={r}>{head.map((_, c) => <td key={c}>{notesInline(row[c] ?? "", "td" + i + "-" + r + "-" + c)}</td>)}</tr>)}</tbody>
+          </table>,
+        );
+      }
+      continue;
+    }
+    const heading = /^(#{1,4})\s+(.*)$/.exec(line);
+    if (heading) {
+      const level = heading[1].length;
+      const text = heading[2].trim();
+      if (/^STRAND \d+-/.test(text)) {
+        strandSeen += 1;
+        if (strandSeen > 1) { blocks.push(footer("foot" + i)); page += 1; }
+        blocks.push(<h2 className="britech-notes-strand" key={"h" + i}>{text}</h2>);
+      } else if (/^\d+\.\d+-/.test(text)) {
+        blocks.push(<h3 className="britech-notes-substrand" key={"h" + i}>{text}</h3>);
+      } else if (/^[a-z]\.\s/.test(text)) {
+        blocks.push(<h4 className="britech-notes-lettered" key={"h" + i}>{text}</h4>);
+      } else if (level === 4) {
+        blocks.push(<h4 className="britech-notes-underlined" key={"h" + i}>{text}</h4>);
+      } else if (level === 2) {
+        blocks.push(<h2 className="britech-notes-section" key={"h" + i}>{text}</h2>);
+      } else {
+        blocks.push(<h3 className="britech-notes-section" key={"h" + i}>{text}</h3>);
+      }
+      i += 1; continue;
+    }
+    if (/^[-*+•]\s+/.test(line) || /^\d+[.)]\s+/.test(line)) {
+      const ordered = /^\d+[.)]\s+/.test(line);
+      const items: string[] = [];
+      while (i < lines.length) {
+        const item = lines[i].trim();
+        const match = ordered ? /^\d+[.)]\s+(.*)$/.exec(item) : /^[-*+•]\s+(.*)$/.exec(item);
+        if (!match) break;
+        items.push(match[1]); i += 1;
+      }
+      const ListTag = ordered ? "ol" : "ul";
+      blocks.push(
+        <ListTag className={ordered ? "britech-notes-ol" : "britech-notes-ul"} key={"list" + i}>
+          {items.map((item, index) => <li key={index}>{notesInline(item, "li" + i + "-" + index)}</li>)}
+        </ListTag>,
+      );
+      continue;
+    }
+    if (line.startsWith(">")) {
+      const quote: string[] = [];
+      while (i < lines.length && lines[i].trim().startsWith(">")) { quote.push(lines[i].trim().replace(/^>\s?/, "")); i += 1; }
+      blocks.push(<blockquote className="britech-notes-quote" key={"q" + i}>{notesInline(quote.join(" "), "q" + i)}</blockquote>);
+      continue;
+    }
+    const caption = /^\*Figure \d+/.test(line);
+    blocks.push(<p className={caption ? "britech-notes-caption" : "britech-notes-p"} key={"p" + i}>{notesInline(line, "p" + i)}</p>);
+    i += 1;
+  }
+  blocks.push(footer("foot-end"));
+  return <div className="britech-notes-inner">{blocks}</div>;
+}
+
+function StudentNotesPreview({ content }: { content: string }) {
+  const headingLines = [...content.matchAll(/^#{2,3}\s+(.+)$/gm)].map(m => m[1].trim());
+  const levelGrade = headingLines.find(line => /^(PRE-PRIMARY|PRIMARY|JUNIOR SECONDARY|SENIOR SECONDARY)\b/.test(line)) ?? "";
+  const subjectLine = headingLines.find(line => line && line !== levelGrade && !/COMPLETE RATIONALISED NOTES|COMPETENCE BASED|·/.test(line)) ?? "";
+  const termLine = headingLines.find(line => /·\s*TERM/.test(line)) ?? "";
+  const strands = [...content.matchAll(/^- ☐ \*\*Strand \d+: ([^*]+)\*\*/gm)].map(m => m[1].trim());
+  const collage: Array<{ alt: string; src: string }> = [];
+  for (const line of content.split("\n")) {
+    const match = FIGURE_LINE.exec(line.trim());
+    if (match && !collage.some(item => item.src === match[2])) collage.push({ alt: match[1], src: match[2] });
+    if (collage.length >= 4) break;
+  }
+  const gradeNumber = /GRADE\s+(\d{1,2})/i.exec(levelGrade)?.[1];
+  const subjectTitle = subjectLine.toLowerCase().replace(/\b\w/g, ch => ch.toUpperCase());
+  const footerLabel = (gradeNumber ? "G" + gradeNumber + " " : "") + subjectTitle + " Notes By BRITECH";
+  const innerStart = content.indexOf("**Name:**");
+  const inner = innerStart >= 0 ? content.slice(innerStart) : content;
+  const cbcWords = ["COMPETENCE", "BASED", "CURRICULUM"];
+  return (
+    <div className="britech-notes">
+      <section className="britech-notes-cover" aria-label="Notes cover page">
+        <div className="britech-notes-cbc" aria-label="Competence Based Curriculum">
+          {cbcWords.map((word, index) => (
+            <span key={word} className={"britech-notes-cbc-word cbc-" + index}>
+              {[...word].map((letter, letterIndex, letters) => {
+                const mid = (letters.length - 1) / 2;
+                const lift = Math.round((1 - Math.abs(letterIndex - mid) / Math.max(1, mid)) * 14);
+                return <span key={letterIndex} style={{ transform: "translateY(-" + lift + "px) rotate(" + ((letterIndex - mid) * 3) + "deg)" }}>{letter}</span>;
+              })}
+            </span>
+          ))}
+        </div>
+        <p className="britech-notes-cover-level">{levelGrade}</p>
+        <p className="britech-notes-cover-subject">{subjectLine}</p>
+        <p className="britech-notes-cover-title">COMPLETE RATIONALISED NOTES</p>
+        {termLine && <p className="britech-notes-cover-term">{termLine}</p>}
+        <div className="britech-notes-collage">
+          {collage.slice(0, 2).map((item, index) => <img key={"l" + index} className="britech-notes-collage-img" alt={item.alt} src={item.src} loading="lazy" />)}
+          <figure className="britech-notes-badge">
+            <img alt="BRITECH badge" src="/brand/britech-logo.svg" />
+            <figcaption><strong>BRITECH EDU RESOURCES</strong><span>BY BRITECH</span></figcaption>
+          </figure>
+          {collage.slice(2, 4).map((item, index) => <img key={"r" + index} className="britech-notes-collage-img" alt={item.alt} src={item.src} loading="lazy" />)}
+        </div>
+        <div className="britech-notes-cover-strands">
+          {strands.map(strand => <p key={strand}><mark>{strand}.</mark></p>)}
+        </div>
+        <div className="britech-notes-cover-boxes">
+          <div className="britech-notes-cover-left">
+            <strong>BRITECH EDU RESOURCES</strong>
+            <span>schemes.briantech.eu.cc</span>
+          </div>
+          <ul className="britech-notes-cover-right">
+            {["Notes", "Schemes of work", "Lesson plans", "CATs & Exams", "Marking schemes", "KNEC-format practice"].map(item => <li key={item}>✓ {item}</li>)}
+          </ul>
+        </div>
+      </section>
+      <NotesInner content={inner} footerLabel={footerLabel} />
+    </div>
+  );
+}
+
 function DocumentPreview({ content }: { content: string }) {
+  if (/COMPLETE NOTES — BY BRITECH/.test(content) && /COMPLETE RATIONALISED NOTES/.test(content)) {
+    return <StudentNotesPreview content={content} />;
+  }
   const parts: Array<{ figure?: { alt: string; src: string }; text?: string }> = [];
   let buffer: string[] = [];
   const flush = () => { if (buffer.join("\n").trim()) parts.push({ text: buffer.join("\n") }); buffer = []; };
