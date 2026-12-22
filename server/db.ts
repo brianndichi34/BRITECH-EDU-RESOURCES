@@ -1046,3 +1046,87 @@ export async function saveUserSettings(userId: number, incoming: unknown, opts?:
 export async function resetUserSettings(userId: number) {
   return saveUserSettings(userId, DEFAULT_USER_SETTINGS);
 }
+
+/* ---------- Real KNEC past papers (admin links + uploads) ---------- */
+import { VERIFIED_KNEC_PAST_PAPERS, type KnecPastPaper } from "../shared/knecPastPapers";
+
+let knecPapersSchemaReady: Promise<void> | null = null;
+async function ensureKnecPapersSchema() {
+  if (!knecPapersSchemaReady) {
+    knecPapersSchemaReady = (async () => {
+      const activePool = getPool();
+      if (!activePool) throw new Error("DATABASE_URL is not configured.");
+      await activePool.query(`CREATE TABLE IF NOT EXISTS "knec_past_papers" (
+        "id" SERIAL PRIMARY KEY, "title" VARCHAR(255) NOT NULL, "level" VARCHAR(40) NOT NULL,
+        "year" VARCHAR(20) NOT NULL DEFAULT '', "subject" VARCHAR(120) NOT NULL DEFAULT 'All subjects',
+        "sourceName" VARCHAR(160) NOT NULL DEFAULT 'Admin', "sourceUrl" TEXT NOT NULL DEFAULT '',
+        "markingSchemeUrl" TEXT NOT NULL DEFAULT '', "kind" VARCHAR(30) NOT NULL DEFAULT 'external-free',
+        "access" VARCHAR(160) NOT NULL DEFAULT 'Free at source', "note" TEXT NOT NULL DEFAULT '',
+        "mode" VARCHAR(20) NOT NULL DEFAULT 'original', "enabled" BOOLEAN NOT NULL DEFAULT TRUE,
+        "rightsConfirmed" BOOLEAN NOT NULL DEFAULT FALSE, "content" TEXT NOT NULL DEFAULT '',
+        "fileName" VARCHAR(255) NOT NULL DEFAULT '', "format" VARCHAR(20) NOT NULL DEFAULT '',
+        "uploadedBy" INTEGER,
+        "createdAt" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )`);
+      await activePool.query(`CREATE INDEX IF NOT EXISTS "knec_past_papers_level_idx" ON "knec_past_papers" ("level","enabled")`);
+    })().catch(error => { knecPapersSchemaReady = null; throw error; });
+  }
+  await knecPapersSchemaReady;
+}
+const knecPaperCols = `"id","title","level","year","subject","sourceName","sourceUrl","markingSchemeUrl","kind","access","note","mode","enabled","rightsConfirmed","fileName","format","createdAt","updatedAt"`;
+function rowToKnecPaper(row: any): KnecPastPaper {
+  return {
+    id: `admin-${row.id}`, adminId: row.id, title: row.title, level: row.level, year: row.year,
+    subject: row.subject, sourceName: row.sourceName, sourceUrl: row.sourceUrl,
+    markingSchemeUrl: row.markingSchemeUrl || undefined, kind: row.kind, access: row.access,
+    note: row.note || undefined, enabled: row.enabled, mode: row.mode,
+  };
+}
+/** Public catalogue: verified external sources + enabled admin-added papers (no paper text). */
+export async function listKnecPastPapers(): Promise<KnecPastPaper[]> {
+  let adminPapers: KnecPastPaper[] = [];
+  try {
+    await ensureKnecPapersSchema();
+    const activePool = getPool();
+    if (activePool) {
+      const r = await activePool.query(`SELECT ${knecPaperCols} FROM "knec_past_papers" WHERE "enabled"=TRUE ORDER BY "updatedAt" DESC LIMIT 500`);
+      adminPapers = r.rows.map(rowToKnecPaper);
+    }
+  } catch { /* verified catalogue still serves without DB */ }
+  return [...adminPapers, ...VERIFIED_KNEC_PAST_PAPERS];
+}
+export async function listAdminKnecPapers() {
+  await ensureKnecPapersSchema();
+  const activePool = getPool(); if (!activePool) throw new Error("Database is not available.");
+  const r = await activePool.query(`SELECT ${knecPaperCols} FROM "knec_past_papers" ORDER BY "updatedAt" DESC LIMIT 500`);
+  return r.rows.map((row: any) => ({ ...rowToKnecPaper(row), rightsConfirmed: row.rightsConfirmed, fileName: row.fileName, format: row.format }));
+}
+export async function createKnecPaper(input: { title: string; level: string; year: string; subject: string; sourceName: string; sourceUrl: string; markingSchemeUrl?: string; kind: string; access: string; note?: string; mode?: string; rightsConfirmed: boolean; content?: string; fileName?: string; format?: string; uploadedBy?: number }) {
+  await ensureKnecPapersSchema();
+  const activePool = getPool(); if (!activePool) throw new Error("Database is not available.");
+  const r = await activePool.query(
+    `INSERT INTO "knec_past_papers" ("title","level","year","subject","sourceName","sourceUrl","markingSchemeUrl","kind","access","note","mode","enabled","rightsConfirmed","content","fileName","format","uploadedBy") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,TRUE,$12,$13,$14,$15,$16) RETURNING ${knecPaperCols}`,
+    [input.title, input.level, input.year, input.subject, input.sourceName, input.sourceUrl, input.markingSchemeUrl ?? "", input.kind, input.access, input.note ?? "", input.mode ?? "original", input.rightsConfirmed, input.content ?? "", input.fileName ?? "", input.format ?? "", input.uploadedBy ?? null]);
+  return rowToKnecPaper(r.rows[0]);
+}
+export async function updateKnecPaper(id: number, input: { title?: string; level?: string; year?: string; subject?: string; sourceName?: string; sourceUrl?: string; markingSchemeUrl?: string; access?: string; note?: string; mode?: string; enabled?: boolean }) {
+  await ensureKnecPapersSchema();
+  const activePool = getPool(); if (!activePool) throw new Error("Database is not available.");
+  const r = await activePool.query(
+    `UPDATE "knec_past_papers" SET "title"=COALESCE($2,"title"),"level"=COALESCE($3,"level"),"year"=COALESCE($4,"year"),"subject"=COALESCE($5,"subject"),"sourceName"=COALESCE($6,"sourceName"),"sourceUrl"=COALESCE($7,"sourceUrl"),"markingSchemeUrl"=COALESCE($8,"markingSchemeUrl"),"access"=COALESCE($9,"access"),"note"=COALESCE($10,"note"),"mode"=COALESCE($11,"mode"),"enabled"=COALESCE($12,"enabled"),"updatedAt"=CURRENT_TIMESTAMP WHERE "id"=$1 RETURNING ${knecPaperCols}`,
+    [id, input.title ?? null, input.level ?? null, input.year ?? null, input.subject ?? null, input.sourceName ?? null, input.sourceUrl ?? null, input.markingSchemeUrl ?? null, input.access ?? null, input.note ?? null, input.mode ?? null, input.enabled ?? null]);
+  if (!r.rows[0]) throw new Error("Past paper not found.");
+  return rowToKnecPaper(r.rows[0]);
+}
+export async function deleteKnecPaper(id: number) {
+  await ensureKnecPapersSchema();
+  const activePool = getPool(); if (!activePool) throw new Error("Database is not available.");
+  const r = await activePool.query(`DELETE FROM "knec_past_papers" WHERE "id"=$1`, [id]);
+  return { deleted: (r.rowCount ?? 0) > 0 };
+}
+export async function getKnecPaper(id: number) {
+  await ensureKnecPapersSchema();
+  const activePool = getPool(); if (!activePool) throw new Error("Database is not available.");
+  const r = await activePool.query(`SELECT * FROM "knec_past_papers" WHERE "id"=$1 LIMIT 1`, [id]);
+  return r.rows[0] ?? null;
+}

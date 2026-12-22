@@ -15,6 +15,8 @@ import { deleteTeacherDocumentDraft, listAdminTeacherAccounts, listTeacherDocume
 import { storagePutPublic } from "./storage";
 import { listUploadedNotes, createUploadedNote, updateUploadedNote, deleteUploadedNote, getUploadedNote, findUploadedNotesForGeneration, getPreviewSettings, savePreviewSettings, storeGeneratedDocumentToken, getGeneratedDocumentByToken, getAiPolishSettings, saveAiPolishSettings } from "./db";
 import { extractUploadedNotesText } from "./_core/uploadedNotesExtract";
+import { listKnecPastPapers, listAdminKnecPapers, createKnecPaper, updateKnecPaper, deleteKnecPaper, getKnecPaper } from "./db";
+import { KNEC_PAPER_LEVELS, isValidPaperUrl } from "../shared/knecPastPapers";
 import { detectNotesMetadata, rebrandUploadedNotes, modifyUploadedNotes, truncatePreview, contentQuality, UPLOAD_FEATURES_50, normalizePreviewSettings } from "../shared/uploadedNotes";
 
 async function gatePreview(fullContent: string, opts: { user?: { id: number; role: string } | null; documentType: string; grade: string; subject: string; title: string }) {
@@ -149,6 +151,77 @@ export const appRouter = router({
       const args = { content: note.content, grade: note.grade, subject: note.subject, term: note.term, level: note.level, title: note.title };
       const content = mode === "original" ? rebrandUploadedNotes(args) : modifyUploadedNotes(args);
       return { content, title: note.title, grade: note.grade, subject: note.subject, term: note.term, mode };
+    }),
+  }),
+
+  knecPapers: router({
+    // Real KNEC past papers: verified free external sources + enabled admin papers.
+    // Paper text is never scraped/rehosted; external items link out to the free source.
+    list: publicProcedure.query(() => listKnecPastPapers()),
+    adminList: adminProcedure.query(() => listAdminKnecPapers()),
+    addLink: adminProcedure.input(z.object({
+      title: z.string().trim().min(3).max(255), level: z.enum(KNEC_PAPER_LEVELS),
+      year: z.string().trim().min(4).max(20), subject: z.string().trim().min(2).max(120),
+      sourceName: z.string().trim().min(2).max(160), sourceUrl: z.string().trim().max(2000),
+      markingSchemeUrl: z.string().trim().max(2000).optional(),
+      access: z.string().trim().max(160).default("Free at source"), note: z.string().max(1000).optional(),
+    })).mutation(({ input, ctx }) => {
+      if (!isValidPaperUrl(input.sourceUrl)) throw new Error("Enter a valid http(s) source link.");
+      if (input.markingSchemeUrl && !isValidPaperUrl(input.markingSchemeUrl)) throw new Error("Enter a valid http(s) marking scheme link.");
+      return createKnecPaper({ ...input, kind: "external-free", rightsConfirmed: true, uploadedBy: ctx.user.id });
+    }),
+    upload: adminProcedure.input(z.object({
+      fileName: z.string().min(1).max(255), mimeType: z.string().max(120).default(""),
+      dataBase64: z.string().min(10).max(28_000_000), sizeBytes: z.number().int().positive().max(20 * 1024 * 1024),
+      rightsConfirmed: z.literal(true),
+      title: z.string().trim().min(3).max(255), level: z.enum(KNEC_PAPER_LEVELS),
+      year: z.string().trim().min(4).max(20), subject: z.string().trim().min(2).max(120),
+      mode: z.enum(["original", "modified"]).default("original"),
+    })).mutation(async ({ input, ctx }) => {
+      const buffer = Buffer.from(input.dataBase64, "base64");
+      if (buffer.length !== input.sizeBytes) throw new Error("The uploaded file is invalid or incomplete. Please try again.");
+      const extracted = await extractUploadedNotesText({ fileName: input.fileName, mimeType: input.mimeType, buffer });
+      if (extracted.text.trim().split(/\s+/).length < 50) throw new Error("Very little readable text was found. Scanned/image-only PDFs need OCR first; try a text PDF, Word, ZIP, TXT or MD file.");
+      return createKnecPaper({
+        title: input.title, level: input.level, year: input.year, subject: input.subject,
+        sourceName: "Admin upload", sourceUrl: "", kind: "admin-upload",
+        access: "Download after payment (admin free)", mode: input.mode, rightsConfirmed: true,
+        content: extracted.text, fileName: input.fileName, format: extracted.format, uploadedBy: ctx.user.id,
+      });
+    }),
+    update: adminProcedure.input(z.object({
+      id: z.number().int().positive(), title: z.string().trim().min(3).max(255).optional(),
+      level: z.enum(KNEC_PAPER_LEVELS).optional(), year: z.string().trim().max(20).optional(),
+      subject: z.string().trim().max(120).optional(), sourceName: z.string().trim().max(160).optional(),
+      sourceUrl: z.string().trim().max(2000).optional(), markingSchemeUrl: z.string().trim().max(2000).optional(),
+      access: z.string().trim().max(160).optional(), note: z.string().max(1000).optional(),
+      mode: z.enum(["original", "modified"]).optional(), enabled: z.boolean().optional(),
+    })).mutation(({ input }) => {
+      if (input.sourceUrl && !isValidPaperUrl(input.sourceUrl)) throw new Error("Enter a valid http(s) source link.");
+      if (input.markingSchemeUrl && !isValidPaperUrl(input.markingSchemeUrl)) throw new Error("Enter a valid http(s) marking scheme link.");
+      return updateKnecPaper(input.id, input);
+    }),
+    remove: adminProcedure.input(z.object({ id: z.number().int().positive() })).mutation(({ input }) => deleteKnecPaper(input.id)),
+    // Admin Preview with Original/Modified switch (full text, admin only).
+    preview: adminProcedure.input(z.object({ id: z.number().int().positive(), mode: z.enum(["original", "modified"]).optional() })).query(async ({ input }) => {
+      const paper = await getKnecPaper(input.id);
+      if (!paper) throw new Error("Past paper not found.");
+      if (!paper.content) return { content: "", title: paper.title, mode: input.mode ?? paper.mode, external: true, sourceUrl: paper.sourceUrl };
+      const mode = input.mode ?? paper.mode;
+      const args = { content: paper.content, grade: paper.level, subject: paper.subject, term: paper.year, level: paper.level, title: paper.title };
+      return { content: mode === "original" ? rebrandUploadedNotes(args) : modifyUploadedNotes(args), title: paper.title, mode, external: false, sourceUrl: paper.sourceUrl };
+    }),
+    // Teacher download path for admin-uploaded papers: 75% preview, full text
+    // held server-side behind a token; unlocks after payment or admin-free.
+    prepareDownload: publicProcedure.input(z.object({ id: z.number().int().positive(), mode: z.enum(["original", "modified"]).optional() })).mutation(async ({ input, ctx }) => {
+      const paper = await getKnecPaper(input.id);
+      if (!paper || !paper.enabled || !paper.rightsConfirmed) throw new Error("This past paper is not available.");
+      if (!paper.content) throw new Error("This paper is hosted at the free external source — open the source link instead.");
+      const mode = input.mode ?? paper.mode;
+      const args = { content: paper.content, grade: paper.level, subject: paper.subject, term: paper.year, level: paper.level, title: paper.title };
+      const full = mode === "original" ? rebrandUploadedNotes(args) : modifyUploadedNotes(args);
+      const gated = await gatePreview(full, { user: ctx.user, documentType: "KNEC Past Paper Practice", grade: paper.level, subject: paper.subject, title: paper.title });
+      return { content: gated.content, preview: gated.preview, documentToken: gated.documentToken, title: paper.title, level: paper.level, subject: paper.subject, year: paper.year, mode };
     }),
   }),
 
