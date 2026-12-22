@@ -4,7 +4,7 @@ import { generateAutomaticScheme } from "./automaticSchemeEngine";
 import { generateLessonDocument, isLessonDocumentType } from "@shared/lessonEngine";
 import { generateAssessmentDocument, isAssessmentDocumentType } from "@shared/assessmentEngine";
 import { showTextbookPagesFromInstructions } from "../../shared/schemeContent";
-import { AI_PROVIDER_CATALOG, BRITECH_ENGINES, normalizeAiPolishSettings, scoreAiPolish } from "../../shared/aiPolish";
+import { AI_PROVIDER_CATALOG, BRITECH_ENGINES, GENERATION_MODES, generationModeLabel, generationModePlan, normalizeAiPolishSettings, resolveGenerationMode, scoreAiGenerated, scoreAiPolish, type GenerationMode } from "../../shared/aiPolish";
 
 const inputSchema = z.object({
   level: z.string().min(1).max(50), grade: z.string().min(1).max(30),
@@ -12,6 +12,7 @@ const inputSchema = z.object({
   docType: z.string().min(1).max(100), term: z.string().min(1).max(30),
   weeks: z.coerce.number().int().min(1).max(52), teacher: z.string().max(120).optional(),
   school: z.string().max(160).optional(), additionalInstructions: z.string().max(20000).optional(),
+  generationMode: z.enum(["default", "ai-only", "engines-only", "both"]).optional(),
 });
 export type TeachingDocumentInput = z.infer<typeof inputSchema>;
 
@@ -145,6 +146,11 @@ export function getAIProviderStatus(settingsInput?: unknown) {
     engines: BRITECH_ENGINES,
     polishProvider: settings.polishMode === "all" ? `All AI at same time (${ready.length} configured)` : (chosen?.name ?? "None configured"),
     polishEnabled: settings.polishEnabled,
+    generationMode: settings.generationMode,
+    generationModeLabel: generationModeLabel(settings.generationMode),
+    generationModes: GENERATION_MODES,
+    availableCount: ready.length,
+    availableProviderNames: ready.map(p => p.name),
     polishMode: settings.polishMode,
     parallelEnabled: settings.polishMode === "all",
     parallelCount: settings.polishMode === "all" ? Math.min(ready.length, settings.concurrencyCap) : (ready.length ? 1 : 0),
@@ -481,24 +487,29 @@ export async function runParallelPolish<T extends { name: string }>(
   return { best: validOnes[0] ? { provider: validOnes[0].provider, content: validOnes[0].content, score: validOnes[0].score } : null, results };
 }
 
-async function polishWithAI(input: TeachingDocumentInput, engine: { content: string; provider: string; model: string }) {
+async function loadAiSettings() {
   let settings = normalizeAiPolishSettings(null);
   try { const { getAiPolishSettings } = await import("../db"); settings = await getAiPolishSettings(); } catch { /* defaults */ }
-  const ready = configured();
-  if (!settings.polishEnabled || !ready.length) return { ...engine, polish: { applied: false, provider: null as string | null, mode: settings.polishMode, results: [] as PolishRunResult[], note: !settings.polishEnabled ? "AI polish off (admin setting); BRITECH engine output used." : "No AI polish provider configured; BRITECH engine output used. Unconfigured providers are skipped (Needs key)." } };
-  if (engine.content.length > 35000) return { ...engine, polish: { applied: false, provider: null as string | null, mode: settings.polishMode, results: [] as PolishRunResult[], note: "Document too long for safe AI polish; BRITECH engine output used unchanged." } };
+  return settings;
+}
+async function polishWithAI(input: TeachingDocumentInput, engine: { content: string; provider: string; model: string }, opts: { settings?: ReturnType<typeof normalizeAiPolishSettings>; forceAll?: boolean; generationMode?: GenerationMode } = {}) {
+  const settings = opts.settings ?? await loadAiSettings();
+  const ready = configured(); // only available (configured-key) providers; unconfigured skipped
+  const polishOn = opts.forceAll ? true : settings.polishEnabled;
+  if (!polishOn || !ready.length) return { ...engine, generationMode: opts.generationMode ?? settings.generationMode, polish: { applied: false, provider: null as string | null, mode: settings.polishMode, results: [] as PolishRunResult[], note: !polishOn ? "AI polish off (admin setting); BRITECH engine output used." : "No AI provider available (no configured API key); BRITECH engine output used. Unconfigured providers are skipped (Needs key)." } };
+  if (engine.content.length > 35000) return { ...engine, generationMode: opts.generationMode ?? settings.generationMode, polish: { applied: false, provider: null as string | null, mode: settings.polishMode, results: [] as PolishRunResult[], note: "Document too long for safe AI polish; BRITECH engine output used unchanged." } };
   const prompt = `Polish and perfect the BRITECH-generated ${input.docType} below for ${input.grade} ${input.subject} (${input.term}). BRITECH engine structure is PRIMARY: keep every heading, section order, table column, figure/diagram/photo markdown, mark total, textbook page reference and BY BRITECH branding exactly. Only improve language clarity, detail, Kenyan examples and correctness. Do not remove sections, do not invent textbook pages, dates, official KICD quotations or KNEC papers. Return the complete polished document only.\n\n--- DOCUMENT ---\n${engine.content}`;
 
-  if (settings.polishMode === "all") {
+  if (opts.forceAll || settings.polishMode === "all") {
     // ALL configured AI providers at the same time; best valid polish wins.
     const { best, results } = await runParallelPolish(ready, provider => callProvider(provider, prompt, settings.parallelTimeoutMs), engine.content, input.docType, { concurrencyCap: settings.concurrencyCap, timeoutMs: settings.parallelTimeoutMs });
     lastPolishRun = { at: new Date().toISOString(), mode: "all", winner: best?.provider ?? null, results };
     for (const r of results) recordDiagnostic({ level: r.valid ? "info" : "warning", category: "ai", event: r.valid ? "Parallel AI polish candidate" : "Parallel AI polish failed/rejected", message: `${r.provider}: ${r.success ? (r.valid ? `valid, score ${r.score}` : `rejected (${r.error})`) : `failed (${r.error})`} in ${r.durationMs}ms` });
     if (best) {
       recordDiagnostic({ level: "info", category: "ai", event: "Parallel AI polish applied", message: `${ready.length} AI providers ran at the same time; best polish by ${best.provider} (score ${best.score}); BRITECH engine structure preserved.` });
-      return { content: best.content, provider: engine.provider, model: engine.model, polish: { applied: true, provider: best.provider, mode: "all" as const, results, note: `All ${ready.length} configured AI providers polished at the same time; best result (${best.provider}, score ${best.score}) applied. BRITECH engine structure preserved.` } };
+      return { content: best.content, provider: engine.provider, model: engine.model, generationMode: opts.generationMode ?? settings.generationMode, polish: { applied: true, provider: best.provider, mode: "all" as const, results, note: `All ${ready.length} configured AI providers polished at the same time; best result (${best.provider}, score ${best.score}) applied. BRITECH engine structure preserved.` } };
     }
-    return { ...engine, polish: { applied: false, provider: null as string | null, mode: "all" as const, results, note: `All ${ready.length} configured AI providers ran at the same time but none produced a valid polish; BRITECH engine output used unchanged.` } };
+    return { ...engine, generationMode: opts.generationMode ?? settings.generationMode, polish: { applied: false, provider: null as string | null, mode: "all" as const, results, note: `All ${ready.length} configured AI providers ran at the same time but none produced a valid polish; BRITECH engine output used unchanged.` } };
   }
 
   const ordered = settings.polishMode === "single"
@@ -516,7 +527,7 @@ async function polishWithAI(input: TeachingDocumentInput, engine: { content: str
       results.push({ provider: provider.name, success: true, valid, score, durationMs: Date.now() - started, ...(valid ? {} : { error: reasons.join("; ") }) });
       if (!valid) { recordDiagnostic({level:"warning",category:"ai",event:"AI polish rejected; engine output kept",message:`${provider.name} polish invalid (${reasons.join("; ")}); BRITECH engine output stands.`}); continue; }
       lastPolishRun = { at: new Date().toISOString(), mode: settings.polishMode, winner: provider.name, results };
-      return { content: cleaned, provider: engine.provider, model: engine.model, polish: { applied: true, provider: provider.name, mode: settings.polishMode, results, note: `Polished by ${provider.name} (AI backup); BRITECH engine structure preserved.` } };
+      return { content: cleaned, provider: engine.provider, model: engine.model, generationMode: opts.generationMode ?? settings.generationMode, polish: { applied: true, provider: provider.name, mode: settings.polishMode, results, note: `Polished by ${provider.name} (AI backup); BRITECH engine structure preserved.` } };
     } catch (error) {
       results.push({ provider: provider.name, success: false, valid: false, score: 0, durationMs: Date.now() - started, error: error instanceof Error ? error.message : "Unknown provider error" });
       recordDiagnostic({level:"warning",category:"ai",event:"AI polish failed; engine output kept",message:error instanceof Error ? error.message : "Unknown provider error",code:String((error as any)?.code||"provider_error"),status:(error as any)?.status});
@@ -524,13 +535,78 @@ async function polishWithAI(input: TeachingDocumentInput, engine: { content: str
     }
   }
   lastPolishRun = { at: new Date().toISOString(), mode: settings.polishMode, winner: null, results };
-  return { ...engine, polish: { applied: false, provider: null as string | null, mode: settings.polishMode, results, note: "AI polish unavailable/failed; BRITECH engine output used unchanged." } };
+  return { ...engine, generationMode: opts.generationMode ?? settings.generationMode, polish: { applied: false, provider: null as string | null, mode: settings.polishMode, results, note: "AI polish unavailable/failed; BRITECH engine output used unchanged." } };
+}
+
+/**
+ * All AIs only: every available (configured) provider generates the full
+ * document in parallel; best valid result wins. Engine document is built
+ * only as structural reference / fallback.
+ */
+export async function runParallelAiGenerate<T extends { name: string }>(
+  providersToRun: T[],
+  call: (provider: T) => Promise<string>,
+  reference: string,
+  docType: string,
+  options: { concurrencyCap?: number; timeoutMs?: number } = {},
+): Promise<{ best: { provider: string; content: string; score: number } | null; results: PolishRunResult[] }> {
+  const cap = Math.max(1, options.concurrencyCap ?? providersToRun.length);
+  const timeoutMs = options.timeoutMs ?? 45_000;
+  let active = 0; const waiters: Array<() => void> = [];
+  const acquire = async () => { if (active < cap) { active++; return; } await new Promise<void>(r => waiters.push(r)); active++; };
+  const release = () => { active--; waiters.shift()?.(); };
+  const settled = await Promise.allSettled(providersToRun.map(async provider => {
+    const started = Date.now();
+    await acquire();
+    try {
+      const content = await Promise.race([
+        call(provider),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`${provider.name} timed out after ${timeoutMs}ms`)), timeoutMs)),
+      ]);
+      const cleaned = /scheme|annual teaching plan/i.test(docType) ? sanitizeSchemeResources(content) : content;
+      const { valid, score, reasons } = scoreAiGenerated(reference, cleaned, docType);
+      return { provider: provider.name, content: cleaned, valid, score, durationMs: Date.now() - started, error: valid ? undefined : reasons.join("; ") };
+    } finally { release(); }
+  }));
+  const results: PolishRunResult[] = settled.map((r, i) => r.status === "fulfilled"
+    ? { provider: r.value.provider, success: true, valid: r.value.valid, score: r.value.score, durationMs: r.value.durationMs, ...(r.value.error ? { error: r.value.error } : {}) }
+    : { provider: providersToRun[i].name, success: false, valid: false, score: 0, durationMs: 0, error: r.reason instanceof Error ? r.reason.message : "provider error" });
+  const validOnes = settled.filter((r): r is PromiseFulfilledResult<any> => r.status === "fulfilled" && r.value.valid)
+    .map(r => r.value).sort((a, b) => b.score - a.score || a.durationMs - b.durationMs);
+  return { best: validOnes[0] ? { provider: validOnes[0].provider, content: validOnes[0].content, score: validOnes[0].score } : null, results };
 }
 
 export async function generateTeachingDocument(raw: TeachingDocumentInput) {
   const input = inputSchema.parse(raw);
-  // BRITECH generator engines are PRIMARY for every document type.
+  const settings = await loadAiSettings();
+  const mode = resolveGenerationMode(input.generationMode, settings.generationMode);
+  const plan = generationModePlan(mode);
+  const ready = configured(); // only available API keys are used
   const engine = engineDocument(input);
-  recordDiagnostic({level:"info",category:"ai",event:"BRITECH engine generated (primary)",message:`${engine.provider} generated ${input.docType}; AI is backup polish only.`});
-  return polishWithAI(input, engine);
+
+  if (mode === "engines-only") {
+    recordDiagnostic({level:"info",category:"ai",event:"Generation engines only",message:`${engine.provider} generated ${input.docType}; no AI calls (engines-only mode).`});
+    return { ...engine, generationMode: mode, polish: { applied: false, provider: null as string | null, mode: settings.polishMode, results: [] as PolishRunResult[], note: "Generation engines only: BRITECH engine document used; no AI providers were called." } };
+  }
+
+  if (mode === "ai-only") {
+    if (!ready.length) {
+      recordDiagnostic({level:"warning",category:"ai",event:"All AIs only fallback",message:"No AI provider available (no configured API key); fell back to BRITECH engine."});
+      return { ...engine, generationMode: mode, polish: { applied: false, provider: null as string | null, mode: settings.polishMode, results: [] as PolishRunResult[], note: "All AIs only selected, but no AI provider is available (no configured API key) — fell back to BRITECH generation engine." } };
+    }
+    const prompt = buildPrompt(input) + "\n\nBrand the document BY BRITECH. Return the complete document only.";
+    const timeoutMs = Math.max(settings.parallelTimeoutMs, 45000);
+    const { best, results } = await runParallelAiGenerate(ready, provider => callProvider(provider, prompt, timeoutMs), engine.content, input.docType, { concurrencyCap: settings.concurrencyCap, timeoutMs });
+    lastPolishRun = { at: new Date().toISOString(), mode: "ai-only", winner: best?.provider ?? null, results };
+    if (best) {
+      recordDiagnostic({level:"info",category:"ai",event:"All AIs only generated",message:`${ready.length} available AI providers generated in parallel; best by ${best.provider} (score ${best.score}).`});
+      return { content: best.content, provider: `All AIs only — ${best.provider}`, model: "ai-only-parallel", generationMode: mode, polish: { applied: true, provider: best.provider, mode: settings.polishMode, results, note: `All AIs only: ${ready.length} available AI provider(s) generated at the same time; best valid result (${best.provider}, score ${best.score}) used.` } };
+    }
+    recordDiagnostic({level:"warning",category:"ai",event:"All AIs only fallback",message:`All ${ready.length} available AI providers failed/invalid; fell back to BRITECH engine.`});
+    return { ...engine, generationMode: mode, polish: { applied: false, provider: null as string | null, mode: settings.polishMode, results, note: `All AIs only: all ${ready.length} available AI provider(s) failed or produced invalid documents — fell back to BRITECH generation engine.` } };
+  }
+
+  // default + both: engine first, then AI polish (both = all available AIs in parallel)
+  recordDiagnostic({level:"info",category:"ai",event: mode === "both" ? "Both: engine + all AIs" : "BRITECH engine generated (primary)",message:`${engine.provider} generated ${input.docType}; mode=${mode}.`});
+  return polishWithAI(input, engine, { settings, forceAll: plan.forceAllPolish, generationMode: mode });
 }

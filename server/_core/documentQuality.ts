@@ -150,6 +150,8 @@ export async function generateQualityTeachingDocument(input: TeachingDocumentInp
     const fallback = generateAutomaticScheme(input);
     return {
       ...fallback,
+      generationMode: (first as any).generationMode,
+      polish: (first as any).polish,
       quality: { ...fallback.quality, note: "An AI provider did not meet the required scheme layout checks, so BRITECH automatically used its built-in curriculum engine to preserve the ten-column format and blank remarks." },
     };
   }
@@ -159,6 +161,8 @@ export async function generateQualityTeachingDocument(input: TeachingDocumentInp
     content,
     provider,
     model,
+    generationMode: (first as any).generationMode,
+    polish: (first as any).polish,
     quality: {
       score: Math.round((passed / checks.length) * 100),
       passed,
