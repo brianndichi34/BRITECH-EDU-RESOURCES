@@ -793,6 +793,110 @@ type NotesFigureState = {
   recalled: Set<string>;
 };
 
+/* Reference-notes organisation (original BRITECH wording): definition,
+ * Reasons/Importance, Methods/Types/Parts, lettered subtopics a/b/c/d
+ * with dash-bullet explanations, materials, procedure, advantages and
+ * safety — adapted by learning area. */
+export function notesLevelLabel(level: string, grade: string): string {
+  const g = grade.trim().toUpperCase();
+  if (g === "PP1" || g === "PP2" || /pre-primary/i.test(level)) return "PRE-PRIMARY";
+  const n = Number(g.match(/(\d{1,2})/)?.[1] ?? NaN);
+  if (n >= 1 && n <= 6) return "PRIMARY";
+  if (n >= 7 && n <= 9) return "JUNIOR SECONDARY";
+  if (n >= 10 && n <= 12) return "SENIOR SECONDARY";
+  return level.toUpperCase();
+}
+
+type LetteredTopic = { title: string; points: string[] };
+
+function letteredSubtopics(
+  input: LessonEngineInput, topic: string, subject: SubjectProfile,
+  vocabulary: Array<[string, string]>,
+): LetteredTopic[] {
+  const t = topic.toLowerCase();
+  const example = KENYAN_EXAMPLE[subject.key] || KENYAN_EXAMPLE.general;
+  if (/soil.*(conservation|erosion)|conservation of resources/.test(t)) return [
+    { title: "Strip cropping", points: ["Crops that cover the ground well are planted in bands across the slope, alternating with crops that leave more soil bare.", "The covered bands slow down running water.", "Slow water drops the soil it was carrying instead of washing it away.", "Example: bands of sweet potato or grass between bands of maize on sloping land."] },
+    { title: "Grassed waterways", points: ["A grassed waterway is a shallow channel planted with grass where excess rain water can flow safely.", "Grass stems slow the water down.", "Roots hold the soil in the channel so it is not cut into a gully.", "Keep the channel clear of rubbish and do not dig it up during cultivation."] },
+    { title: "Stone lines and soil bunds", points: ["Stones or heaped soil are arranged in lines across the slope, following the contour.", "The line acts like a small wall that traps soil moving downhill.", "Water is held back for longer, so more of it soaks into the ground.", "Repair gaps after heavy rain so water does not break through at one point."] },
+    { title: "Mulching and cover crops", points: ["Mulch is dry grass, leaves or crop remains spread over the soil surface.", "It protects topsoil from being beaten and carried away by rain.", "Mulch also keeps the soil moist and adds organic matter as it rots.", "Keep mulch a little away from young stems so they do not rot."] },
+  ];
+  if (/crop (production|establishment|management)|organic gardening|maize|bean|vegetable/.test(t)) return [
+    { title: "Land preparation", points: ["Clear weeds and rubbish from the plot before planting.", "Dig or plough to loosen the soil so roots and water can enter easily.", "Break big soil lumps and level the seedbed.", "Add well-rotted manure or compost where available to feed the soil."] },
+    { title: "Planting / crop establishment", points: ["Use clean, healthy seed of a variety suited to your area and season.", "Plant at the right spacing so each plant gets light, water and food.", "Plant at the correct depth: too deep delays emergence, too shallow dries out.", "Plant when soil moisture is enough for seeds to germinate."] },
+    { title: "Crop management", points: ["Weed early and often so weeds do not steal water, light and nutrients.", "Water during dry spells, preferably early morning or late afternoon.", "Thin crowded seedlings and fill gaps where seeds failed to germinate.", "Watch for pests and diseases; remove badly affected plants and seek advice before spraying."] },
+    { title: "Harvesting and storage", points: ["Harvest at the right maturity to get good quality and quantity.", "Handle produce gently to avoid bruises that invite rotting.", "Dry grains well before storing them in clean, dry containers.", "Keep stored produce off the floor and away from moisture and pests."] },
+  ];
+  if (/fraction/.test(t)) return [
+    { title: "Meaning of a fraction", points: ["A fraction is part of a whole that has been divided into equal parts.", "The denominator (bottom number) shows into how many equal parts the whole is divided.", "The numerator (top number) shows how many of those parts are taken.", "Example: in 3/4, the whole is divided into 4 equal parts and 3 parts are taken."] },
+    { title: "Equivalent fractions", points: ["Equivalent fractions have the same value but different numerators and denominators.", "Multiply or divide the numerator and denominator by the same number.", "Example: 1/2 = 2/4 = 3/6 because the shaded amount stays the same.", "Always check that the parts are equal before comparing fractions."] },
+    { title: "Comparing and ordering fractions", points: ["First make the denominators the same, then compare the numerators.", "The fraction with the larger numerator is the larger fraction.", "A number line also helps: fractions further right are greater.", "Example: 3/4 is greater than 2/4 because 3 parts are more than 2 equal parts."] },
+    { title: "Operations on fractions", points: ["Add or subtract only after the denominators are made the same.", "To multiply, multiply numerator by numerator and denominator by denominator.", "To divide, turn the second fraction upside down, then multiply.", "Simplify your final answer to its lowest terms and check if it is sensible."] },
+  ];
+  if (/cell/.test(t)) return [
+    { title: "Cell membrane", points: ["The cell membrane is the thin layer surrounding the cell.", "It controls what enters and leaves the cell.", "It gives the cell its shape and protection.", "Remember: membrane = gatekeeper of the cell."] },
+    { title: "Cytoplasm", points: ["Cytoplasm is the jelly-like substance inside the cell.", "Most chemical activities of the cell happen here.", "It holds the other cell parts in place.", "Food substances are broken down in the cytoplasm to release energy."] },
+    { title: "Nucleus", points: ["The nucleus is the control centre of the cell.", "It contains genetic material that carries inherited characteristics.", "It controls growth, repair and reproduction of the cell.", "Without a nucleus, most cells cannot live for long."] },
+    { title: "Parts found in plant cells", points: ["The cell wall is a strong outer layer that supports and protects plant cells.", "Chloroplasts contain chlorophyll, which traps sunlight for making food.", "A large vacuole stores cell sap and keeps the plant cell firm.", "Animal cells have no cell wall or chloroplasts."] },
+  ];
+  const terms = vocabulary.slice(0, 4);
+  const frames: Record<string, Array<(word: string, meaning: string) => string[]>> = {
+    mathematics: [
+      (w, m) => [`${titleCase(w)}: ${m}`, `In ${t}, first identify where ${w} appears in the question.`, "Write the given values neatly before you start calculating."],
+      (w, m) => [`${titleCase(w)}: ${m}`, "Choose the correct operation or formula and show every step.", "Keep units with your numbers where the question has units."],
+      (w, m) => [`${titleCase(w)}: ${m}`, `Practise ${w} with easy numbers first, then with harder ones.`, "Explain your method aloud as if teaching a friend."],
+      (w, m) => [`${titleCase(w)}: ${m}`, "Check the answer by estimating or using the opposite operation.", "If the answer looks unreasonable, find the step where the mistake began."],
+    ],
+    science: [
+      (w, m) => [`${titleCase(w)}: ${m}`, `Observe ${w} carefully in ${t} before writing anything down.`, "Record exactly what you see, not what you expected."],
+      (w, m) => [`${titleCase(w)}: ${m}`, "Change only one thing at a time so the test is fair.", "Repeat the observation to confirm the result."],
+      (w, m) => [`${titleCase(w)}: ${m}`, "Present results in a table or a clearly labelled drawing.", "Compare the results with your prediction."],
+      (w, m) => [`${titleCase(w)}: ${m}`, "Draw a conclusion that the evidence truly supports.", "State one way the investigation could be improved."],
+    ],
+    language: [
+      (w, m) => [`${titleCase(w)}: ${m}`, `Notice how ${w} is used in a good example of ${t}.`, "Copy the pattern, then change the words to make it your own."],
+      (w, m) => [`${titleCase(w)}: ${m}`, "Say your sentence aloud to hear whether it sounds correct.", "Check spelling, punctuation and capital letters."],
+      (w, m) => [`${titleCase(w)}: ${m}`, `Use ${w} in a sentence about ${example}.`, "Ask a partner to read it and suggest one improvement."],
+      (w, m) => [`${titleCase(w)}: ${m}`, "Edit your final work before presenting it.", "Keep a list of new words and their meanings in your book."],
+    ],
+    "religious-education": [
+      (w, m) => [`${titleCase(w)}: ${m}`, `Find where ${w} appears in the teaching on ${t}.`, "Say the teaching in your own words."],
+      (w, m) => [`${titleCase(w)}: ${m}`, "Discuss respectfully how the teaching guides daily choices.", "Listen to others without interrupting."],
+      (w, m) => [`${titleCase(w)}: ${m}`, `Give an example of ${w} at home, at school or in the community.`, "Explain the good result of that action."],
+      (w, m) => [`${titleCase(w)}: ${m}`, "Choose one action you will practise this week.", "Reflect at the end of the week on how it went."],
+    ],
+    "creative-arts-sports": [
+      (w, m) => [`${titleCase(w)}: ${m}`, `Watch a good model of ${w} in ${t} and name what makes it effective.`, "Warm up and prepare your materials or space safely."],
+      (w, m) => [`${titleCase(w)}: ${m}`, "Practise the basic technique slowly before adding speed or difficulty.", "Keep correct posture and safe spacing."],
+      (w, m) => [`${titleCase(w)}: ${m}`, "Combine the parts and perform or present your work.", "Make your own creative choices and be ready to explain them."],
+      (w, m) => [`${titleCase(w)}: ${m}`, "Listen to feedback and improve one element.", "Cool down, clean up and store materials properly."],
+    ],
+  };
+  const frame = frames[subject.key] ?? [
+    (w: string, m: string) => [`${titleCase(w)}: ${m}`, `This is a key part of ${t} in ${input.subject}.`, `Connect it to ${example}.`],
+    (w: string, m: string) => [`${titleCase(w)}: ${m}`, "Learn the steps or parts in the correct order.", "Give one clear example and explain it."],
+    (w: string, m: string) => [`${titleCase(w)}: ${m}`, `Compare ${w} with the other parts of ${t}.`, "State one similarity and one difference."],
+    (w: string, m: string) => [`${titleCase(w)}: ${m}`, "Use the word correctly when answering questions.", "Revise it together with the figure labels in this section."],
+  ];
+  return terms.map(([word, meaning], index) => ({
+    title: titleCase(word),
+    points: frame[index % frame.length](word, meaning),
+  }));
+}
+
+function notesSectionLabels(subject: SubjectProfile, topic: string) {
+  const t = titleCase(topic);
+  switch (subject.key) {
+    case "mathematics": return { methods: `Methods / steps used in ${t}`, materials: "Materials required", procedure: `Procedure followed when solving questions on ${t}`, advantages: `Advantages of a clear method in ${t}` };
+    case "science": return { methods: `Parts / types / observations in ${t}`, materials: "Materials required", procedure: `Procedure followed when investigating ${t}`, advantages: `Importance / advantages of ${t}` };
+    case "agriculture": return { methods: `Methods of ${t}`, materials: "Materials required", procedure: `Procedure followed when carrying out ${t}`, advantages: `Advantages of ${t}` };
+    case "language": return { methods: `Rules and examples in ${t}`, materials: "Materials required", procedure: `Procedure followed when practising ${t}`, advantages: `Advantages of mastering ${t}` };
+    case "religious-education": return { methods: `Teachings and lessons in ${t}`, materials: "Materials required", procedure: `Procedure followed when studying ${t}`, advantages: `Lessons / advantages from ${t}` };
+    case "creative-arts-sports": return { methods: `Elements and steps in ${t}`, materials: "Materials / equipment required", procedure: `Procedure followed when practising ${t}`, advantages: `Advantages of ${t}` };
+    default: return { methods: `Types / parts / methods of ${t}`, materials: "Materials required", procedure: `Procedure followed when working on ${t}`, advantages: `Advantages of ${t}` };
+  }
+}
+
 function studentSubStrand(
   input: LessonEngineInput,
   context: LessonContext,
@@ -872,38 +976,99 @@ function studentSubStrand(
     figureBlocks.push(photo.markdown);
   }
   const termList = vocabulary.slice(0, 4).map(([word]) => word).join(", ");
-  const text = `### ${strandNumber}.${subNumber} ${titleCase(topic)}
+  const labels = notesSectionLabels(subject, topic);
+  const lettered = letteredSubtopics(input, topic, subject, vocabulary);
+  const example = KENYAN_EXAMPLE[subject.key] || KENYAN_EXAMPLE.general;
+  const t = topic.toLowerCase();
+  const importance = young ? [
+    `It helps you understand ${t} using the words ${termList}.`,
+    `You can talk about ${t} at home and in class.`,
+    `The picture and key words make ${t} easy to remember.`,
+  ] : [
+    `It builds the key words of this sub-strand: ${termList}.`,
+    `It helps you explain ${t} clearly instead of only memorising a definition.`,
+    `It connects ${input.subject} to real life, for example ${example}.`,
+    `It prepares you to answer questions on ${t} with correct terms, examples and reasons.`,
+    profile.band === "Senior School"
+      ? `It develops analysis and judgement: you compare, evaluate and support points with evidence.`
+      : `It gives you a skill or idea you can use at home, at school and in the community.`,
+  ];
+  const materials: Record<string, string[]> = {
+    mathematics: ["Exercise book and pencil.", "Ruler for straight lines, tables and diagrams.", "Counters, bottle tops or other locally available objects where needed.", "Calculator only where the question or examination rules allow it."],
+    science: ["Exercise book for observations, tables and labelled drawings.", "Safe local materials or laboratory apparatus named for the activity.", "Protective gear where required, such as gloves or eye protection.", "Clean water and a cloth for cleaning up after the activity."],
+    agriculture: ["Exercise book for records and labelled drawings.", "Tools named for the task, handled with care (for example jembe, panga, rake or watering can).", "Seeds, manure/compost, mulch or other farm inputs named in the activity.", "Gloves and closed shoes for safety and hygiene."],
+    language: ["Exercise book and a good pen.", "A short approved text, story or passage to read.", "Dictionary or word list for new vocabulary.", "Word cards or a word wall for key terms."],
+    "religious-education": ["Exercise book for notes and reflection.", "Approved religious text or learner book.", "Chart or picture linked to the teaching.", "A quiet, respectful discussion space."],
+    "creative-arts-sports": ["Safe open space or studio/work area.", "Materials or equipment named for the skill, checked before use.", "Comfortable clothing and footwear for movement activities.", "Water for drinking during physical activities."],
+    technical: ["Exercise book for plans, measurements and test results.", "Tools or computer named for the task, used under supervision.", "Materials to be measured, cut, joined or tested.", "Safety gear where required."],
+    social: ["Exercise book for notes and sketches.", "Map, picture, object or source linked to the topic.", "Atlas or chart where available.", "Local examples from home, school and the community."],
+    general: ["Exercise book and pen.", "Approved learner book or chart for the topic.", "Locally available materials named in the activity.", "A labelled picture or diagram to study."],
+  };
+  const safety: Record<string, string[]> = {
+    agriculture: ["Wash hands after handling soil, manure or animals.", "Carry sharp tools pointing down and store them safely.", "Do not taste unknown plants, seeds or chemicals."],
+    science: ["Follow safety instructions before touching any apparatus or chemical.", "Never taste substances in a science activity.", "Report breakages and spills at once and clean up safely."],
+    "creative-arts-sports": ["Warm up before vigorous movement and cool down afterwards.", "Keep a safe distance from others during games and dance.", "Stop and rest if you feel pain or dizziness."],
+    technical: ["Use tools and machines only with permission and supervision.", "Wear protective gear where required.", "Switch off and store equipment safely after use."],
+    mathematics: ["Check units and signs before writing the final answer.", "Rule straight lines neatly so working is easy to follow."],
+    language: ["Read the question twice before writing.", "Edit spelling, punctuation and paragraphing before handing in work."],
+    "religious-education": ["Respect the beliefs and views of others during discussion.", "Support every point with the teaching studied."],
+    social: ["Use evidence from the source, map or observation — not guesses.", "Respect people and places when giving examples."],
+    general: ["Work neatly and check each step before moving on.", "Ask for help when a step is not clear."],
+  };
+  const letteredText = lettered.map((item, index) => {
+    const letter = String.fromCharCode(97 + index);
+    const figureAfterFirst = index === 0
+      ? `\n\n#### Look at the picture.\n\n${figureBlocks.join("\n\n")}${recallNotes.length ? `\n\n${recallNotes.join("\n\n")}` : ""}\n\n- Study the labels in the figure for ${t}: ${diagram.labels.join("; ")}.\n- Cover the labels and try to name each part from memory.\n- Draw the figure in your exercise book and label it neatly.`
+      : "";
+    return `#### ${letter}. ${item.title}.\n\n${item.points.map(point => `- ${point}`).join("\n")}${figureAfterFirst}`;
+  }).join("\n\n");
+  const text = `### ${strandNumber}.${subNumber}-${titleCase(topic)}.
 
-**Meaning / Definition**
+**${titleCase(topic)}** is the part of ${input.subject} built on these key words: ${termList}. Learn the meaning of ${vocabulary[0]?.[0] ?? t} first, then the main parts, types or methods of ${t}, then an example you can explain in your own words.
 
-- ${titleCase(topic)} is the part of ${input.subject} built on these key words: ${termList}.
-- Learn what ${vocabulary[0]?.[0] ?? topic.toLowerCase()} means first, then the parts or steps of ${topic.toLowerCase()}, then an example you can explain.
+#### Reasons/Importance for ${titleCase(topic)}.
+
+${importance.map(item => `• ${item}`).join("\n")}
+
+#### ${labels.methods}.
+
+${lettered.map(item => `• ${item.title}.`).join("\n")}
+
+${letteredText}
+
+#### ${labels.materials}.
+
+${(materials[subject.key] ?? materials.general).map(item => `• ${item}`).join("\n")}
+
+#### ${labels.procedure}.
+
+${studentWorkedExample(topic, subject).map((step, index) => `${index + 1}. ${step}`).join("\n")}
+
+#### ${labels.advantages}.
+
+• You understand ${t} deeply because you can name its parts: ${termList}.
+• You can give a real example, for example ${example}, and explain it.
+• You remember better when you copy the headings, bullets and labelled picture into your exercise book.
+• You answer questions with correct terms and reasons instead of guessing.
+
+#### Disadvantages / challenges, Common mistakes to avoid and safety.
+
+${subject.misconceptions(topic).map(item => `• ${item}`).join("\n")}
+${(safety[subject.key] ?? safety.general).map(item => `• ${item}`).join("\n")}
 
 **Notes — read and copy**
 
 ${studentBullets(input, topic, subject, profile.band, vocabulary).map(bullet => `- ${bullet}`).join("\n")}
 
-**Key vocabulary**
+#### Key vocabulary.
 
 ${table(["Word / phrase", "Meaning"], vocabulary)}
 
-**Look at the picture**
-
-${figureBlocks.join("\n\n")}${recallNotes.length ? `\n\n${recallNotes.join("\n\n")}` : ""}
-
-- Study the labels in the figure for ${topic.toLowerCase()}: ${diagram.labels.join("; ")}.
-- Cover the labels and try to name each part from memory.
-- Draw the figure in your exercise book and label it neatly.
-
-**Worked example**
+#### Worked example.
 
 ${studentWorkedExample(topic, subject).map((step, index) => `${index + 1}. ${step}`).join("\n")}
 
-**Common mistakes to avoid**
-
-${subject.misconceptions(topic).map(item => `- ${item}`).join("\n")}
-
-**Summary**
+#### Summary.
 
 > **Remember:** ${titleCase(topic)} — ${diagram.memoryHook} Key words: ${termList}.
 
@@ -956,7 +1121,7 @@ export function generateStudentNotes(input: LessonEngineInput): string {
             ? ["Write one examination-style question on this strand, with its answer, and exchange with a partner."]
             : []),
         ];
-    return `## STRAND ${strandIndex + 1}: ${group.strand.toUpperCase()}
+    return `## STRAND ${strandIndex + 1}-${group.strand.toUpperCase()}.
 
 ${subSections.join("\n\n---\n\n")}
 
@@ -965,9 +1130,32 @@ ${subSections.join("\n\n---\n\n")}
 ${assignment.map((task, index) => `${index + 1}. ${task}`).join("\n")}`;
   });
 
+  const coverStrands = groups.map(group => titleCase(group.strand) + ".").join("\n");
   return `# COMPLETE NOTES — BY BRITECH
-## ${input.grade.toUpperCase()} ${input.subject.toUpperCase()} · ${input.term.toUpperCase()} ${context.academicYear}
-# Lesson Notes — ${input.grade} ${input.subject}${input.pathway ? ` (${input.pathway} pathway)` : ""}
+## COMPETENCE BASED CURRICULUM
+### ${notesLevelLabel(input.level, input.grade)} ${input.grade.toUpperCase()}
+### ${input.subject.toUpperCase()}
+### COMPLETE RATIONALISED NOTES
+## ${input.grade.toUpperCase()} ${input.subject.toUpperCase()} · ${input.term.toUpperCase()} ${context.academicYear}${input.pathway ? ` · ${input.pathway.toUpperCase()} PATHWAY` : ""}
+
+![BRITECH badge](/brand/britech-logo.svg)
+
+**BRITECH EDU RESOURCES**  
+**BY BRITECH**
+
+${coverStrands}
+
+**BRITECH EDU RESOURCES**  
+schemes.briantech.eu.cc
+
+✓ Notes  
+✓ Schemes of work  
+✓ Lesson plans  
+✓ CATs & Exams  
+✓ Marking schemes  
+✓ KNEC-format practice
+
+---
 
 **Name:** ______________________________  **Class:** ______________  
 **School:** ${input.school && !/^your school$/i.test(input.school.trim()) ? input.school : "______________________________"}  
@@ -975,7 +1163,7 @@ ${assignment.map((task, index) => `${index + 1}. ${task}`).join("\n")}`;
 
 > **How to use these notes:** Read each part slowly. Underline the key words. Copy the headings, bullet points and labelled pictures into your exercise book. Answer **Check yourself** before you look at the answers. Tick each strand below when you finish it.
 >
-> BRITECH Lesson Engine · Student notes for ${input.grade} ${input.subject}, ${input.term} ${context.academicYear}.
+> Student notes for ${input.grade} ${input.subject}, ${input.term} ${context.academicYear} — BY BRITECH.
 
 ## STRANDS COVERED
 
