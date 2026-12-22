@@ -32,7 +32,7 @@ describe("student notes (Lesson Notes)", () => {
     const notes = generateLessonDocument({ ...base, docType: "Lesson Notes" });
     expect(notes).toContain("# COMPLETE NOTES — BY BRITECH");
     expect(notes).toContain("GRADE 9 AGRICULTURE & NUTRITION · TERM 2 2026");
-    expect(notes).toContain("Copy the headings, bullet points and labelled pictures into your exercise book");
+    expect(notes).toContain("Copy the highlighted key points first");
     expect(notes).toContain("## STRANDS COVERED");
     expect(notes).toContain("- ☐ **Strand 1: Conservation of Resources**");
     expect(notes).toContain("- ☐ **Strand 2: Food Production Processes**");
@@ -41,14 +41,14 @@ describe("student notes (Lesson Notes)", () => {
     expect(notes).toMatch(/## STRAND 2-FOOD PRODUCTION PROCESSES\./);
     expect(notes).toMatch(/### 2\.1-Organic Gardening\./);
     expect(notes).toMatch(/### 2\.2-Maize Crop Production\./);
-    expect(notes).toContain("**Soil and Water Conservation** is the part of");
+    expect(notes).toContain("**Soil and Water Conservation** — ==Soil conservation is");
     expect(notes).toContain("#### Reasons/Importance for Soil and Water Conservation.");
     expect(notes).toContain("#### Methods of Soil and Water Conservation.");
     expect(notes).toContain("#### a. Strip cropping.");
-    expect(notes).toContain("**Notes — read and copy**");
+    expect(notes).toContain("#### Detailed notes — read and copy.");
     expect(notes.match(/^- /gm)?.length).toBeGreaterThan(30);
-    expect(notes).toContain("#### Key vocabulary.");
-    expect(notes).toContain("| Word / phrase | Meaning |");
+    expect(notes).toContain("#### Key words to remember.");
+    expect(notes).not.toContain("| Word / phrase | Meaning |");
     expect(notes).toContain("#### Worked example.");
     expect(notes).toContain("**Check yourself**");
     expect(notes).toContain("*Answers — check after you have tried:*");
@@ -56,7 +56,7 @@ describe("student notes (Lesson Notes)", () => {
     expect(notes).toContain("**Assignment — Strand 2**");
     expect(notes).toContain("## Revision questions");
     expect(notes).toContain("**Revision answers**");
-    expect(notes).toContain("## Glossary — key words to remember");
+    expect(notes).not.toContain("## Glossary");
     expect(notes.trim().endsWith("_BY BRITECH · BRITECH EDU RESOURCES_")).toBe(true);
     expect(notes).not.toMatch(/vyntex/i);
   });

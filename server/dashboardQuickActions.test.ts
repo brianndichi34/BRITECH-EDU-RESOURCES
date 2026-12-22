@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 const home = readFileSync(new URL("../client/src/pages/Home.tsx", import.meta.url), "utf8");
 const css = readFileSync(new URL("../client/src/index.css", import.meta.url), "utf8");
-const quick = home.slice(home.indexOf('className="quick-actions"'), home.indexOf('className="dashboard-lower"'));
+const quick = home.slice(home.indexOf('dashboardCardContainerClass(dashboardCardSettings)'), home.indexOf('className="dashboard-lower"'));
 
 describe("dashboard quick-action cards below + Create scheme", () => {
   it("shows all cards in logical order in the same card list", () => {
@@ -34,7 +34,7 @@ describe("dashboard quick-action cards below + Create scheme", () => {
   });
 
   it("shows the admin free-download toggle card only to admins", () => {
-    expect(quick).toContain("{isAdminUser && <button aria-pressed={adminFreeDownload}");
+    expect(quick).toContain("{isAdminUser && <button className=\"dash-card dash-card-9\" aria-pressed={adminFreeDownload}");
     expect(quick).toContain("toggleAdminFreeDownload(!adminFreeDownload)");
     expect(quick).toContain("On — download free, no payment");
     expect(quick).toContain("Off — pay like other teachers");

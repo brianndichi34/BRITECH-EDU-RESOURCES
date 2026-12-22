@@ -46,7 +46,7 @@ describe("subject-gated diagrams (no cross-subject leakage)", () => {
       ["Agriculture", "Soil and water conservation", "soil-conservation"],
       ["Agriculture", "Dairy cattle management", "livestock-care"],
       ["Agriculture & Nutrition", "Balanced diet and nutrients", "nutrition-plate"],
-      ["Christian Religious Education", "Values in daily life", "timeline"],
+      ["Christian Religious Education", "Values in daily life", "concept-map"],
       ["General Studies", "Community helpers", "concept-map"],
     ];
     for (const [subject, topic, key] of cases) {
@@ -133,7 +133,7 @@ describe("CAT figure captions and blueprint match", () => {
 describe("student notes bullets are sub-strand specific", () => {
   it("bullets name each section's own key terms, not identical templates", () => {
     const notes = agricultureNotes("Land preparation; Dairy cattle management");
-    const bulletBlocks = [...notes.matchAll(/\*\*Notes — read and copy\*\*\n\n((?:- .+\n?)+)/g)]
+    const bulletBlocks = [...notes.matchAll(/#### Detailed notes — read and copy\.\n\n((?:- .+\n?)+)/g)]
       .map(m => m[1].trim());
     expect(bulletBlocks).toHaveLength(2);
     expect(bulletBlocks[0]).not.toBe(bulletBlocks[1]);

@@ -28,13 +28,13 @@ describe("BRITECH Offline Teaching Engine", () => {
     expect(content.length).toBeGreaterThan(1500);
   });
 
-  it("includes a colourful subject-relevant science investigation diagram", () => {
+  it("includes a colourful subject-relevant laboratory safety diagram", () => {
     const content = generateOfflineLessonResource(input);
     // Coloured labelled SVG diagram (replaces the old ASCII pathway)
     expect(content).toContain("data:image/svg+xml");
     // Subject-gated: Integrated Science laboratory safety gets the
-    // science investigation diagram, not the workshop tools diagram.
-    expect(content).toContain("Scientific Investigation Steps");
+    // laboratory safety diagram, not the workshop tools diagram.
+    expect(content).toContain("Laboratory Safety and Apparatus");
     expect(content).not.toContain("Tools and Safety First");
     expect(content).toContain("Remember:");
   });

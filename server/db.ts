@@ -3,6 +3,8 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import { InsertUser, users, documentDrafts, purchases, pricing } from "../drizzle/schema";
 import { ENV } from "./_core/env";
+import { normalizeDashboardCardSettings, type DashboardCardSettings } from "../shared/dashboardCards";
+import { isAllowlistedAdminEmail, roleAfterVerifiedSignIn } from "./_core/adminAllowlist";
 
 const IDLE_TIMEOUT_MS = 240_000;
 let pool: Pool | null = null;
@@ -737,6 +739,11 @@ export async function upsertGoogleUser(profile: { sub: string; email: string; na
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   const email = profile.email.trim().toLowerCase();
+  // Caller (googleAuth) has verified the ID token and email_verified,
+  // so an allowlisted owner address is promoted to admin here. This was
+  // missing: Google sign-in always kept/created role "user", hiding the
+  // admin free-download toggle from the owner.
+  const allowlisted = isAllowlistedAdminEmail(email);
   const existing = await getUserByEmail(email);
   if (existing) {
     const methods = (existing.loginMethod ?? "").split("|").filter(Boolean);
@@ -744,6 +751,7 @@ export async function upsertGoogleUser(profile: { sub: string; email: string; na
     await db.update(users).set({
       loginMethod: methods.join("|").slice(0, 128),
       name: existing.name?.trim() ? existing.name : profile.name,
+      role: roleAfterVerifiedSignIn(email, existing.role),
       lastSignedIn: new Date(),
       updatedAt: new Date(),
     }).where(eq(users.id, existing.id));
@@ -752,8 +760,8 @@ export async function upsertGoogleUser(profile: { sub: string; email: string; na
     return linked;
   }
   const openId = `google:${profile.sub}`.slice(0, 64);
-  await db.insert(users).values({ openId, email, name: profile.name, role: "user", loginMethod: "google" })
-    .onConflictDoUpdate({ target: users.openId, set: { email, name: profile.name, lastSignedIn: new Date(), updatedAt: new Date() } });
+  await db.insert(users).values({ openId, email, name: profile.name, role: allowlisted ? "admin" : "user", loginMethod: "google" })
+    .onConflictDoUpdate({ target: users.openId, set: { email, name: profile.name, ...(allowlisted ? { role: "admin" as const } : {}), lastSignedIn: new Date(), updatedAt: new Date() } });
   const created = await getUserByOpenId(openId);
   if (!created) throw new Error("Unable to create the account.");
   await ensureWalletReferralSchema();
@@ -790,6 +798,25 @@ export async function getSiteAppearance() {
   const result = await activePool.query(`SELECT "value" FROM "site_settings" WHERE "key" = $1 LIMIT 1`, ["auth_appearance"]);
   return result.rows[0]?.value ?? null;
 }
+export async function getDashboardCardSettings(): Promise<DashboardCardSettings> {
+  const activePool = getPool();
+  if (!activePool) return normalizeDashboardCardSettings(null);
+  await ensureSiteSettingsSchema();
+  const result = await activePool.query(`SELECT "value" FROM "site_settings" WHERE "key" = $1 LIMIT 1`, ["dashboard_cards"]);
+  return normalizeDashboardCardSettings(result.rows[0]?.value ?? null);
+}
+export async function saveDashboardCardSettings(value: DashboardCardSettings) {
+  await ensureSiteSettingsSchema();
+  const activePool = getPool();
+  if (!activePool) throw new Error("Database is not available.");
+  const normalized = normalizeDashboardCardSettings(value);
+  await activePool.query(
+    `INSERT INTO "site_settings" ("key", "value", "updated_at") VALUES ($1, $2::jsonb, CURRENT_TIMESTAMP) ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value", "updated_at" = CURRENT_TIMESTAMP`,
+    ["dashboard_cards", JSON.stringify(normalized)]
+  );
+  return normalized;
+}
+
 export async function saveSiteAppearance(value: Record<string, string>) {
   await ensureSiteSettingsSchema();
   const activePool = getPool();

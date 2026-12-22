@@ -8,7 +8,7 @@ import { generateTeachingDocument, getAIProviderStatus } from "./_core/aiProvide
 import { generateQualityTeachingDocument } from "./_core/documentQuality";
 import { generateAutomaticScheme } from "./_core/automaticSchemeEngine";
 import { z } from "zod";
-import { attachMpesaTestCheckout, attachPurchaseCheckout, createDocumentPurchase, createMpesaTestTransaction, failMpesaTestInitiation, getMpesaTestTransaction, getPricingForDocument, getPurchaseStatus, getPurchaseEmailDetails, listMpesaTestTransactions, listPaymentSummary, listDocumentPrices, getSiteAppearance, saveSiteAppearance, upsertDocumentPrice, getPurchaseEmailPreferences, savePurchaseEmailPreferences, getTeacherWalletDashboard } from "./db";
+import { attachMpesaTestCheckout, attachPurchaseCheckout, createDocumentPurchase, createMpesaTestTransaction, failMpesaTestInitiation, getMpesaTestTransaction, getPricingForDocument, getPurchaseStatus, getPurchaseEmailDetails, listMpesaTestTransactions, listPaymentSummary, listDocumentPrices, getSiteAppearance, saveSiteAppearance, getDashboardCardSettings, saveDashboardCardSettings, upsertDocumentPrice, getPurchaseEmailPreferences, savePurchaseEmailPreferences, getTeacherWalletDashboard } from "./db";
 import { getDownloadContent, getMpesaConfigurationStatus, initiateTillStkPush, isMpesaConfigured } from "./_core/mpesa";
 import { createPdfBuffer, safePdfFileName, purchasedDocumentPdfOptions, verifiedReceiptMarkdown } from "./_core/pdf";
 import { deleteTeacherDocumentDraft, listAdminTeacherAccounts, listTeacherDocumentDrafts, saveTeacherDocumentDraft, listAdminMedia, saveAdminMedia } from "./db";
@@ -49,6 +49,12 @@ export const appRouter = router({
       backgroundAccent: z.string().regex(/^#[0-9a-fA-F]{6}$/),
       cardColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
     })).mutation(({ input }) => saveSiteAppearance(input)),
+    dashboardCards: publicProcedure.query(async () => await getDashboardCardSettings()),
+    updateDashboardCards: adminProcedure.input(z.object({
+      animation: z.boolean(),
+      speed: z.enum(["slow", "normal", "fast"]),
+      theme: z.enum(["rainbow", "blue-teal", "warm", "pastel", "static"]),
+    })).mutation(({ input }) => saveDashboardCardSettings(input)),
   }),
 
   media: router({
@@ -190,7 +196,7 @@ export const appRouter = router({
       title: z.string().min(1).max(255),
       grade: z.string().max(20).optional(),
       subject: z.string().max(100).optional(),
-      content: z.string().min(1).max(100000),
+      content: z.string().min(1).max(400000),
     })).mutation(({ input, ctx }) => {
       if (ctx.user.role !== "admin") throw new Error("Admin free download is available to administrators only.");
       const pdf = createPdfBuffer(purchasedDocumentPdfOptions({ documentType: input.documentType, title: input.title, grade: input.grade, subject: input.subject, content: input.content }));

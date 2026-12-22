@@ -46,27 +46,27 @@ describe("reference-format student notes (BRITECH branding)", () => {
     for (const text of [
       "## STRAND 1-CONSERVATION OF RESOURCES.",
       "### 1.1-Soil and Water Conservation.",
-      "**Soil and Water Conservation** is the part of Agriculture & Nutrition",
+      "**Soil and Water Conservation** — ==Soil conservation is",
       "#### Reasons/Importance for Soil and Water Conservation.",
       "#### Methods of Soil and Water Conservation.",
       "• Strip cropping.",
       "#### a. Strip cropping.",
       "#### b. Grassed waterways.",
       "#### c. Stone lines and soil bunds.",
-      "#### d. Mulching and cover crops.",
-      "- The covered bands slow down running water.",
+      "#### d. Mulching, cover crops and tree planting.",
+      "- The covered bands slow run-off, so the water drops the soil it was carrying.",
       "#### Look at the picture.",
       "#### Materials required.",
       "#### Procedure followed when carrying out Soil and Water Conservation.",
       "#### Advantages of Soil and Water Conservation.",
       "#### Disadvantages / challenges, Common mistakes to avoid and safety.",
-      "**Notes — read and copy**",
-      "#### Key vocabulary.",
+      "#### Detailed notes — read and copy.",
+      "#### Key words to remember.",
       "#### Worked example.",
       "**Check yourself**",
       "**Assignment — Strand 1**",
       "## Revision questions",
-      "## Glossary — key words to remember",
+      "#### Exam tips.",
     ]) expect(notes).toContain(text);
     // Deeper than the old generic bullets.
     expect(notes.length).toBeGreaterThan(20000);
@@ -79,7 +79,7 @@ describe("reference-format student notes (BRITECH branding)", () => {
     expect(maths).toContain("#### Procedure followed when solving questions on Fractions.");
     const science = make("Grade 7", "Integrated Science", "Living Things", "Cell structure", "Living Things=Cell structure");
     expect(science).toContain("#### Parts / types / observations in Cell Structure.");
-    expect(science).toContain("#### a. Cell membrane.");
+    expect(science).toContain("#### a. Cell membrane and cytoplasm.");
     expect(science).toContain("#### Procedure followed when investigating Cell Structure.");
     const english = make("Grade 7", "English", "Reading", "Reading comprehension", "Reading=Reading comprehension");
     expect(english).toContain("#### Rules and examples in Reading Comprehension.");

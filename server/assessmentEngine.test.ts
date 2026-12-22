@@ -182,15 +182,17 @@ describe("assessment engine", () => {
 });
 
 describe("student notes improvements", () => {
-  it("includes vocabulary table, worked example, mistakes, summary, revision and glossary", () => {
+  it("includes key words in the notes, highlights, worked example, mistakes, summary and revision — no tables", () => {
     const doc = generateLessonDocument({ ...base, docType: "Lesson Notes", lessonsPerWeek: 4, lessonDuration: 40 });
-    expect(doc).toContain("| Word / phrase | Meaning |");
+    expect(doc).toContain("#### Key words to remember.");
+    expect(doc).not.toContain("| Word / phrase | Meaning |");
+    expect(doc).toMatch(/==\*\*[^=]+\*\*==/);
     expect(doc).toContain("#### Worked example.");
     expect(doc).toContain("Common mistakes to avoid");
     expect(doc).toContain("#### Summary.");
     expect(doc).toContain("## Revision questions");
     expect(doc).toContain("**Revision answers**");
-    expect(doc).toContain("## Glossary");
+    expect(doc).not.toContain("## Glossary");
     expect(doc).not.toMatch(/learning outcomes|core competencies|teacher/i);
   });
 });
