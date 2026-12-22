@@ -41,7 +41,7 @@ export function normalizeUserSettings(input:unknown):UserSettings{
     weeks:str(s.weeks,d.weeks,4),lessonsPerWeek:str(s.lessonsPerWeek,d.lessonsPerWeek,4),lessonDuration:str(s.lessonDuration,d.lessonDuration,4),doubleLessons:arr(s.doubleLessons,[]),
     selectedTextbooks:arr(s.selectedTextbooks,[]),textbookPages:str(s.textbookPages,"",500),additionalTextbooks:str(s.additionalTextbooks,"",1000),textbookTocText:str(s.textbookTocText,"",20000),
     teacher:str(s.teacher,d.teacher,120),school:str(s.school,d.school,160),docType:str(s.docType,d.docType,120),selectedDocumentTypes:arr(s.selectedDocumentTypes,d.selectedDocumentTypes),favoriteTypes:arr(s.favoriteTypes,[]),
-    dashboardView:["home","schemes","plans","profile","resources","wallet","exams","pastpapers"].includes(String(s.dashboardView))?String(s.dashboardView):"home",
+    dashboardView:["home","schemes","plans","profile","resources","wallet","exams","pastpapers","answers"].includes(String(s.dashboardView))?String(s.dashboardView):"home",
     previewScale:str(s.previewScale,d.previewScale,10),previewExpanded:bool(s.previewExpanded,false),favoritesOnly:bool(s.favoritesOnly,false),
     strand:str(s.strand,d.strand,160),subStrand:str(s.subStrand,d.subStrand,160),selectedStrands:arr(s.selectedStrands,[]),selectedSubStrands:arr(s.selectedSubStrands,[]),automaticTermCoverage:bool(s.automaticTermCoverage,true),
     startWeek:str(s.startWeek,d.startWeek,4),startLesson:str(s.startLesson,d.startLesson,4),lastWeek:str(s.lastWeek,d.lastWeek,4),lastLesson:str(s.lastLesson,d.lastLesson,4),
