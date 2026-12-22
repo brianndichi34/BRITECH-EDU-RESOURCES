@@ -4,7 +4,7 @@ import { generateAutomaticScheme } from "./automaticSchemeEngine";
 import { generateLessonDocument, isLessonDocumentType } from "@shared/lessonEngine";
 import { generateAssessmentDocument, isAssessmentDocumentType } from "@shared/assessmentEngine";
 import { showTextbookPagesFromInstructions } from "../../shared/schemeContent";
-import { AI_PROVIDER_CATALOG, BRITECH_ENGINES, normalizeAiPolishSettings } from "../../shared/aiPolish";
+import { AI_PROVIDER_CATALOG, BRITECH_ENGINES, normalizeAiPolishSettings, scoreAiPolish } from "../../shared/aiPolish";
 
 const inputSchema = z.object({
   level: z.string().min(1).max(50), grade: z.string().min(1).max(30),
@@ -143,8 +143,14 @@ export function getAIProviderStatus(settingsInput?: unknown) {
     provider: "BRITECH Generator Engines (primary)",
     primaryEngine: "BRITECH Generator Engines",
     engines: BRITECH_ENGINES,
-    polishProvider: chosen?.name ?? "None configured",
+    polishProvider: settings.polishMode === "all" ? `All AI at same time (${ready.length} configured)` : (chosen?.name ?? "None configured"),
     polishEnabled: settings.polishEnabled,
+    polishMode: settings.polishMode,
+    parallelEnabled: settings.polishMode === "all",
+    parallelCount: settings.polishMode === "all" ? Math.min(ready.length, settings.concurrencyCap) : (ready.length ? 1 : 0),
+    concurrencyCap: settings.concurrencyCap,
+    parallelTimeoutMs: settings.parallelTimeoutMs,
+    lastPolishRun,
     configured: true,
     availableProviders: [...ready.map(p=>p.name), "Built-in free document generator"],
     providers: all.map(p => ({ name: p.name, configured: isConfigured(p), keyEnv: p.keyEnv, model: p.model, note: p.note, role: "AI backup — polish/perfect only" })),
@@ -432,43 +438,93 @@ function engineDocument(input: TeachingDocumentInput): { content: string; provid
   return { content: generateBuiltInDocument(input), provider: "BRITECH Built-in Document Engine", model: "local-template-v1" };
 }
 
-function polishIsSafe(original: string, polished: string, docType: string): boolean {
-  if (!polished.trim() || polished.length < original.length * 0.6 || polished.length > original.length * 1.8) return false;
-  const headings = (t: string) => (t.match(/^#{1,4} /gm) || []).length;
-  if (headings(polished) < Math.max(1, headings(original) - 2)) return false;
-  if (/scheme|annual/i.test(docType) && !polished.includes("| WK | LSN | STRAND |")) return false;
-  if (/lesson notes/i.test(docType) && !/COMPLETE.*NOTES.*BY BRITECH/i.test(polished)) return false;
-  if (isAssessmentDocumentType(docType) && !/marking scheme|section a/i.test(polished)) return false;
-  if (/vyntex|whatsapp/i.test(polished) && !/vyntex|whatsapp/i.test(original)) return false;
-  return true;
+export type PolishRunResult = { provider: string; success: boolean; valid: boolean; score: number; durationMs: number; error?: string };
+let lastPolishRun: { at: string; mode: string; winner: string | null; results: PolishRunResult[] } | null = null;
+export function getLastPolishRun() { return lastPolishRun; }
+
+/**
+ * Parallel AI ensemble: call every given provider concurrently
+ * (Promise.allSettled + concurrency cap + per-provider timeout),
+ * validate/score each polish, pick the best valid one.
+ * Exported with injectable caller for tests.
+ */
+export async function runParallelPolish<T extends { name: string }>(
+  providersToRun: T[],
+  call: (provider: T) => Promise<string>,
+  original: string,
+  docType: string,
+  options: { concurrencyCap?: number; timeoutMs?: number } = {},
+): Promise<{ best: { provider: string; content: string; score: number } | null; results: PolishRunResult[] }> {
+  const cap = Math.max(1, options.concurrencyCap ?? providersToRun.length);
+  const timeoutMs = options.timeoutMs ?? 25_000;
+  let active = 0; const waiters: Array<() => void> = [];
+  const acquire = async () => { if (active < cap) { active++; return; } await new Promise<void>(r => waiters.push(r)); active++; };
+  const release = () => { active--; waiters.shift()?.(); };
+  const settled = await Promise.allSettled(providersToRun.map(async provider => {
+    const started = Date.now();
+    await acquire();
+    try {
+      const content = await Promise.race([
+        call(provider),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`${provider.name} timed out after ${timeoutMs}ms`)), timeoutMs)),
+      ]);
+      const cleaned = /scheme|annual teaching plan/i.test(docType) ? sanitizeSchemeResources(content) : content;
+      const { valid, score, reasons } = scoreAiPolish(original, cleaned, docType);
+      return { provider: provider.name, content: cleaned, valid, score, durationMs: Date.now() - started, error: valid ? undefined : reasons.join("; ") };
+    } finally { release(); }
+  }));
+  const results: PolishRunResult[] = settled.map((r, i) => r.status === "fulfilled"
+    ? { provider: r.value.provider, success: true, valid: r.value.valid, score: r.value.score, durationMs: r.value.durationMs, ...(r.value.error ? { error: r.value.error } : {}) }
+    : { provider: providersToRun[i].name, success: false, valid: false, score: 0, durationMs: 0, error: r.reason instanceof Error ? r.reason.message : "provider error" });
+  const validOnes = settled.filter((r): r is PromiseFulfilledResult<any> => r.status === "fulfilled" && r.value.valid)
+    .map(r => r.value).sort((a, b) => b.score - a.score || a.durationMs - b.durationMs);
+  return { best: validOnes[0] ? { provider: validOnes[0].provider, content: validOnes[0].content, score: validOnes[0].score } : null, results };
 }
 
 async function polishWithAI(input: TeachingDocumentInput, engine: { content: string; provider: string; model: string }) {
   let settings = normalizeAiPolishSettings(null);
   try { const { getAiPolishSettings } = await import("../db"); settings = await getAiPolishSettings(); } catch { /* defaults */ }
   const ready = configured();
-  if (!settings.polishEnabled || !ready.length) return { ...engine, polish: { applied: false, provider: null as string | null, note: !settings.polishEnabled ? "AI polish off (admin setting); BRITECH engine output used." : "No AI polish provider configured; BRITECH engine output used." } };
-  if (engine.content.length > 35000) return { ...engine, polish: { applied: false, provider: null as string | null, note: "Document too long for safe AI polish; BRITECH engine output used unchanged." } };
-  const ordered = settings.polishProvider !== "auto"
-    ? [...ready.filter(p => p.name === settings.polishProvider), ...(settings.fallbackEnabled ? ready.filter(p => p.name !== settings.polishProvider) : [])]
-    : ready;
+  if (!settings.polishEnabled || !ready.length) return { ...engine, polish: { applied: false, provider: null as string | null, mode: settings.polishMode, results: [] as PolishRunResult[], note: !settings.polishEnabled ? "AI polish off (admin setting); BRITECH engine output used." : "No AI polish provider configured; BRITECH engine output used. Unconfigured providers are skipped (Needs key)." } };
+  if (engine.content.length > 35000) return { ...engine, polish: { applied: false, provider: null as string | null, mode: settings.polishMode, results: [] as PolishRunResult[], note: "Document too long for safe AI polish; BRITECH engine output used unchanged." } };
   const prompt = `Polish and perfect the BRITECH-generated ${input.docType} below for ${input.grade} ${input.subject} (${input.term}). BRITECH engine structure is PRIMARY: keep every heading, section order, table column, figure/diagram/photo markdown, mark total, textbook page reference and BY BRITECH branding exactly. Only improve language clarity, detail, Kenyan examples and correctness. Do not remove sections, do not invent textbook pages, dates, official KICD quotations or KNEC papers. Return the complete polished document only.\n\n--- DOCUMENT ---\n${engine.content}`;
+
+  if (settings.polishMode === "all") {
+    // ALL configured AI providers at the same time; best valid polish wins.
+    const { best, results } = await runParallelPolish(ready, provider => callProvider(provider, prompt, settings.parallelTimeoutMs), engine.content, input.docType, { concurrencyCap: settings.concurrencyCap, timeoutMs: settings.parallelTimeoutMs });
+    lastPolishRun = { at: new Date().toISOString(), mode: "all", winner: best?.provider ?? null, results };
+    for (const r of results) recordDiagnostic({ level: r.valid ? "info" : "warning", category: "ai", event: r.valid ? "Parallel AI polish candidate" : "Parallel AI polish failed/rejected", message: `${r.provider}: ${r.success ? (r.valid ? `valid, score ${r.score}` : `rejected (${r.error})`) : `failed (${r.error})`} in ${r.durationMs}ms` });
+    if (best) {
+      recordDiagnostic({ level: "info", category: "ai", event: "Parallel AI polish applied", message: `${ready.length} AI providers ran at the same time; best polish by ${best.provider} (score ${best.score}); BRITECH engine structure preserved.` });
+      return { content: best.content, provider: engine.provider, model: engine.model, polish: { applied: true, provider: best.provider, mode: "all" as const, results, note: `All ${ready.length} configured AI providers polished at the same time; best result (${best.provider}, score ${best.score}) applied. BRITECH engine structure preserved.` } };
+    }
+    return { ...engine, polish: { applied: false, provider: null as string | null, mode: "all" as const, results, note: `All ${ready.length} configured AI providers ran at the same time but none produced a valid polish; BRITECH engine output used unchanged.` } };
+  }
+
+  const ordered = settings.polishMode === "single"
+    ? ready.filter(p => p.name === settings.polishProvider).slice(0, 1).concat(settings.polishProvider === "auto" ? ready.slice(0, 1) : [])
+    : settings.polishProvider !== "auto"
+      ? [...ready.filter(p => p.name === settings.polishProvider), ...(settings.fallbackEnabled ? ready.filter(p => p.name !== settings.polishProvider) : [])]
+      : ready;
+  const results: PolishRunResult[] = [];
   for (const provider of ordered) {
+    const started = Date.now();
     try {
-      const polished = await callProvider(provider, prompt, 25_000);
+      const polished = await callProvider(provider, prompt, settings.parallelTimeoutMs);
       const cleaned = /scheme|annual teaching plan/i.test(input.docType) ? sanitizeSchemeResources(polished) : polished;
-      if (!polishIsSafe(engine.content, cleaned, input.docType)) {
-        recordDiagnostic({level:"warning",category:"ai",event:"AI polish rejected; engine output kept",message:`${provider.name} polish changed structure/length too much; BRITECH engine output stands.`});
-        continue;
-      }
-      recordDiagnostic({level:"info",category:"ai",event:"AI polish applied",message:`${engine.provider} output polished by ${provider.name} (backup only).`});
-      return { content: cleaned, provider: engine.provider, model: engine.model, polish: { applied: true, provider: provider.name, note: `Polished by ${provider.name} (AI backup); BRITECH engine structure preserved.` } };
+      const { valid, score, reasons } = scoreAiPolish(engine.content, cleaned, input.docType);
+      results.push({ provider: provider.name, success: true, valid, score, durationMs: Date.now() - started, ...(valid ? {} : { error: reasons.join("; ") }) });
+      if (!valid) { recordDiagnostic({level:"warning",category:"ai",event:"AI polish rejected; engine output kept",message:`${provider.name} polish invalid (${reasons.join("; ")}); BRITECH engine output stands.`}); continue; }
+      lastPolishRun = { at: new Date().toISOString(), mode: settings.polishMode, winner: provider.name, results };
+      return { content: cleaned, provider: engine.provider, model: engine.model, polish: { applied: true, provider: provider.name, mode: settings.polishMode, results, note: `Polished by ${provider.name} (AI backup); BRITECH engine structure preserved.` } };
     } catch (error) {
+      results.push({ provider: provider.name, success: false, valid: false, score: 0, durationMs: Date.now() - started, error: error instanceof Error ? error.message : "Unknown provider error" });
       recordDiagnostic({level:"warning",category:"ai",event:"AI polish failed; engine output kept",message:error instanceof Error ? error.message : "Unknown provider error",code:String((error as any)?.code||"provider_error"),status:(error as any)?.status});
       if (!settings.fallbackEnabled) break;
     }
   }
-  return { ...engine, polish: { applied: false, provider: null as string | null, note: "AI polish unavailable/failed; BRITECH engine output used unchanged." } };
+  lastPolishRun = { at: new Date().toISOString(), mode: settings.polishMode, winner: null, results };
+  return { ...engine, polish: { applied: false, provider: null as string | null, mode: settings.polishMode, results, note: "AI polish unavailable/failed; BRITECH engine output used unchanged." } };
 }
 
 export async function generateTeachingDocument(raw: TeachingDocumentInput) {
