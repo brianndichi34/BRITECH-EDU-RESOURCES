@@ -870,3 +870,139 @@ export async function saveAdminMedia(input: {
   );
   return result.rows[0];
 }
+
+/* ---------- Admin uploaded notes + preview gating ---------- */
+import { normalizePreviewSettings, type PreviewSettings, type NotesMode } from "../shared/uploadedNotes";
+import { createHash, randomUUID } from "node:crypto";
+
+let uploadedNotesSchemaReady: Promise<void> | null = null;
+async function ensureUploadedNotesSchema() {
+  if (!uploadedNotesSchemaReady) {
+    uploadedNotesSchemaReady = (async () => {
+      const activePool = getPool();
+      if (!activePool) throw new Error("DATABASE_URL is not configured.");
+      await ensureSiteSettingsSchema();
+      await activePool.query(`CREATE TABLE IF NOT EXISTS "uploaded_notes" (
+        "id" SERIAL PRIMARY KEY, "title" VARCHAR(255) NOT NULL, "fileName" VARCHAR(255) NOT NULL,
+        "format" VARCHAR(20) NOT NULL, "level" VARCHAR(40) NOT NULL DEFAULT '', "grade" VARCHAR(20) NOT NULL DEFAULT '',
+        "subject" VARCHAR(120) NOT NULL DEFAULT '', "term" VARCHAR(20) NOT NULL DEFAULT '',
+        "mode" VARCHAR(20) NOT NULL DEFAULT 'modified', "enabled" BOOLEAN NOT NULL DEFAULT TRUE,
+        "rightsConfirmed" BOOLEAN NOT NULL DEFAULT FALSE, "content" TEXT NOT NULL,
+        "contentHash" VARCHAR(64) NOT NULL, "wordCount" INTEGER NOT NULL DEFAULT 0,
+        "qualityScore" INTEGER NOT NULL DEFAULT 0, "uploadedBy" INTEGER,
+        "createdAt" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )`);
+      await activePool.query(`CREATE UNIQUE INDEX IF NOT EXISTS "uploaded_notes_hash_idx" ON "uploaded_notes" ("contentHash")`);
+      await activePool.query(`CREATE INDEX IF NOT EXISTS "uploaded_notes_match_idx" ON "uploaded_notes" ("grade","subject","term","enabled")`);
+      await activePool.query(`CREATE TABLE IF NOT EXISTS "generated_document_tokens" (
+        "token" VARCHAR(64) PRIMARY KEY, "userId" INTEGER, "documentType" VARCHAR(100) NOT NULL,
+        "grade" VARCHAR(20) NOT NULL DEFAULT '', "subject" VARCHAR(120) NOT NULL DEFAULT '',
+        "title" VARCHAR(255) NOT NULL DEFAULT '', "content" TEXT NOT NULL,
+        "createdAt" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "expiresAt" TIMESTAMP NOT NULL DEFAULT (CURRENT_TIMESTAMP + INTERVAL '30 days')
+      )`);
+    })().catch(error => { uploadedNotesSchemaReady = null; throw error; });
+  }
+  await uploadedNotesSchemaReady;
+}
+const uploadedNoteCols = `"id","title","fileName","format","level","grade","subject","term","mode","enabled","rightsConfirmed","wordCount","qualityScore","createdAt","updatedAt"`;
+export async function listUploadedNotes() {
+  await ensureUploadedNotesSchema();
+  const activePool = getPool(); if (!activePool) throw new Error("Database is not available.");
+  const r = await activePool.query(`SELECT ${uploadedNoteCols} FROM "uploaded_notes" ORDER BY "updatedAt" DESC LIMIT 500`);
+  return r.rows;
+}
+export async function createUploadedNote(input: { title: string; fileName: string; format: string; level: string; grade: string; subject: string; term: string; mode: NotesMode; rightsConfirmed: boolean; content: string; wordCount: number; qualityScore: number; uploadedBy?: number }) {
+  await ensureUploadedNotesSchema();
+  const activePool = getPool(); if (!activePool) throw new Error("Database is not available.");
+  const hash = createHash("sha256").update(input.content).digest("hex");
+  const existing = await activePool.query(`SELECT ${uploadedNoteCols} FROM "uploaded_notes" WHERE "contentHash"=$1 LIMIT 1`, [hash]);
+  if (existing.rows[0]) return { ...existing.rows[0], duplicate: true };
+  const r = await activePool.query(
+    `INSERT INTO "uploaded_notes" ("title","fileName","format","level","grade","subject","term","mode","enabled","rightsConfirmed","content","contentHash","wordCount","qualityScore","uploadedBy") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,TRUE,$9,$10,$11,$12,$13,$14) RETURNING ${uploadedNoteCols}`,
+    [input.title, input.fileName, input.format, input.level, input.grade, input.subject, input.term, input.mode, input.rightsConfirmed, input.content, hash, input.wordCount, input.qualityScore, input.uploadedBy ?? null]);
+  return { ...r.rows[0], duplicate: false };
+}
+export async function updateUploadedNote(id: number, input: { title?: string; grade?: string; level?: string; subject?: string; term?: string; mode?: NotesMode; enabled?: boolean }) {
+  await ensureUploadedNotesSchema();
+  const activePool = getPool(); if (!activePool) throw new Error("Database is not available.");
+  const r = await activePool.query(
+    `UPDATE "uploaded_notes" SET "title"=COALESCE($2,"title"),"grade"=COALESCE($3,"grade"),"level"=COALESCE($4,"level"),"subject"=COALESCE($5,"subject"),"term"=COALESCE($6,"term"),"mode"=COALESCE($7,"mode"),"enabled"=COALESCE($8,"enabled"),"updatedAt"=CURRENT_TIMESTAMP WHERE "id"=$1 RETURNING ${uploadedNoteCols}`,
+    [id, input.title ?? null, input.grade ?? null, input.level ?? null, input.subject ?? null, input.term ?? null, input.mode ?? null, input.enabled ?? null]);
+  if (!r.rows[0]) throw new Error("Uploaded notes not found.");
+  return r.rows[0];
+}
+export async function deleteUploadedNote(id: number) {
+  await ensureUploadedNotesSchema();
+  const activePool = getPool(); if (!activePool) throw new Error("Database is not available.");
+  const r = await activePool.query(`DELETE FROM "uploaded_notes" WHERE "id"=$1`, [id]);
+  return { deleted: (r.rowCount ?? 0) > 0 };
+}
+export async function getUploadedNote(id: number) {
+  await ensureUploadedNotesSchema();
+  const activePool = getPool(); if (!activePool) throw new Error("Database is not available.");
+  const r = await activePool.query(`SELECT * FROM "uploaded_notes" WHERE "id"=$1 LIMIT 1`, [id]);
+  return r.rows[0] ?? null;
+}
+export async function findUploadedNotesForGeneration(grade: string, subject: string, term: string) {
+  try {
+    await ensureUploadedNotesSchema();
+    const activePool = getPool(); if (!activePool) return null;
+    const { gradesMatch, subjectsMatch } = await import("../shared/uploadedNotes");
+    const r = await activePool.query(`SELECT * FROM "uploaded_notes" WHERE "enabled"=TRUE AND "rightsConfirmed"=TRUE ORDER BY "updatedAt" DESC LIMIT 200`);
+    const rows = r.rows.filter((row: any) => gradesMatch(row.grade, grade) && subjectsMatch(row.subject, subject));
+    if (!rows.length) return null;
+    return rows.find((row: any) => !row.term || row.term.toLowerCase() === term.toLowerCase()) ?? rows[0];
+  } catch { return null; }
+}
+export async function getPreviewSettings(): Promise<PreviewSettings> {
+  const activePool = getPool();
+  if (!activePool) return normalizePreviewSettings(null);
+  try {
+    await ensureSiteSettingsSchema();
+    const r = await activePool.query(`SELECT "value" FROM "site_settings" WHERE "key"=$1 LIMIT 1`, ["preview_settings"]);
+    return normalizePreviewSettings(r.rows[0]?.value ?? null);
+  } catch { return normalizePreviewSettings(null); }
+}
+export async function savePreviewSettings(value: PreviewSettings) {
+  await ensureSiteSettingsSchema();
+  const activePool = getPool(); if (!activePool) throw new Error("Database is not available.");
+  const normalized = normalizePreviewSettings(value);
+  await activePool.query(`INSERT INTO "site_settings" ("key","value","updated_at") VALUES ($1,$2::jsonb,CURRENT_TIMESTAMP) ON CONFLICT ("key") DO UPDATE SET "value"=EXCLUDED."value","updated_at"=CURRENT_TIMESTAMP`, ["preview_settings", JSON.stringify(normalized)]);
+  return normalized;
+}
+export async function storeGeneratedDocumentToken(input: { userId?: number; documentType: string; grade: string; subject: string; title: string; content: string }) {
+  try {
+    await ensureUploadedNotesSchema();
+    const activePool = getPool(); if (!activePool) return null;
+    const token = randomUUID().replace(/-/g, "") + randomUUID().replace(/-/g, "");
+    await activePool.query(`INSERT INTO "generated_document_tokens" ("token","userId","documentType","grade","subject","title","content") VALUES ($1,$2,$3,$4,$5,$6,$7)`, [token, input.userId ?? null, input.documentType, input.grade, input.subject, input.title, input.content]);
+    return token;
+  } catch { return null; }
+}
+export async function getGeneratedDocumentByToken(token: string) {
+  try {
+    await ensureUploadedNotesSchema();
+    const activePool = getPool(); if (!activePool) return null;
+    const r = await activePool.query(`SELECT * FROM "generated_document_tokens" WHERE "token"=$1 AND "expiresAt">CURRENT_TIMESTAMP LIMIT 1`, [token]);
+    return r.rows[0] ?? null;
+  } catch { return null; }
+}
+
+import { normalizeAiPolishSettings, type AiPolishSettings } from "../shared/aiPolish";
+export async function getAiPolishSettings(): Promise<AiPolishSettings> {
+  const activePool = getPool();
+  if (!activePool) return normalizeAiPolishSettings(null);
+  try {
+    await ensureSiteSettingsSchema();
+    const r = await activePool.query(`SELECT "value" FROM "site_settings" WHERE "key"=$1 LIMIT 1`, ["ai_polish_settings"]);
+    return normalizeAiPolishSettings(r.rows[0]?.value ?? null);
+  } catch { return normalizeAiPolishSettings(null); }
+}
+export async function saveAiPolishSettings(value: AiPolishSettings) {
+  await ensureSiteSettingsSchema();
+  const activePool = getPool(); if (!activePool) throw new Error("Database is not available.");
+  const normalized = normalizeAiPolishSettings(value);
+  await activePool.query(`INSERT INTO "site_settings" ("key","value","updated_at") VALUES ($1,$2::jsonb,CURRENT_TIMESTAMP) ON CONFLICT ("key") DO UPDATE SET "value"=EXCLUDED."value","updated_at"=CURRENT_TIMESTAMP`, ["ai_polish_settings", JSON.stringify(normalized)]);
+  return normalized;
+}

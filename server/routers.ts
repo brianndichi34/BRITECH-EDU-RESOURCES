@@ -13,6 +13,19 @@ import { getDownloadContent, getMpesaConfigurationStatus, initiateTillStkPush, i
 import { createPdfBuffer, createPdfBufferWithPhotos, safePdfFileName, purchasedDocumentPdfOptions, verifiedReceiptMarkdown } from "./_core/pdf";
 import { deleteTeacherDocumentDraft, listAdminTeacherAccounts, listTeacherDocumentDrafts, saveTeacherDocumentDraft, listAdminMedia, saveAdminMedia } from "./db";
 import { storagePutPublic } from "./storage";
+import { listUploadedNotes, createUploadedNote, updateUploadedNote, deleteUploadedNote, getUploadedNote, findUploadedNotesForGeneration, getPreviewSettings, savePreviewSettings, storeGeneratedDocumentToken, getGeneratedDocumentByToken, getAiPolishSettings, saveAiPolishSettings } from "./db";
+import { extractUploadedNotesText } from "./_core/uploadedNotesExtract";
+import { detectNotesMetadata, rebrandUploadedNotes, modifyUploadedNotes, truncatePreview, contentQuality, UPLOAD_FEATURES_50, normalizePreviewSettings } from "../shared/uploadedNotes";
+
+async function gatePreview(fullContent: string, opts: { user?: { id: number; role: string } | null; documentType: string; grade: string; subject: string; title: string }) {
+  const settings = await getPreviewSettings();
+  const isAdmin = opts.user?.role === "admin";
+  if (isAdmin && settings.adminFullPreview) return { content: fullContent, preview: { isPreview: false, percent: 100, lockedWords: 0, totalWords: fullContent.split(/\s+/).filter(Boolean).length, shownWords: fullContent.split(/\s+/).filter(Boolean).length, lockMessage: settings.lockMessage }, documentToken: null as string | null, source: undefined as string | undefined };
+  const token = await storeGeneratedDocumentToken({ userId: opts.user?.id, documentType: opts.documentType, grade: opts.grade, subject: opts.subject, title: opts.title, content: fullContent });
+  const truncated = truncatePreview(fullContent, settings.previewPercent, settings.lockMessage);
+  return { content: truncated.content, preview: { isPreview: truncated.isPreview, percent: truncated.percent, lockedWords: truncated.lockedWords, totalWords: truncated.totalWords, shownWords: truncated.shownWords, lockMessage: settings.lockMessage }, documentToken: token, source: undefined as string | undefined };
+}
+
 
 export const appRouter = router({
     // if you need to use socket.io, read and register route in server/_core/index.ts, all api should start with '/api/' so that the gateway can route correctly
@@ -50,6 +63,7 @@ export const appRouter = router({
       cardColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
     })).mutation(({ input }) => saveSiteAppearance(input)),
     dashboardCards: publicProcedure.query(async () => await getDashboardCardSettings()),
+    previewSettings: publicProcedure.query(async () => await getPreviewSettings()),
     updateDashboardCards: adminProcedure.input(z.object({
       animation: z.boolean(),
       speed: z.enum(["slow", "normal", "fast"]),
@@ -78,6 +92,59 @@ export const appRouter = router({
     }),
   }),
 
+
+  adminNotes: router({
+    list: adminProcedure.query(() => listUploadedNotes()),
+    features: adminProcedure.query(() => UPLOAD_FEATURES_50),
+    settings: adminProcedure.query(() => getPreviewSettings()),
+    updateSettings: adminProcedure.input(z.object({
+      previewPercent: z.number().min(10).max(100),
+      lockMessage: z.string().min(1).max(500),
+      adminFullPreview: z.boolean(),
+      defaultNotesMode: z.enum(["original", "modified"]),
+    })).mutation(({ input }) => savePreviewSettings(normalizePreviewSettings(input))),
+    upload: adminProcedure.input(z.object({
+      fileName: z.string().min(1).max(255), mimeType: z.string().max(120).default(""),
+      dataBase64: z.string().min(10).max(28_000_000), sizeBytes: z.number().int().positive().max(20 * 1024 * 1024),
+      rightsConfirmed: z.literal(true),
+      grade: z.string().max(20).optional(), subject: z.string().max(120).optional(), term: z.string().max(20).optional(),
+      mode: z.enum(["original", "modified"]).optional(),
+    })).mutation(async ({ input, ctx }) => {
+      const buffer = Buffer.from(input.dataBase64, "base64");
+      if (buffer.length !== input.sizeBytes) throw new Error("The uploaded file is invalid or incomplete. Please try again.");
+      const extracted = await extractUploadedNotesText({ fileName: input.fileName, mimeType: input.mimeType, buffer });
+      if (extracted.text.trim().split(/\s+/).length < 50) throw new Error("Very little readable text was found in this file. Scanned/image-only PDFs need OCR first; try a text PDF, Word, ZIP, TXT or MD file.");
+      const detected = detectNotesMetadata(input.fileName, extracted.text);
+      const settings = await getPreviewSettings();
+      const grade = input.grade?.trim() || detected.grade;
+      const subject = input.subject?.trim() || detected.subject;
+      const term = input.term?.trim() || detected.term;
+      const quality = contentQuality(extracted.text);
+      const created = await createUploadedNote({
+        title: input.fileName.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim() || "Uploaded notes",
+        fileName: input.fileName, format: extracted.format, level: detected.level, grade, subject, term,
+        mode: input.mode ?? settings.defaultNotesMode, rightsConfirmed: true, content: extracted.text,
+        wordCount: quality.words, qualityScore: quality.score, uploadedBy: ctx.user.id,
+      });
+      return { ...created, detected };
+    }),
+    update: adminProcedure.input(z.object({
+      id: z.number().int().positive(), title: z.string().min(1).max(255).optional(),
+      grade: z.string().max(20).optional(), level: z.string().max(40).optional(),
+      subject: z.string().max(120).optional(), term: z.string().max(20).optional(),
+      mode: z.enum(["original", "modified"]).optional(), enabled: z.boolean().optional(),
+    })).mutation(({ input }) => updateUploadedNote(input.id, input)),
+    remove: adminProcedure.input(z.object({ id: z.number().int().positive() })).mutation(({ input }) => deleteUploadedNote(input.id)),
+    preview: adminProcedure.input(z.object({ id: z.number().int().positive(), mode: z.enum(["original", "modified"]).optional() })).query(async ({ input }) => {
+      const note = await getUploadedNote(input.id);
+      if (!note) throw new Error("Uploaded notes not found.");
+      const mode = input.mode ?? note.mode;
+      const args = { content: note.content, grade: note.grade, subject: note.subject, term: note.term, level: note.level, title: note.title };
+      const content = mode === "original" ? rebrandUploadedNotes(args) : modifyUploadedNotes(args);
+      return { content, title: note.title, grade: note.grade, subject: note.subject, term: note.term, mode };
+    }),
+  }),
+
   wallet: router({
     summary: protectedProcedure.query(({ ctx }) => getTeacherWalletDashboard(ctx.user.id)),
   }),
@@ -101,9 +168,15 @@ export const appRouter = router({
   }),
 
   generation: router({
-    providerStatus: publicProcedure.query(() => ({
-      ...getAIProviderStatus(),
+    providerStatus: publicProcedure.query(async () => ({
+      ...getAIProviderStatus(await getAiPolishSettings()),
     })),
+    aiSettings: adminProcedure.query(() => getAiPolishSettings()),
+    updateAiSettings: adminProcedure.input(z.object({
+      polishEnabled: z.boolean(),
+      polishProvider: z.string().min(1).max(60),
+      fallbackEnabled: z.boolean(),
+    })).mutation(({ input }) => saveAiPolishSettings(input)),
     extractTextbookToc: publicProcedure
       .input(z.object({
         bookTitle: z.string().max(240).optional(),
@@ -126,7 +199,11 @@ export const appRouter = router({
         school: z.string().max(160).optional(),
         additionalInstructions: z.string().max(20000).optional(),
       }))
-      .mutation(({ input }) => generateAutomaticScheme(input)),
+      .mutation(async ({ input, ctx }) => {
+        const result = generateAutomaticScheme(input);
+        const gated = await gatePreview(result.content, { user: ctx.user, documentType: input.docType, grade: input.grade, subject: input.subject, title: `${input.docType} - ${input.grade} - ${input.subject}` });
+        return { ...result, content: gated.content, preview: gated.preview, documentToken: gated.documentToken };
+      }),
     generate: publicProcedure
       .input(z.object({
         level: z.string().min(1).max(50),
@@ -140,7 +217,21 @@ export const appRouter = router({
         school: z.string().max(160).optional(),
         additionalInstructions: z.string().max(20000).optional(),
       }))
-      .mutation(({ input }) => generateQualityTeachingDocument(input)),
+      .mutation(async ({ input, ctx }) => {
+        if (/lesson notes/i.test(input.docType)) {
+          const uploaded = await findUploadedNotesForGeneration(input.grade, input.subject, input.term);
+          if (uploaded) {
+            const args = { content: uploaded.content, grade: input.grade, subject: input.subject, term: input.term, level: input.level, title: uploaded.title };
+            const full = uploaded.mode === "original" ? rebrandUploadedNotes(args) : modifyUploadedNotes(args);
+            const gated = await gatePreview(full, { user: ctx.user, documentType: input.docType, grade: input.grade, subject: input.subject, title: `${input.docType} - ${input.grade} - ${input.subject}` });
+            return { content: gated.content, provider: uploaded.mode === "original" ? "BRITECH Uploaded Notes (Original)" : "BRITECH Uploaded Notes (Modified)", model: "admin-upload", preview: gated.preview, documentToken: gated.documentToken, source: "uploaded-notes",
+              quality: { score: uploaded.qualityScore ?? 90, passed: 1, total: 1, repaired: false, checks: [{ label: "Admin-uploaded notes", passed: true, detail: `${uploaded.grade} ${uploaded.subject} ${uploaded.term || ""} · ${uploaded.mode} mode` }], note: "Admin-uploaded notes matched this grade and learning area." } };
+          }
+        }
+        const result = await generateQualityTeachingDocument(input);
+        const gated = await gatePreview(result.content, { user: ctx.user, documentType: input.docType, grade: input.grade, subject: input.subject, title: `${input.docType} - ${input.grade} - ${input.subject}` });
+        return { ...result, content: gated.content, preview: gated.preview, documentToken: gated.documentToken };
+      }),
   }),
 
   documents: router({
@@ -163,11 +254,13 @@ export const appRouter = router({
     price: publicProcedure.input(z.object({ documentType: z.string().min(1).max(100) })).query(({ input }) => getPricingForDocument(input.documentType)),
     listPrices: adminProcedure.query(() => listDocumentPrices()),
     configuration: publicProcedure.query(() => getMpesaConfigurationStatus()),
-    initiate: protectedProcedure.input(z.object({ documentType: z.string().min(1).max(100), level: z.string().min(1).max(40), grade: z.string().min(1).max(20), pathway: z.string().max(50).optional(), subject: z.string().min(1).max(100), title: z.string().min(1).max(255), content: z.string().min(1), phoneNumber: z.string().min(9).max(20) })).mutation(async ({ input, ctx }) => {
+    initiate: protectedProcedure.input(z.object({ documentType: z.string().min(1).max(100), level: z.string().min(1).max(40), grade: z.string().min(1).max(20), pathway: z.string().max(50).optional(), subject: z.string().min(1).max(100), title: z.string().min(1).max(255), content: z.string().min(1), documentToken: z.string().max(200).optional(), phoneNumber: z.string().min(9).max(20) })).mutation(async ({ input, ctx }) => {
       if (!ctx.user.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ctx.user.email)) throw new Error("Add a valid email address to your teacher account before paying. Your receipt will be sent there.");
       const configuredPrice = await getPricingForDocument(input.documentType);
       if (!configuredPrice?.isActive) throw new Error("This document type is not currently available for purchase.");
-      const purchase = await createDocumentPurchase({ ...input, userId: ctx.user?.id, amountKes: configuredPrice.amountKes });
+      let fullContent = input.content;
+      if (input.documentToken) { const stored = await getGeneratedDocumentByToken(input.documentToken); if (stored?.content) fullContent = stored.content; }
+      const purchase = await createDocumentPurchase({ ...input, content: fullContent, userId: ctx.user?.id, amountKes: configuredPrice.amountKes });
       try {
         const stk = await initiateTillStkPush({ purchaseId: purchase.purchaseId, amountKes: configuredPrice.amountKes, phoneNumber: input.phoneNumber });
         await attachPurchaseCheckout(purchase.purchaseId, stk.CheckoutRequestID!, stk.MerchantRequestID);
@@ -197,9 +290,12 @@ export const appRouter = router({
       grade: z.string().max(20).optional(),
       subject: z.string().max(100).optional(),
       content: z.string().min(1).max(400000),
+      documentToken: z.string().max(200).optional(),
     })).mutation(async ({ input, ctx }) => {
       if (ctx.user.role !== "admin") throw new Error("Admin free download is available to administrators only.");
-      const pdf = await createPdfBufferWithPhotos(purchasedDocumentPdfOptions({ documentType: input.documentType, title: input.title, grade: input.grade, subject: input.subject, content: input.content }));
+      let fullContent = input.content;
+      if (input.documentToken) { const stored = await getGeneratedDocumentByToken(input.documentToken); if (stored?.content) fullContent = stored.content; }
+      const pdf = await createPdfBufferWithPhotos(purchasedDocumentPdfOptions({ documentType: input.documentType, title: input.title, grade: input.grade, subject: input.subject, content: fullContent }));
       return { fileName: safePdfFileName(input.title), contentBase64: pdf.toString("base64"), mimeType: "application/pdf" as const, adminFree: true as const };
     }),
     downloadReceiptPdf: publicProcedure.input(z.object({ purchaseId: z.number().int().positive(), checkoutRequestId: z.string().min(10).max(120) })).mutation(async ({ input }) => {
