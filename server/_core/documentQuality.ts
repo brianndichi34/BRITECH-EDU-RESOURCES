@@ -110,11 +110,11 @@ function inspectDocument(input: TeachingDocumentInput, content: string): Quality
   } else if (type.includes("lesson notes")) {
     // Student notes: copyable learner format, no teacher-only sections.
     checks.push(
-      { label: "Student notes cover and strands", passed: /complete notes — by britech/.test(text) && /strands covered/.test(text) && /strand 1:/.test(text), detail: "BY BRITECH cover, STRANDS COVERED checklist, numbered strands" },
-      { label: "Copyable bullet notes", passed: /meaning \/ definition/.test(text) && (content.match(/^\s*- /gm)?.length ?? 0) >= 10, detail: "Short bullet points learners can copy" },
-      { label: "Vocabulary and examples", passed: /vocabulary/.test(text) && /example/.test(text), detail: "Key terms and examples" },
+      { label: "Student notes cover and strands", passed: /complete notes — by britech/.test(text) && /strands covered/.test(text) && /strand 1[-:]/.test(text), detail: "BY BRITECH cover, STRANDS COVERED checklist, numbered strands" },
+      { label: "Copyable bullet notes", passed: /detailed notes — read and copy/.test(text) && (content.match(/^\s*- /gm)?.length ?? 0) >= 20, detail: "Detailed bullet points learners can copy" },
+      { label: "Key words and highlighted key points", passed: /key words to remember/.test(text) && (content.match(/==/g)?.length ?? 0) >= 6 && !/\| word \/ phrase \|/.test(text) && !/## glossary/.test(text), detail: "Key words inside the notes with meanings, key points highlighted, no vocabulary/glossary tables" },
       { label: "Coloured figure with memory hook", passed: /data:image\/svg\+xml|commons\.wikimedia\.org/.test(text) && /remember:/.test(text), detail: "Labelled diagram/photo with caption" },
-      { label: "Check yourself and assignment", passed: /check yourself/.test(text) && /assignment/.test(text) && /revision questions/.test(text) && /glossary/.test(text), detail: "Q&A, strand assignment, revision and glossary" },
+      { label: "Check yourself and assignment", passed: /check yourself/.test(text) && /assignment/.test(text) && /revision questions/.test(text) && /exam tips/.test(text), detail: "Q&A, strand assignment, revision and exam tips" },
       { label: "No teacher-only sections", passed: !/specific learning outcomes|core competencies|organisation of learning|teacher activity|assessment approaches|scheme-linked lesson coverage|answer guide for the teacher/.test(text), detail: "Written for learners, not a lesson plan" },
     );
   } else if (type.includes("record of work")) {
@@ -131,7 +131,7 @@ function criticalFailures(input: TeachingDocumentInput, checks: QualityCheck[]) 
   if (!type.includes("lesson notes")) required.push("Assessment evidence");
   if (type.includes("scheme")) required.push("Week and lesson allocation", "Exact ten-column scheme layout", "Standard lesson objective wording", "Blank teacher remarks");
   if (type.includes("lesson plan")) required.push("Timed lesson sequence", "Success criteria");
-  if (type.includes("lesson notes")) required.push("Student notes cover and strands", "Copyable bullet notes", "Vocabulary and examples", "Check yourself and assignment", "No teacher-only sections");
+  if (type.includes("lesson notes")) required.push("Student notes cover and strands", "Copyable bullet notes", "Key words and highlighted key points", "Check yourself and assignment", "No teacher-only sections");
   if (type.includes("record of work")) required.push("Implementation record table");
   return checks.filter(c => required.includes(c.label) && !c.passed);
 }

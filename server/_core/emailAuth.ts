@@ -6,6 +6,7 @@ import { COOKIE_NAME } from "@shared/const";
 import { getUserByEmail, getUserByPhone, getUserByOpenId, getUserByResetTokenHash, createEmailUser, setTemporaryPassword, setPasswordResetToken, setAccountPassword, promoteUserToAdmin } from "../db";
 import { sdk } from "./sdk";
 import { getSessionCookieOptions } from "./cookies";
+import { isAllowlistedAdminEmail } from "./adminAllowlist";
 
 const scrypt = promisify(scryptCallback);
 const TEMP_PASSWORD_TTL_MS = 15 * 60 * 1000;
@@ -137,6 +138,8 @@ function normalizeKenyanPhone(value: unknown): string {
 }
 
 function configuredAdminEmail(): string {
+  // Back-compat helper; allowlist checks use BRITECH_ADMIN_EMAILS
+  // (comma-separated) and/or BRITECH_ADMIN_EMAIL via adminAllowlist.
   return (process.env.BRITECH_ADMIN_EMAIL ?? "").trim().toLowerCase();
 }
 
@@ -190,13 +193,17 @@ export async function requestTemporaryPassword(emailInput: unknown, roleInput: u
   if (!EMAIL_RE.test(email)) throw new Error("Enter a valid email address.");
 
   let existing = await getUserByEmail(email);
-  const adminEmail = configuredAdminEmail();
-  if (role === "admin") {
-    if (!adminEmail || email !== adminEmail) {
-      throw new Error("This email is not authorized for administrator access.");
-    }
-    // Bootstrap exactly one owner account from the server-side allowlist.
-    // The email address is never accepted from an untrusted client as an admin grant.
+  const allowlisted = isAllowlistedAdminEmail(email);
+  if (role === "admin" && !allowlisted && existing?.role !== "admin") {
+    throw new Error("This email is not authorized for administrator access.");
+  }
+  if (allowlisted) {
+    // Owner bootstrap from the server-side allowlist (BRITECH_ADMIN_EMAILS /
+    // BRITECH_ADMIN_EMAIL). The temporary password is emailed to this
+    // address, so completing sign-in proves inbox ownership. This runs
+    // whichever tab the owner used — previously promotion only happened
+    // via the Administrator tab, leaving Google/teacher-tab owners as
+    // role "user" with no admin free-download toggle.
     if (!existing) {
       existing = await createEmailUser(email, email.split("@")[0], "admin");
     } else if (existing.role !== "admin") {
@@ -206,6 +213,7 @@ export async function requestTemporaryPassword(emailInput: unknown, roleInput: u
   } else if (!existing) {
     existing = await createEmailUser(email, email.split("@")[0], "user");
   }
+  void configuredAdminEmail;
   const user = existing;
   if (!user) throw new Error("Unable to create the account.");
   if (role === "admin" && user.role !== "admin") throw new Error("This account is not an administrator.");
@@ -308,12 +316,22 @@ export async function loginWithTemporaryPassword(req: Request, res: Response, em
   const email = normalizeEmail(emailInput);
   const password = typeof passwordInput === "string" ? passwordInput : "";
   const role: Role = roleInput === "admin" ? "admin" : "user";
-  const user = await getUserByEmail(email);
+  let user = await getUserByEmail(email);
   const valid = Boolean(user?.passwordHash && (!user.passwordExpiresAt || user.passwordExpiresAt.getTime() > Date.now()) && await verifyPassword(password, user.passwordHash));
-  if (!valid || (role === "admin" ? user?.role !== "admin" : user?.role === "admin")) {
+  if (!valid || !user) {
     return res.status(401).json({ error: "Invalid or expired temporary password." });
   }
-  const token = await sdk.createSessionToken(user!.openId, { name: user!.name ?? email });
+  // Password was emailed to this inbox: ownership proven. Promote
+  // allowlisted owners whichever tab they signed in through, and never
+  // reject an admin for using the teacher tab.
+  if (isAllowlistedAdminEmail(email) && user.role !== "admin") {
+    await promoteUserToAdmin(user.id);
+    user = await getUserByEmail(email) ?? user;
+  }
+  if (role === "admin" && user.role !== "admin") {
+    return res.status(401).json({ error: "This account is not an administrator." });
+  }
+  const token = await sdk.createSessionToken(user.openId, { name: user.name ?? email });
   res.cookie(COOKIE_NAME, token, getSessionCookieOptions(req));
-  return res.json({ ok: true, mustChangePassword: Boolean(user!.mustChangePassword) });
+  return res.json({ ok: true, mustChangePassword: Boolean(user.mustChangePassword), role: user.role });
 }

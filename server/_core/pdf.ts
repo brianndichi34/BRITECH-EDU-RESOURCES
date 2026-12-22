@@ -87,7 +87,7 @@ function pdfText(value: string): string {
   return ascii(value).replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
 }
 function cleanMarkup(value: string): string {
-  return ascii(value).replace(/\*\*/g, "").replace(/(^|\s)\*(\S[^*]*\S)\*/g, "$1$2").replace(/`/g, "")
+  return ascii(value).replace(/==/g, "").replace(/\*\*/g, "").replace(/(^|\s)\*(\S[^*]*\S)\*/g, "$1$2").replace(/`/g, "")
     .replace(/\[(.*?)\]\([^)]*\)/g, "$1").replace(/<br\s*\/?>/gi, " ").trim();
 }
 function wrap(value: string, maxChars: number): string[] {
@@ -109,9 +109,26 @@ function wrap(value: string, maxChars: number): string[] {
   if (line) lines.push(line);
   return lines.length ? lines : [""];
 }
+export type PdfInlineSegment = { text: string; bold?: boolean; italic?: boolean; highlight?: boolean };
+
+/** Parse ==highlight==, **bold** and *italic* (highlight may wrap bold). */
+export function parsePdfInlineSegments(value: string): PdfInlineSegment[] {
+  const segments: PdfInlineSegment[] = [];
+  const walk = (text: string, bold: boolean, italic: boolean, highlight: boolean) => {
+    for (const part of text.split(/(==.+?==|\*\*[^*]+\*\*|\*[^*]+\*)/g).filter(Boolean)) {
+      if (/^==.+==$/s.test(part)) walk(part.slice(2, -2), bold, italic, true);
+      else if (/^\*\*[^*]+\*\*$/.test(part)) segments.push({ text: ascii(part.slice(2, -2)), bold: true, italic, highlight: highlight || undefined });
+      else if (/^\*[^*]+\*$/.test(part)) segments.push({ text: ascii(part.slice(1, -1)), bold, italic: true, highlight: highlight || undefined });
+      else segments.push({ text: ascii(part), bold: bold || undefined, italic: italic || undefined, highlight: highlight || undefined });
+    }
+  };
+  walk(value.replace(/<br\s*\/?>/gi, " "), false, false, false);
+  return segments.filter(segment => segment.text.length > 0);
+}
+
 type Block =
   | { type: "heading"; text: string; level: number }
-  | { type: "paragraph"; text: string; bullet?: boolean; boldPrefix?: string }
+  | { type: "paragraph"; text: string; bullet?: boolean; boldPrefix?: string; segments?: PdfInlineSegment[] }
   | { type: "figure"; alt: string; src: string }
   | { type: "table"; rows: string[][] };
 
@@ -146,6 +163,7 @@ function parseBlocks(content: string): Block[] {
       text: cleanMarkup(boldLead ? boldLead[2] : rawText),
       bullet: !!bullet,
       boldPrefix: boldLead ? cleanMarkup(boldLead[1]) : undefined,
+      segments: parsePdfInlineSegments(rawText),
     });
   }
   flushTable();
@@ -351,6 +369,43 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
     const tx = align === "center" ? x - estimated / 2 : x;
     commands.push(colour + " rg", "BT", (bold ? "/F2 " : "/F1 ") + size + " Tf", tx.toFixed(1) + " " + yy.toFixed(1) + " Td", "(" + pdfText(value) + ") Tj", "ET");
   };
+  /** Draw wrapped inline segments, painting yellow highlight behind key points. */
+  const drawSegmentParagraph = (segments: PdfInlineSegment[], marker: string, size: number, lineHeight: number, maxChars: number, colour: string, continuationIndent = 0) => {
+    type Word = { text: string; bold?: boolean; highlight?: boolean };
+    const words: Word[] = [];
+    if (marker) words.push({ text: marker.trim(), bold: false });
+    for (const segment of segments) {
+      for (const word of segment.text.split(/\s+/).filter(Boolean)) words.push({ text: word, bold: segment.bold, highlight: segment.highlight });
+    }
+    const lines: Word[][] = [];
+    let current: Word[] = [];
+    let currentLength = 0;
+    for (const word of words) {
+      const extra = (current.length ? 1 : 0) + word.text.length;
+      if (current.length && currentLength + extra > maxChars) { lines.push(current); current = [word]; currentLength = word.text.length; }
+      else { current.push(word); currentLength += extra; }
+    }
+    if (current.length) lines.push(current);
+    lines.forEach((lineWords, lineIndex) => {
+      if (y - lineHeight < bottomLimit) newPage();
+      let x = margin + (lineIndex > 0 ? continuationIndent : 0);
+      // Group consecutive words of the same style into one text run so
+      // phrases stay intact in the PDF text layer.
+      const runs: Array<{ text: string; bold?: boolean; highlight?: boolean }> = [];
+      for (const word of lineWords) {
+        const last = runs[runs.length - 1];
+        if (last && Boolean(last.bold) === Boolean(word.bold) && Boolean(last.highlight) === Boolean(word.highlight)) last.text += " " + word.text;
+        else runs.push({ ...word });
+      }
+      for (const run of runs) {
+        const width = ascii(run.text).length * size * (run.bold ? 0.58 : 0.52);
+        if (run.highlight) commands.push("0.99 0.88 0.28 rg", (x - 1).toFixed(1) + " " + (y - 3).toFixed(1) + " " + (width + 2).toFixed(1) + " " + (size + 5).toFixed(1) + " re f");
+        drawText(run.text, x, y, size, Boolean(run.bold), colour);
+        x += width + size * 0.52;
+      }
+      y -= lineHeight;
+    });
+  };
   const drawNotesCover = () => {
     if (!notesParsed) return;
     const cover = notesParsed.cover;
@@ -537,31 +592,19 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
         continue;
       }
       if (isNotes) {
-        const size = 10.5;
-        const prefix = block.boldPrefix ? block.boldPrefix + " " : "";
-        const marker = block.bullet ? "- " : "";
-        const lines = wrap(marker + prefix + block.text, 86);
-        lines.forEach((line, index) => {
-          if (y - 14 < bottomLimit) newPage();
-          if (index === 0 && block.boldPrefix) {
-            drawText(marker + block.boldPrefix, margin, y, size, true, "0.07 0.07 0.07");
-            const rest = line.slice((marker + block.boldPrefix).length).trimStart();
-            if (rest) drawText(rest, margin + ascii(marker + block.boldPrefix).length * size * 0.52 + 6, y, size, false, "0.12 0.16 0.21");
-          } else {
-            drawText(line, margin + (block.bullet && index > 0 ? 14 : 0), y, size, false, "0.12 0.16 0.21");
-          }
-          y -= 14.5;
-        });
+        drawSegmentParagraph(block.segments ?? parsePdfInlineSegments(block.text), block.bullet ? "- " : "", 10.5, 14.5, 86, "0.12 0.16 0.21", block.bullet ? 14 : 0);
         y -= 4;
         continue;
       }
-      const lines = wrap(text, landscape ? 128 : 88);
-      for (const line of lines) {
-        if (y - 12 < bottomLimit) newPage();
-        const centered = options.variant === "scheme" && line.length > 0 && line.toUpperCase() === line;
-        const textX = centered ? Math.max(margin, (pageWidth - line.length * 8.3 * 0.52) / 2) : margin;
-        commands.push(options.variant === "receipt" ? "0.20 0.27 0.34 rg" : "0.12 0.16 0.21 rg", "BT", "/F1 8.3 Tf", textX + " " + y + " Td", "(" + pdfText(line) + ") Tj", "ET");
-        y -= 12;
+      if (options.variant === "scheme" && text.length > 0 && text.toUpperCase() === text && !block.segments?.some(segment => segment.highlight)) {
+        for (const line of wrap(text, landscape ? 128 : 88)) {
+          if (y - 12 < bottomLimit) newPage();
+          const textX = Math.max(margin, (pageWidth - line.length * 8.3 * 0.52) / 2);
+          commands.push("0.12 0.16 0.21 rg", "BT", "/F1 8.3 Tf", textX + " " + y + " Td", "(" + pdfText(line) + ") Tj", "ET");
+          y -= 12;
+        }
+      } else {
+        drawSegmentParagraph(block.segments ?? parsePdfInlineSegments(block.text), block.bullet ? "- " : "", 8.3, 12, landscape ? 128 : 88, options.variant === "receipt" ? "0.20 0.27 0.34" : "0.12 0.16 0.21");
       }
       y -= 3;
       continue;
