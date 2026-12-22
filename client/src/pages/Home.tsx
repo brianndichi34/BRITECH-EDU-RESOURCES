@@ -12,6 +12,7 @@ import { primarySeniorTextbookCatalog } from "@shared/textbookCatalog";
 import { juniorTextbookCatalog } from "@shared/juniorTextbookCatalog";
 import { dashboardCardAnimationDuration, dashboardCardContainerClass, normalizeDashboardCardSettings } from "@shared/dashboardCards";
 import { truncatePreview, normalizePreviewSettings } from "@shared/uploadedNotes";
+import { USER_SETTINGS_KEY, DEFAULT_USER_SETTINGS, normalizeUserSettings, mergeUserSettings, settingsFromLocalStorage, type UserSettings } from "@shared/userSettings";
 import { GENERATION_MODES, generationModeLabel, normalizeGenerationMode, type GenerationMode } from "@shared/aiPolish";
 import { doubleLessonOptions, doubleLessonsPlanningText, doubleLessonsSummary, normalizeDoubleLessons, toggleDoubleLesson } from "@shared/doubleLessons";
 import { parseSchemeCellSegments, parseSchemePreview, sanitizeGeneratedContent, schemeCompleteness, schemeRowStats, showTextbookPagesFromInstructions, stripTextbookPageCitations } from "@shared/schemeContent";
@@ -849,6 +850,91 @@ export default function Home() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [accountMessage, setAccountMessage] = useState("");
   const cloudDocuments = trpc.documents.list.useQuery(undefined, { enabled: Boolean(user), staleTime: 15000 });
+  // ---- Saved settings: account (next login, any device / installed app) + this device ----
+  const userSettingsQuery = trpc.userSettings.get.useQuery(undefined, { enabled: Boolean(user), staleTime: 30000, retry: 1 });
+  const saveUserSettingsMutation = trpc.userSettings.save.useMutation();
+  const resetUserSettingsMutation = trpc.userSettings.reset.useMutation();
+  const [settingsSavedAt, setSettingsSavedAt] = useState<string | null>(null);
+  const [settingsSyncState, setSettingsSyncState] = useState<"idle"|"saving"|"saved"|"offline">("idle");
+  const settingsHydratedFor = useRef<number | null>(null);
+  const applyUserSettings = (raw: unknown) => {
+    const v = normalizeUserSettings(raw);
+    if (v.level in gradeOptions) setLevel(v.level as Level);
+    setGrade(v.grade); if (v.pathway in pathwaySubjects) setPathway(v.pathway as Pathway);
+    setPathwayConfirmed(v.pathwayConfirmed); setSubject(v.subject);
+    setSelectedLearningAreas(v.selectedLearningAreas.length ? v.selectedLearningAreas : [v.subject]);
+    setGenerationModeChoice(v.generationMode); setShowTextbookPages(v.showTextbookPages);
+    try { localStorage.setItem(SHOW_TEXTBOOK_PAGES_STORAGE_KEY, v.showTextbookPages ? "on" : "off"); } catch {}
+    if (user?.role === "admin") toggleAdminFreeDownload(v.adminFreeDownload);
+    setTerm(v.term); setAcademicYear(v.academicYear); setWeeks(v.weeks); setLessonsPerWeek(v.lessonsPerWeek);
+    setLessonDuration(v.lessonDuration); setDoubleLessons(normalizeDoubleLessons(v.doubleLessons, v.lessonsPerWeek));
+    setSelectedTextbooks(v.selectedTextbooks); setTextbookPages(v.textbookPages); setAdditionalTextbooks(v.additionalTextbooks); setTextbookTocText(v.textbookTocText);
+    setTeacher(v.teacher); setSchool(v.school); setDocType(v.docType); setSelectedDocumentTypes(v.selectedDocumentTypes);
+    setFavoriteTypes(v.favoriteTypes); setFavoritesOnly(v.favoritesOnly); setPreviewScale(v.previewScale); setPreviewExpanded(v.previewExpanded);
+    setStrand(v.strand); setSubStrand(v.subStrand); setSelectedStrands(v.selectedStrands); setSelectedSubStrands(v.selectedSubStrands);
+    setAutomaticTermCoverage(v.automaticTermCoverage); setStartWeek(v.startWeek); setStartLesson(v.startLesson);
+    setLastWeek(v.lastWeek); setLastLesson(v.lastLesson); setTermStartDate(v.termStartDate); setTermEndDate(v.termEndDate);
+    setMethodology(v.methodology); setAssessmentApproach(v.assessmentApproach); setCompetencies(v.competencies); setPciValues(v.pciValues);
+    setDocumentLayout(v.documentLayout); setAdditionalInstructions(v.additionalInstructions); setCurriculumScope(v.curriculumScope);
+    setTargetEndTopic(v.targetEndTopic); setSelectedResources(v.selectedResources);
+  };
+  const currentUserSettings = (): UserSettings => normalizeUserSettings({
+    generationMode: generationModeChoice, showTextbookPages, adminFreeDownload, level, grade, subject, selectedLearningAreas,
+    pathway, pathwayConfirmed, term, academicYear, weeks, lessonsPerWeek, lessonDuration, doubleLessons,
+    selectedTextbooks, textbookPages, additionalTextbooks, textbookTocText, teacher, school, docType, selectedDocumentTypes,
+    favoriteTypes, dashboardView, previewScale, previewExpanded, favoritesOnly, strand, subStrand, selectedStrands,
+    selectedSubStrands, automaticTermCoverage, startWeek, startLesson, lastWeek, lastLesson, termStartDate, termEndDate,
+    methodology, assessmentApproach, competencies, pciValues, documentLayout, additionalInstructions, curriculumScope, targetEndTopic, selectedResources,
+  });
+  // On login: server settings apply; first login merges this device's local settings into the account.
+  useEffect(() => {
+    if (!user || userSettingsQuery.isLoading || settingsHydratedFor.current === user.id) return;
+    if (userSettingsQuery.isError) { // offline fallback: local settings
+      const local = settingsFromLocalStorage(localStorage); if (local) applyUserSettings(local);
+      settingsHydratedFor.current = user.id; setSettingsSyncState("offline"); return;
+    }
+    if (!userSettingsQuery.data) return;
+    settingsHydratedFor.current = user.id;
+    const local = settingsFromLocalStorage(localStorage);
+    if (userSettingsQuery.data.settings) {
+      const merged = mergeUserSettings(userSettingsQuery.data.settings, local);
+      applyUserSettings(merged); setSettingsSavedAt(userSettingsQuery.data.updatedAt); setSettingsSyncState("saved");
+      try { localStorage.setItem(USER_SETTINGS_KEY, JSON.stringify(merged)); } catch {}
+    } else if (local) {
+      applyUserSettings(local);
+      void saveUserSettingsMutation.mutateAsync({ settings: local as unknown as Record<string, unknown>, mergeLocal: local as unknown as Record<string, unknown> })
+        .then(r => { setSettingsSavedAt(r.updatedAt); setSettingsSyncState("saved"); })
+        .catch(() => setSettingsSyncState("offline"));
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, userSettingsQuery.data, userSettingsQuery.isError, userSettingsQuery.isLoading]);
+  // On change (after hydration): save to this device immediately, debounce-save to account.
+  useEffect(() => {
+    if (!user || settingsHydratedFor.current !== user.id) return;
+    const settings = currentUserSettings();
+    try { localStorage.setItem(USER_SETTINGS_KEY, JSON.stringify(settings)); } catch {}
+    setSettingsSyncState("saving");
+    const timer = window.setTimeout(() => {
+      void saveUserSettingsMutation.mutateAsync({ settings: settings as unknown as Record<string, unknown> })
+        .then(r => { setSettingsSavedAt(r.updatedAt); setSettingsSyncState("saved"); })
+        .catch(() => setSettingsSyncState("offline"));
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, generationModeChoice, showTextbookPages, adminFreeDownload, level, grade, subject, selectedLearningAreas, pathway, pathwayConfirmed, term, academicYear, weeks, lessonsPerWeek, lessonDuration, doubleLessons, selectedTextbooks, textbookPages, additionalTextbooks, textbookTocText, teacher, school, docType, selectedDocumentTypes, favoriteTypes, dashboardView, previewScale, previewExpanded, favoritesOnly, strand, subStrand, selectedStrands, selectedSubStrands, automaticTermCoverage, startWeek, startLesson, lastWeek, lastLesson, termStartDate, termEndDate, methodology, assessmentApproach, competencies, pciValues, documentLayout, additionalInstructions, curriculumScope, targetEndTopic, selectedResources]);
+  const restoreDefaultSettings = async () => {
+    applyUserSettings(DEFAULT_USER_SETTINGS);
+    try { localStorage.setItem(USER_SETTINGS_KEY, JSON.stringify(DEFAULT_USER_SETTINGS)); } catch {}
+    if (user) { try { const r = await resetUserSettingsMutation.mutateAsync(); setSettingsSavedAt(r.updatedAt); setSettingsSyncState("saved"); } catch { setSettingsSyncState("offline"); } }
+    setPreferencesMessage("Settings restored to defaults.");
+  };
+  const settingsSavedIndicator = user ? (
+    <p className="settings-saved-indicator" role="status">
+      {settingsSyncState === "saving" ? "Saving settings…" : settingsSyncState === "offline" ? "Settings saved on this device (offline — will sync to your account when online)" : settingsSavedAt ? `Settings saved ✓ Last saved ${new Date(settingsSavedAt).toLocaleString()}` : "Settings will be saved to your account for next login"}
+      {" "}<button type="button" onClick={() => void restoreDefaultSettings()}>Restore defaults</button>
+    </p>) : (
+    <p className="settings-saved-indicator" role="status">Sign in to save your settings for easy access at next login. <button type="button" onClick={() => void restoreDefaultSettings()}>Restore defaults</button></p>);
+
   const saveCloudDocument = trpc.documents.save.useMutation();
   const deleteCloudDocument = trpc.documents.delete.useMutation({ onSuccess: () => cloudDocuments.refetch() });
   // Every generated resource gets its own typed library entry immediately.
@@ -1763,7 +1849,7 @@ body{font:14px Arial,Helvetica,sans-serif;color:#17324d;background:#edf3fb;margi
         <div className="rail-divider" />
         <div className="rail-label">YOUR WORKSPACE</div>
         <button className="rail-link" onClick={() => setDashboardView("schemes")}><LayoutDashboard size={16} /> My documents <span>{recentDocuments.length}</span></button><button className="rail-link" onClick={() => setDashboardView("wallet")}><WalletCards size={16} /> Wallet & referrals</button><button className="rail-link" onClick={() => setDashboardView("resources")}><BookOpen size={16} /> Official curriculum links</button>
-        <button className="rail-link" onClick={savePreferences}><ClipboardCheck size={16} /> Save preferences</button><button className="rail-link" onClick={applyPreferences}><RefreshCw size={16} /> Apply saved preferences</button>{preferencesMessage && <p className="preferences-message" role="status">{preferencesMessage}</p>}
+        <button className="rail-link" onClick={savePreferences}><ClipboardCheck size={16} /> Save preferences</button><button className="rail-link" onClick={applyPreferences}><RefreshCw size={16} /> Apply saved preferences</button>{preferencesMessage && <p className="preferences-message" role="status">{preferencesMessage}</p>}{settingsSavedIndicator}
         <div className="sidebar-bottom"><div className="help-card"><CircleHelp size={18} /><div><strong>Need a hand?</strong><p>Our document team can help you get started.</p><a href="mailto:hello@britechedu.co.ke">Talk to us <ArrowRight size={13} /></a><p className="shortcut-help">Shortcuts: Ctrl/⌘+S save draft · Ctrl/⌘+Enter generate (step 4)</p></div></div><div className="rail-footer"><ShieldCheck size={14} /> Built for Kenya's CBE curriculum</div></div>
       </aside>
       <main className="main-content">
