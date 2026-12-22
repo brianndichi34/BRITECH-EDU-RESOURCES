@@ -1,5 +1,50 @@
 import { sanitizeGeneratedContent } from "../../shared/schemeContent";
-export type PdfOptions = { title: string; subtitle?: string; content: string; orientation?: "portrait" | "landscape"; variant?: "standard" | "receipt" | "scheme" | "notes" };
+export type PdfPhotoImage = { data: Buffer; width: number; height: number };
+export type PdfOptions = { title: string; subtitle?: string; content: string; orientation?: "portrait" | "landscape"; variant?: "standard" | "receipt" | "scheme" | "notes"; photoImages?: Record<string, PdfPhotoImage> };
+
+/** Parse JPEG dimensions from SOF markers; null when not a JPEG. */
+export function jpegDimensions(data: Buffer): { width: number; height: number } | null {
+  if (data.length < 4 || data[0] !== 0xff || data[1] !== 0xd8) return null;
+  let offset = 2;
+  while (offset + 9 < data.length) {
+    if (data[offset] !== 0xff) return null;
+    const marker = data[offset + 1];
+    const length = data.readUInt16BE(offset + 2);
+    if (length < 2) return null;
+    if ([0xc0, 0xc1, 0xc2].includes(marker)) {
+      return { height: data.readUInt16BE(offset + 5), width: data.readUInt16BE(offset + 7) };
+    }
+    offset += 2 + length;
+  }
+  return null;
+}
+
+/**
+ * Fetch the document's Wikimedia Commons photographs (allowlisted host
+ * only) so they can be embedded as real camera photos in the PDF.
+ * Failures are skipped — the coloured photo box remains as fallback.
+ */
+export async function fetchPdfPhotoImages(content: string, fetchFn: typeof fetch = fetch): Promise<Record<string, PdfPhotoImage>> {
+  const urls = [...new Set([...content.matchAll(/https:\/\/commons\.wikimedia\.org\/[^)\s]+/g)].map(m => m[0]))].slice(0, 14);
+  const images: Record<string, PdfPhotoImage> = {};
+  await Promise.all(urls.map(async url => {
+    try {
+      const response = await fetchFn(url, { redirect: "follow", signal: AbortSignal.timeout(8000), headers: { "user-agent": "BRITECH-EDU-RESOURCES PDF exporter" } });
+      if (!response.ok) return;
+      const data = Buffer.from(await response.arrayBuffer());
+      if (data.length > 3_000_000) return;
+      const dims = jpegDimensions(data);
+      if (dims && dims.width > 0 && dims.height > 0) images[url] = { data, ...dims };
+    } catch { /* fallback box */ }
+  }));
+  return images;
+}
+
+/** PDF with real embedded photographs where they can be fetched. */
+export async function createPdfBufferWithPhotos(options: PdfOptions, fetchFn: typeof fetch = fetch): Promise<Buffer> {
+  const photoImages = options.photoImages ?? await fetchPdfPhotoImages(options.content, fetchFn);
+  return createPdfBuffer({ ...options, photoImages });
+}
 
 export type PurchaseDocumentPdfInput = {
   title: string;
@@ -313,6 +358,21 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
   const topLimit = pageHeight - 54;
   const bottomLimit = 48;
   const pages: string[][] = [];
+  const imageNames = new Map<string, string>();
+  const imageObjects: Array<{ name: string; image: PdfPhotoImage }> = [];
+  const drawPhoto = (src: string, x: number, yBottom: number, width: number, height: number): boolean => {
+    const image = options.photoImages?.[src];
+    if (!image) return false;
+    let name = imageNames.get(src);
+    if (!name) { name = "Im" + (imageObjects.length + 1); imageNames.set(src, name); imageObjects.push({ name, image }); }
+    // Cover-fit: scale to fill the box, centred (PDF clips via q/W n).
+    const scale = Math.max(width / image.width, height / image.height);
+    const drawW = image.width * scale, drawH = image.height * scale;
+    const drawX = x + (width - drawW) / 2, drawY = yBottom + (height - drawH) / 2;
+    commands.push("q", x.toFixed(1) + " " + yBottom.toFixed(1) + " " + width.toFixed(1) + " " + height.toFixed(1) + " re W n",
+      drawW.toFixed(1) + " 0 0 " + drawH.toFixed(1) + " " + drawX.toFixed(1) + " " + drawY.toFixed(1) + " cm", "/" + name + " Do", "Q");
+    return true;
+  };
   let commands: string[] = [];
   let y = topLimit;
 
@@ -451,6 +511,7 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
       const [fx, fy, fw, fh] = slots[index];
       const drawn = svgFigureCommands(figure.src, fx, fy + fh, fw, fh);
       if (drawn) commands.push(...drawn);
+      else if (drawPhoto(figure.src, fx, fy, fw, fh)) { /* real photo embedded */ }
       else {
         commands.push("0.85 0.93 0.85 rg", fx + " " + fy + " " + fw + " " + fh + " re f");
         commands.push("0.08 0.50 0.24 RG", "1.4 w", fx + " " + fy + " " + fw + " " + fh + " re S");
@@ -555,6 +616,8 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
       const drawn = svgFigureCommands(block.src, figureX, y, figureWidth, figureHeight);
       if (drawn) {
         commands.push(...drawn);
+      } else if (drawPhoto(block.src, figureX, y - figureHeight, figureWidth, figureHeight)) {
+        commands.push("0.04 0.31 0.49 RG", "1.4 w", figureX + " " + (y - figureHeight) + " " + figureWidth + " " + figureHeight + " re S");
       } else {
         // Real photo (or unsupported image): a clear coloured figure box
         // with the alt description; the caption paragraph that follows in
@@ -669,7 +732,7 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
   }
   finishPage();
 
-  const objects: string[] = [];
+  const objects: Array<string | Buffer> = [];
   objects[1] = "<< /Type /Catalog /Pages 2 0 R >>";
   objects[3] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>";
   objects[4] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>";
@@ -686,23 +749,38 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
       : ["0.55 0.61 0.67 rg", "BT", "/F1 7 Tf", margin + " 22 Td", "(" + pdfText("BY BRITECH  |  BRITECH EDU RESOURCES") + ") Tj", "ET",
          "0.55 0.61 0.67 rg", "BT", "/F1 7 Tf", (pageWidth - margin - 72) + " 22 Td", "(Page " + (index + 1) + " of " + pages.length + ") Tj", "ET"];
     const stream = [...page, ...footer].join("\n");
-    objects[pageId] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + pageWidth + " " + pageHeight + "] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents " + streamId + " 0 R >>";
+    const xobjects = imageObjects.length ? " /XObject << " + imageObjects.map((item, i) => "/" + item.name + " " + (6 + pages.length * 2 + 1 + i) + " 0 R").join(" ") + " >>" : "";
+    objects[pageId] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + pageWidth + " " + pageHeight + "] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >>" + xobjects + " >> /Contents " + streamId + " 0 R >>";
     objects[streamId] = "<< /Length " + Buffer.byteLength(stream, "ascii") + " >>\nstream\n" + stream + "\nendstream";
   });
   objects[2] = "<< /Type /Pages /Kids [" + refs.join(" ") + "] /Count " + pages.length + " >>";
   const infoId = 6 + pages.length * 2;
   objects[infoId] = "<< /Title (" + pdfText(options.title) + ") /Author (BRITECH EDU RESOURCES) /Subject (CBE teaching and learning resource) /Creator (BRITECH PDF exporter) >>";
-  let output = "%PDF-1.4\n";
+  imageObjects.forEach((item, i) => {
+    const id = infoId + 1 + i;
+    objects[id] = Buffer.concat([
+      Buffer.from("<< /Type /XObject /Subtype /Image /Width " + item.image.width + " /Height " + item.image.height + " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + item.image.data.length + " >>\nstream\n", "ascii"),
+      item.image.data,
+      Buffer.from("\nendstream", "ascii"),
+    ]);
+  });
+  const chunks: Buffer[] = [Buffer.from("%PDF-1.4\n", "ascii")];
+  let byteLength = chunks[0].length;
   const offsets = [0];
   for (let id = 1; id < objects.length; id++) {
-    offsets[id] = Buffer.byteLength(output, "ascii");
-    output += id + " 0 obj\n" + objects[id] + "\nendobj\n";
+    offsets[id] = byteLength;
+    const header = Buffer.from(id + " 0 obj\n", "ascii");
+    const body = Buffer.isBuffer(objects[id]) ? objects[id] as Buffer : Buffer.from(objects[id] as string, "ascii");
+    const footer = Buffer.from("\nendobj\n", "ascii");
+    chunks.push(header, body, footer);
+    byteLength += header.length + body.length + footer.length;
   }
-  const xref = Buffer.byteLength(output, "ascii");
-  output += "xref\n0 " + objects.length + "\n0000000000 65535 f \n";
-  for (let id = 1; id < objects.length; id++) output += String(offsets[id]).padStart(10, "0") + " 00000 n \n";
-  output += "trailer\n<< /Size " + objects.length + " /Root 1 0 R /Info " + infoId + " 0 R >>\nstartxref\n" + xref + "\n%%EOF\n";
-  return Buffer.from(output, "ascii");
+  const xref = byteLength;
+  let tail = "xref\n0 " + objects.length + "\n0000000000 65535 f \n";
+  for (let id = 1; id < objects.length; id++) tail += String(offsets[id]).padStart(10, "0") + " 00000 n \n";
+  tail += "trailer\n<< /Size " + objects.length + " /Root 1 0 R /Info " + infoId + " 0 R >>\nstartxref\n" + xref + "\n%%EOF\n";
+  chunks.push(Buffer.from(tail, "ascii"));
+  return Buffer.concat(chunks);
 }
 
 export function safePdfFileName(title: string): string {
