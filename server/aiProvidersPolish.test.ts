@@ -19,7 +19,7 @@ describe("AI providers: 11 total, engines primary, AI polish backup", () => {
     expect(status.totalProviders).toBe(11);
     expect(status.configuredCount).toBe(1);
     expect(status.provider).toContain("BRITECH Generator Engines (primary)");
-    expect(status.polishProvider).toBe("Google Gemini");
+    expect(status.polishProvider).toContain("All AI at same time");
     expect(status.providers.find(p => p.name === "Muse AI")?.configured).toBe(false);
   });
   it("Muse AI needs key + base URL + model (no fake endpoint)", () => {

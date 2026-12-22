@@ -176,6 +176,9 @@ export const appRouter = router({
       polishEnabled: z.boolean(),
       polishProvider: z.string().min(1).max(60),
       fallbackEnabled: z.boolean(),
+      polishMode: z.enum(["all", "single", "auto"]).default("all"),
+      concurrencyCap: z.number().int().min(1).max(11).default(11),
+      parallelTimeoutMs: z.number().int().min(5000).max(60000).default(25000),
     })).mutation(({ input }) => saveAiPolishSettings(input)),
     extractTextbookToc: publicProcedure
       .input(z.object({
