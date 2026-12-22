@@ -609,3 +609,92 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .britech-notes-footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid #d6c9a8;margin-top:26px;padding-top:9px;font-family:Arial,Helvetica,sans-serif;font-size:11.5px;font-weight:700;color:#57534e}
 @media(max-width:640px){.britech-notes-collage{grid-template-columns:1fr 1.4fr 1fr}.britech-notes-collage-img{height:86px}.britech-notes-collage-img:nth-child(2),.britech-notes-collage-img:nth-child(4){display:none}.britech-notes-cover-boxes{grid-template-columns:1fr}.britech-notes-inner{padding:38px 16px 14px}.britech-notes-cover{padding:24px 14px 18px}}
 @media print{.britech-notes-cover{break-after:page;page-break-after:always;box-shadow:none}.britech-notes-inner{border:0;overflow:visible}.britech-notes-substrand,.britech-notes-lettered,.britech-notes-strand{break-after:avoid-page}}
+
+.britech-key-highlight,.ai-document-preview mark{background:#fde047;color:#111;padding:0 3px;border-radius:3px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+@media print{.britech-key-highlight,.ai-document-preview mark{background:#fde047!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+
+/* Bold colourful dashboard cards — admin-controlled theme/animation.
+   Settings come from site_settings via trpc.appearance.dashboardCards;
+   container classes: cards-theme-* / cards-animated|cards-static /
+   cards-speed-*, duration via --card-anim-duration. */
+.quick-actions .dash-card{position:relative;overflow:hidden;border:2px solid transparent;border-left:6px solid var(--card-accent,#1264b2);background:linear-gradient(#fff,#fff) padding-box,linear-gradient(120deg,var(--card-a,#1264b2),var(--card-b,#0ea5a4),var(--card-a,#1264b2)) border-box;background-size:auto,220% 220%;padding:14px 13px;border-radius:13px;box-shadow:0 10px 24px rgba(20,55,95,.08)}
+.quick-actions .dash-card strong{font-size:13px;font-weight:900;letter-spacing:.01em;color:var(--card-accent,#1264b2)}
+.quick-actions .dash-card small{font-size:10px;color:#5b6b64;font-weight:600}
+.quick-actions .dash-card>svg{color:var(--card-accent,#1264b2);stroke-width:2.6}
+.quick-actions .dash-card .quick-icon{width:38px;height:38px;border-radius:10px;color:#fff;background:linear-gradient(135deg,var(--card-a,#1264b2),var(--card-b,#0ea5a4));background-size:200% 200%;box-shadow:0 6px 14px rgba(20,55,95,.18)}
+.quick-actions .dash-card:hover{transform:translateY(-3px);box-shadow:0 16px 32px rgba(20,55,95,.14)}
+/* Rainbow interchange: each card a distinct colour pair */
+.cards-theme-rainbow .dash-card-1,.cards-theme-static .dash-card-1{--card-a:#2563eb;--card-b:#06b6d4;--card-accent:#1d4ed8}
+.cards-theme-rainbow .dash-card-2,.cards-theme-static .dash-card-2{--card-a:#7c3aed;--card-b:#db2777;--card-accent:#7c3aed}
+.cards-theme-rainbow .dash-card-3,.cards-theme-static .dash-card-3{--card-a:#059669;--card-b:#84cc16;--card-accent:#047857}
+.cards-theme-rainbow .dash-card-4,.cards-theme-static .dash-card-4{--card-a:#dc2626;--card-b:#f59e0b;--card-accent:#b91c1c}
+.cards-theme-rainbow .dash-card-5,.cards-theme-static .dash-card-5{--card-a:#ea580c;--card-b:#facc15;--card-accent:#c2410c}
+.cards-theme-rainbow .dash-card-6,.cards-theme-static .dash-card-6{--card-a:#0891b2;--card-b:#22c55e;--card-accent:#0e7490}
+.cards-theme-rainbow .dash-card-7,.cards-theme-static .dash-card-7{--card-a:#9333ea;--card-b:#2563eb;--card-accent:#7e22ce}
+.cards-theme-rainbow .dash-card-8,.cards-theme-static .dash-card-8{--card-a:#0f766e;--card-b:#65a30d;--card-accent:#0f766e}
+.cards-theme-rainbow .dash-card-9,.cards-theme-static .dash-card-9{--card-a:#111827;--card-b:#b45309;--card-accent:#92400e}
+/* BRITECH blue-teal */
+.cards-theme-blue-teal .dash-card{--card-a:#1264b2;--card-b:#0ea5a4;--card-accent:#0b4f8a}
+.cards-theme-blue-teal .dash-card-2,.cards-theme-blue-teal .dash-card-5,.cards-theme-blue-teal .dash-card-8{--card-a:#0ea5a4;--card-b:#1264b2;--card-accent:#0f766e}
+.cards-theme-blue-teal .dash-card-3,.cards-theme-blue-teal .dash-card-6,.cards-theme-blue-teal .dash-card-9{--card-a:#1e40af;--card-b:#0891b2;--card-accent:#1e40af}
+/* Warm */
+.cards-theme-warm .dash-card-1,.cards-theme-warm .dash-card-4,.cards-theme-warm .dash-card-7{--card-a:#dc2626;--card-b:#f59e0b;--card-accent:#b91c1c}
+.cards-theme-warm .dash-card-2,.cards-theme-warm .dash-card-5,.cards-theme-warm .dash-card-8{--card-a:#ea580c;--card-b:#facc15;--card-accent:#c2410c}
+.cards-theme-warm .dash-card-3,.cards-theme-warm .dash-card-6,.cards-theme-warm .dash-card-9{--card-a:#b45309;--card-b:#dc2626;--card-accent:#92400e}
+/* Pastel */
+.cards-theme-pastel .dash-card-1{--card-a:#93c5fd;--card-b:#a5f3fc;--card-accent:#2563eb}
+.cards-theme-pastel .dash-card-2{--card-a:#c4b5fd;--card-b:#fbcfe8;--card-accent:#7c3aed}
+.cards-theme-pastel .dash-card-3{--card-a:#86efac;--card-b:#d9f99d;--card-accent:#15803d}
+.cards-theme-pastel .dash-card-4{--card-a:#fca5a5;--card-b:#fde68a;--card-accent:#dc2626}
+.cards-theme-pastel .dash-card-5{--card-a:#fdba74;--card-b:#fef08a;--card-accent:#ea580c}
+.cards-theme-pastel .dash-card-6{--card-a:#67e8f9;--card-b:#86efac;--card-accent:#0891b2}
+.cards-theme-pastel .dash-card-7{--card-a:#d8b4fe;--card-b:#93c5fd;--card-accent:#9333ea}
+.cards-theme-pastel .dash-card-8{--card-a:#5eead4;--card-b:#bef264;--card-accent:#0f766e}
+.cards-theme-pastel .dash-card-9{--card-a:#d6d3d1;--card-b:#fcd34d;--card-accent:#78716c}
+.cards-theme-pastel .dash-card .quick-icon{color:#1f2937}
+/* Animated colour interchange: gradients sweep + icon hue shifts,
+   staggered per card so colours appear to interchange across the grid. */
+@keyframes britech-card-interchange{0%{background-position:0% 50%,0% 50%}50%{background-position:0% 50%,100% 50%}100%{background-position:0% 50%,0% 50%}}
+@keyframes britech-icon-interchange{0%{background-position:0% 50%;filter:hue-rotate(0deg)}50%{background-position:100% 50%;filter:hue-rotate(55deg)}100%{background-position:0% 50%;filter:hue-rotate(0deg)}}
+@keyframes britech-card-shine{0%{transform:translateX(-130%) skewX(-18deg)}55%,100%{transform:translateX(240%) skewX(-18deg)}}
+.cards-animated .dash-card{animation:britech-card-interchange var(--card-anim-duration,8s) ease-in-out infinite}
+.cards-animated .dash-card .quick-icon{animation:britech-icon-interchange var(--card-anim-duration,8s) ease-in-out infinite}
+.cards-animated .dash-card::after{content:"";position:absolute;top:0;bottom:0;width:42%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.38),transparent);animation:britech-card-shine calc(var(--card-anim-duration,8s)*1.6) ease-in-out infinite;pointer-events:none}
+.cards-animated .dash-card-2,.cards-animated .dash-card-2 .quick-icon,.cards-animated .dash-card-2::after{animation-delay:-1s}
+.cards-animated .dash-card-3,.cards-animated .dash-card-3 .quick-icon,.cards-animated .dash-card-3::after{animation-delay:-2s}
+.cards-animated .dash-card-4,.cards-animated .dash-card-4 .quick-icon,.cards-animated .dash-card-4::after{animation-delay:-3s}
+.cards-animated .dash-card-5,.cards-animated .dash-card-5 .quick-icon,.cards-animated .dash-card-5::after{animation-delay:-4s}
+.cards-animated .dash-card-6,.cards-animated .dash-card-6 .quick-icon,.cards-animated .dash-card-6::after{animation-delay:-5s}
+.cards-animated .dash-card-7,.cards-animated .dash-card-7 .quick-icon,.cards-animated .dash-card-7::after{animation-delay:-6s}
+.cards-animated .dash-card-8,.cards-animated .dash-card-8 .quick-icon,.cards-animated .dash-card-8::after{animation-delay:-7s}
+.cards-animated .dash-card-9,.cards-animated .dash-card-9 .quick-icon,.cards-animated .dash-card-9::after{animation-delay:-8s}
+.cards-static .dash-card,.cards-static .dash-card .quick-icon{animation:none}
+.cards-static .dash-card::after{content:none}
+@media (prefers-reduced-motion:reduce){.quick-actions .dash-card,.quick-actions .dash-card .quick-icon,.quick-actions .dash-card::after{animation:none!important;transition:none!important}.quick-actions .dash-card:hover{transform:none}}
+@media (max-width:900px){.quick-actions .dash-card{padding:13px 12px}.quick-actions .dash-card strong{font-size:12.5px}}
+
+/* Admin dashboard appearance: coloured stat cards, bold headings */
+.admin-topbar{background:linear-gradient(120deg,#0b2a4a,#1264b2 55%,#0ea5a4);border-bottom:0}
+.admin-topbar h1{color:#fff;font-weight:800;font-family:inherit;letter-spacing:-.02em}
+.admin-kicker{color:#fde68a}
+.admin-topbar .admin-user{color:#e0f2fe;font-weight:700}
+.admin-stats>div{border:0;border-radius:14px;padding:16px;color:#fff;box-shadow:0 12px 26px rgba(20,55,95,.16)}
+.admin-stats>div:nth-child(1){background:linear-gradient(135deg,#2563eb,#06b6d4)}
+.admin-stats>div:nth-child(2){background:linear-gradient(135deg,#7c3aed,#db2777)}
+.admin-stats>div:nth-child(3){background:linear-gradient(135deg,#059669,#84cc16)}
+.admin-stats>div:nth-child(4){background:linear-gradient(135deg,#ea580c,#f59e0b)}
+.admin-stats small{color:rgba(255,255,255,.85);font-weight:900}
+.admin-stats strong{color:#fff;font-size:15px;font-weight:900}
+.admin-stats>div>svg{color:#fff}
+.admin-card{border-radius:14px;border-top:4px solid #1264b2;padding:18px}
+.admin-card-heading strong{font-size:14px;font-weight:900;color:#0b2a4a}
+.admin-card-heading small{font-size:10.5px;color:#64748b}
+.admin-card-heading>span>svg{color:#1264b2}
+.admin-main{display:grid;gap:14px}
+.admin-stats{margin-bottom:2px}
+.dashboard-cards-settings-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:12px 0}
+.dashboard-cards-settings-grid label{display:grid;gap:6px;font-size:12px;font-weight:800;color:#0b2a4a}
+.dashboard-cards-settings-grid select{border:1px solid #cbd5e1;border-radius:9px;padding:9px 10px;font-weight:700;background:#fff}
+.admin-card-preview{margin-top:6px}
+@media (max-width:800px){.admin-stats{grid-template-columns:1fr 1fr}.admin-card{padding:14px}.admin-topbar h1{font-size:21px}}
+@media (max-width:480px){.admin-stats{grid-template-columns:1fr}}
