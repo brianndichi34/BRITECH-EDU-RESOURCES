@@ -610,3 +610,36 @@ export async function generateTeachingDocument(raw: TeachingDocumentInput) {
   recordDiagnostic({level:"info",category:"ai",event: mode === "both" ? "Both: engine + all AIs" : "BRITECH engine generated (primary)",message:`${engine.provider} generated ${input.docType}; mode=${mode}.`});
   return polishWithAI(input, engine, { settings, forceAll: plan.forceAllPolish, generationMode: mode });
 }
+
+/** All available (configured) AIs in parallel verify/rank online past-paper
+ *  matches. Returns merged 0-100 scores by candidate id; engine ranking is
+ *  the fallback when no AI is available or none returns usable JSON. */
+export async function rankPastPaperMatchesWithAI(
+  query: { levelKey: string; area: string; year: string },
+  candidates: Array<{ id: string; title: string; source: string; url: string; score: number }>,
+): Promise<{ available: number; providers: string[]; ranked: boolean; scores: Record<string, number>; note: string }> {
+  const ready = configured(); // only available API keys; unconfigured skipped
+  if (!ready.length || !candidates.length) return { available: ready.length, providers: ready.map(p => p.name), ranked: false, scores: {}, note: "No AI provider available (no configured API key); BRITECH engine ranking used." };
+  const prompt = `You are verifying Kenyan KNEC past-paper search results. Query: ${query.levelKey} ${query.year} ${query.area}. Score each candidate 0-100 for how likely it is the REAL ${query.levelKey} ${query.year} ${query.area} paper or its marking scheme (not a prediction, not another year/subject). Return ONLY JSON: {"scores":{"<id>":<0-100>,...}} with every id exactly once.\nCandidates:\n${candidates.map(c => `- id=${c.id} title=${JSON.stringify(c.title)} source=${c.source} url=${c.url}`).join("\n")}`;
+  const settled = await Promise.allSettled(ready.map(p => callProvider(p, prompt, 30000)));
+  const totals: Record<string, { sum: number; n: number }> = {};
+  let used = 0;
+  for (const r of settled) {
+    if (r.status !== "fulfilled") continue;
+    try {
+      const json = JSON.parse(r.value.slice(r.value.indexOf("{"), r.value.lastIndexOf("}") + 1));
+      const scores = json?.scores ?? json;
+      let any = false;
+      for (const c of candidates) {
+        const v = Number(scores?.[c.id]);
+        if (Number.isFinite(v)) { totals[c.id] = totals[c.id] ?? { sum: 0, n: 0 }; totals[c.id].sum += Math.max(0, Math.min(100, v)); totals[c.id].n++; any = true; }
+      }
+      if (any) used++;
+    } catch { /* unusable AI reply ignored */ }
+  }
+  const scores: Record<string, number> = {};
+  for (const [id, t] of Object.entries(totals)) scores[id] = Math.round(t.sum / t.n);
+  recordDiagnostic({ level: "info", category: "ai", event: "Past-paper AI ranking", message: `${used}/${ready.length} available AI provider(s) ranked ${candidates.length} matches for ${query.levelKey} ${query.year} ${query.area}.` });
+  return { available: ready.length, providers: ready.map(p => p.name), ranked: used > 0, scores,
+    note: used ? `All ${ready.length} available AI provider(s) searched/ranked in parallel; ${used} returned usable rankings, merged with BRITECH engine score.` : `All ${ready.length} available AI provider(s) were called but none returned a usable ranking; BRITECH engine ranking used.` };
+}
