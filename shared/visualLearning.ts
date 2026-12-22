@@ -122,7 +122,7 @@ const DIAGRAMS: Record<string, (topic: string, terms: string[]) => DiagramSpec> 
   }),
   geometry: () => ({
     title: "Shapes: Sides, Corners and Curves",
-    labels: ["Triangle: 3 sides", "Square: 4 equal sides", "Circle: curved edge", "Rectangle: opposite sides equal"],
+    labels: ["Triangle: 3 sides", "Square: 4 equal sides", "Circle: curved edge", "Radius: centre to edge"],
     hook: "Count the sides and corners — the shape names itself.",
     body: polygon([[90, 320], [170, 150], [250, 320]], "#fda4af") + text(170, 362, "Triangle", 26) + text(170, 394, "3 sides", 22)
       + `<rect x="300" y="160" width="150" height="150" fill="#86efac" stroke="${INK}" stroke-width="3"/>` + text(375, 362, "Square", 26) + text(375, 394, "4 equal sides", 22)
@@ -153,7 +153,8 @@ const DIAGRAMS: Record<string, (topic: string, terms: string[]) => DiagramSpec> 
         }).join("")
       + `<rect x="110" y="110" width="380" height="42" rx="8" fill="#38bdf8" stroke="${INK}" stroke-width="3"/>`
       + text(300, 140, "Pencil", 25) + arrow(110, 330, 490, 330, "#15803d")
-      + text(300, 372, "Length = 10 cm", 29, "#15803d") + text(110, 372, "Start at 0", 23, "#be123c"),
+      + text(300, 372, "Length = 10 cm", 29, "#15803d") + text(110, 372, "Start at 0", 23, "#be123c")
+      + text(560, 140, "Read the end mark", 23, "#0369a1") + text(640, 372, "Centimetres (cm)", 22, "#0369a1"),
   }),
   plant: () => ({
     title: "Parts of a Plant and Their Jobs",
@@ -193,6 +194,7 @@ const DIAGRAMS: Record<string, (topic: string, terms: string[]) => DiagramSpec> 
       + ellipse(255, 205, 52, 30, "#22c55e") + ellipse(545, 310, 52, 30, "#22c55e") + ellipse(560, 195, 46, 27, "#4ade80")
       + ellipse(270, 320, 62, 34, "#bae6fd")
       + text(150, 118, "Cell wall", 24, "#166534") + arrow(205, 128, 250, 165, "#166534")
+      + text(150, 345, "Cell membrane", 21, "#b45309") + arrow(230, 338, 300, 315, "#b45309")
       + text(655, 118, "Cytoplasm", 24, "#a16207") + arrow(600, 128, 540, 175, "#a16207")
       + text(140, 405, "Vacuole", 24, "#0369a1") + text(660, 405, "Chloroplast", 24, "#15803d")
       + text(400, 405, "Nucleus controls", 23, "#be185d"),
@@ -248,8 +250,8 @@ const DIAGRAMS: Record<string, (topic: string, terms: string[]) => DiagramSpec> 
       + polygon([[260, 370], [292, 255], [260, 272], [228, 255]], "#38bdf8")
       + polygon([[375, 255], [260, 223], [277, 255], [260, 287]], "#f59e0b")
       + polygon([[145, 255], [260, 223], [243, 255], [260, 287]], "#22c55e")
-      + text(260, 118, "N", 34, "#b91c1c") + text(408, 266, "E", 32, "#b45309")
-      + text(260, 415, "S", 32, "#0369a1") + text(112, 266, "W", 32, "#15803d")
+      + text(260, 118, "North (N)", 26, "#b91c1c") + text(408, 266, "East (E)", 24, "#b45309")
+      + text(260, 415, "South (S)", 26, "#0369a1") + text(112, 266, "West (W)", 24, "#15803d")
       + box(500, 130, 250, 92, "#fef3c7", "KEY\nschool · river · road", 20)
       + box(500, 255, 250, 92, "#dcfce7", "SCALE\n1 cm = 1 km", 25),
   }),
@@ -343,7 +345,7 @@ const DIAGRAMS: Record<string, (topic: string, terms: string[]) => DiagramSpec> 
   }),
   "tools-safety": () => ({
     title: "Tools and Safety First",
-    labels: ["Use the right tool", "Wear protection", "Keep tools tidy", "Ask an adult"],
+    labels: ["Right tool", "Protection", "Tidy bench", "Adult help"],
     hook: "Right tool, protection on, tidy bench, adult nearby.",
     body: flowBoxes(["Right tool", "Protection", "Tidy bench", "Adult help"], 200, 110)
       + text(400, 145, "Safety rules in the workshop", 30, "#b91c1c")
@@ -391,8 +393,211 @@ const DIAGRAMS: Record<string, (topic: string, terms: string[]) => DiagramSpec> 
       + polygon([[400, 255], [260, 255], [400, 115]], "#7dd3fc")
       + text(465, 205, "Energy", 24) + text(465, 325, "Proteins", 24)
       + text(330, 325, "Vitamins", 24) + text(330, 205, "Water", 24)
-      + text(150, 140, "Carbohydrates", 23, "#b45309") + text(650, 140, "Clean water", 23, "#0369a1")
-      + text(150, 390, "Fruits + vegetables", 23, "#15803d") + text(650, 390, "Beans, milk, eggs", 23, "#be123c"),
+      + text(150, 140, "Energy foods", 23, "#b45309") + text(650, 140, "Clean water", 23, "#0369a1")
+      + text(150, 390, "Protective foods", 23, "#15803d") + text(650, 390, "Body-building foods", 23, "#be123c"),
+  }),
+
+  "lab-safety": () => ({
+    title: "Laboratory Safety and Apparatus",
+    labels: ["Eye protection (goggles)", "Gloves", "Test tube in rack", "Bunsen burner / heat source", "Wash hands after practical work"],
+    hook: "Goggles on, gloves on, heat carefully, wash hands at the end.",
+    body: flowBoxes(["Goggles", "Gloves", "Heat safely", "Wash hands"], 205, 110)
+      + text(400, 145, "Safety first in every investigation", 30, "#b91c1c")
+      + text(400, 380, "Test tubes stay in a rack; report breakages at once", 25, "#0369a1"),
+  }),
+  "separation-mixtures": () => ({
+    title: "Separating Mixtures",
+    labels: ["Filtration: insoluble solid", "Evaporation: dissolved solid", "Magnet: iron filings", "Sieving: different sizes"],
+    hook: "Choose the method from the property: size, solubility or magnetism.",
+    body: box(55, 130, 330, 105, "#bae6fd", "FILTRATION\nsand + water", 24)
+      + box(415, 130, 330, 105, "#fde68a", "EVAPORATION\nsalt solution", 24)
+      + box(55, 285, 330, 105, "#fda4af", "MAGNET\niron filings", 24)
+      + box(415, 285, 330, 105, "#86efac", "SIEVING\nflour + husks", 24)
+      + text(400, 108, "Method depends on the property difference", 26, "#0369a1"),
+  }),
+  "states-of-matter": () => ({
+    title: "States of Matter: Solid, Liquid, Gas",
+    labels: ["Solid: fixed shape", "Liquid: takes container shape", "Gas: fills container", "Heating and cooling change state"],
+    hook: "Solid keeps shape, liquid flows, gas spreads everywhere.",
+    body: box(60, 170, 205, 150, "#fda4af", "SOLID\nice", 27)
+      + box(298, 170, 205, 150, "#7dd3fc", "LIQUID\nwater", 27)
+      + box(535, 170, 205, 150, "#c4b5fd", "GAS\nsteam", 27)
+      + arrow(270, 215, 292, 215) + arrow(508, 215, 530, 215)
+      + text(400, 145, "Heating  →", 26, "#b91c1c") + text(400, 375, "←  Cooling reverses the change", 26, "#0369a1"),
+  }),
+  "elements-compounds": () => ({
+    title: "Elements, Compounds and Mixtures",
+    labels: ["Element: one type of atom", "Compound: atoms chemically joined", "Mixture: substances mixed, not joined"],
+    hook: "Element is one kind, compound is joined, mixture is only mixed.",
+    body: box(45, 165, 225, 155, "#fda4af", "ELEMENT\nO  O  O", 25)
+      + box(288, 165, 225, 155, "#86efac", "COMPOUND\nH-O-H", 25)
+      + box(530, 165, 225, 155, "#fde68a", "MIXTURE\nsand + salt", 25)
+      + text(400, 135, "Particles tell the difference", 28, "#0369a1")
+      + text(400, 380, "Compounds need chemical change to separate; mixtures use physical methods", 23, "#166534"),
+  }),
+  microscope: () => ({
+    title: "Parts of a Microscope",
+    labels: ["Eyepiece lens", "Body tube", "Objective lens", "Stage with slide", "Mirror / light source", "Base"],
+    hook: "Eyepiece to eye, objective to specimen, stage holds the slide.",
+    body: line(360, 105, 430, 285, INK, 22)
+      + circle(350, 100, 30, "#7dd3fc") + text(180, 108, "Eyepiece lens", 25, "#0369a1") + arrow(275, 105, 322, 102, "#0369a1")
+      + text(610, 170, "Body tube", 25) + arrow(545, 172, 425, 190)
+      + polygon([[405, 285], [455, 285], [440, 330], [420, 330]], "#f59e0b")
+      + text(620, 300, "Objective lens", 25, "#b45309") + arrow(535, 300, 460, 305, "#b45309")
+      + `<rect x="285" y="338" width="300" height="20" fill="#94a3b8" stroke="${INK}" stroke-width="3"/>`
+      + text(150, 350, "Stage with slide", 23) + arrow(235, 348, 282, 348)
+      + circle(430, 388, 24, "#facc15") + text(610, 395, "Mirror / light", 25, "#a16207")
+      + `<rect x="300" y="412" width="270" height="18" fill="${INK}"/>` + text(150, 425, "Base", 25),
+  }),
+  "animal-cell": () => ({
+    title: "An Animal Cell and Its Parts",
+    labels: ["Cell membrane", "Cytoplasm", "Nucleus: controls the cell", "No cell wall", "No chloroplasts"],
+    hook: "Animal cells have no wall and no chloroplasts — they cannot make food.",
+    body: ellipse(400, 255, 285, 145, "#fde68a") + ellipse(400, 255, 258, 122, "#fef9c3")
+      + circle(400, 255, 56, "#f472b6") + text(400, 264, "Nucleus", 25)
+      + text(150, 118, "Cell membrane", 24, "#b45309") + arrow(220, 128, 285, 165, "#b45309")
+      + text(650, 118, "Cytoplasm", 24, "#a16207") + arrow(590, 128, 535, 175, "#a16207")
+      + text(400, 405, "No cell wall · No chloroplasts", 25, "#b91c1c"),
+  }),
+  "digestive-system": () => ({
+    title: "Digestive System: Path of Food",
+    labels: ["Mouth: chewing", "Oesophagus (gullet)", "Stomach: churns food", "Small intestine: absorbs food", "Large intestine: absorbs water"],
+    hook: "Mouth, gullet, stomach, small intestine, large intestine.",
+    body: flowBoxes(["Mouth", "Gullet", "Stomach", "Small intestine", "Large intestine"], 200, 115)
+      + text(400, 145, "Food is broken down and absorbed", 29, "#b45309")
+      + text(400, 380, "Fibre and water keep digestion healthy", 25, "#15803d"),
+  }),
+  "respiratory-system": () => ({
+    title: "Respiratory System: Breathing",
+    labels: ["Nose: filters air", "Trachea (windpipe)", "Lungs", "Alveoli: gas exchange", "Diaphragm"],
+    hook: "Air in through the nose, oxygen into blood at the alveoli.",
+    body: flowBoxes(["Nose", "Trachea", "Lungs", "Alveoli"], 190, 110)
+      + text(400, 140, "Oxygen in, carbon dioxide out", 29, "#0369a1")
+      + box(255, 345, 290, 58, "#fda4af", "Diaphragm moves", 24),
+  }),
+  "simple-machines": () => ({
+    title: "Simple Machines Make Work Easier",
+    labels: ["Lever: fulcrum, effort, load", "Pulley: changes direction", "Inclined plane: ramp", "Wheel and axle"],
+    hook: "Machines multiply force or change its direction — they do not create energy.",
+    body: box(55, 130, 330, 105, "#fda4af", "LEVER\nfulcrum · effort · load", 23)
+      + box(415, 130, 330, 105, "#bae6fd", "PULLEY\nrope + wheel", 24)
+      + box(55, 285, 330, 105, "#86efac", "RAMP\ninclined plane", 24)
+      + box(415, 285, 330, 105, "#fde68a", "WHEEL + AXLE\nturning together", 23)
+      + text(400, 108, "Effort moves the load", 27, "#b45309"),
+  }),
+  "forces-motion": () => ({
+    title: "Forces and Motion",
+    labels: ["Push", "Pull", "Friction opposes movement", "Gravity pulls down"],
+    hook: "Push or pull to move; friction slows, gravity pulls down.",
+    body: box(300, 215, 200, 95, "#fde68a", "OBJECT", 28)
+      + arrow(120, 262, 292, 262, "#15803d") + text(180, 225, "PUSH", 28, "#15803d")
+      + arrow(680, 262, 508, 262, "#0369a1") + text(620, 225, "PULL", 28, "#0369a1")
+      + arrow(400, 318, 400, 392, "#b91c1c") + text(400, 425, "Gravity", 25, "#b91c1c")
+      + text(400, 150, "Friction acts opposite to movement", 27, "#b45309")
+      + line(90, 320, 710, 320, INK, 5),
+  }),
+  pressure: () => ({
+    title: "Pressure: Force over Area",
+    labels: ["Force (push)", "Area (surface)", "Small area: high pressure", "Large area: low pressure"],
+    hook: "Same force, smaller area — greater pressure, like a sharp knife.",
+    body: box(70, 165, 300, 150, "#fda4af", "SMALL AREA\nHIGH pressure", 25)
+      + box(430, 165, 300, 150, "#86efac", "LARGE AREA\nLOW pressure", 25)
+      + arrow(220, 105, 220, 158, "#b91c1c") + arrow(580, 105, 580, 158, "#b91c1c")
+      + text(400, 385, "Pressure = Force ÷ Area", 30, "#0369a1"),
+  }),
+  "energy-transformation": () => ({
+    title: "Energy Transformation",
+    labels: ["Chemical energy (food / fuel)", "Heat energy", "Light energy", "Movement (kinetic) energy", "Sound energy"],
+    hook: "Energy is not created or destroyed — it changes form.",
+    body: flowBoxes(["Chemical", "Heat", "Light", "Movement"], 205, 110)
+      + text(400, 150, "Energy changes form", 30, "#b45309")
+      + text(400, 380, "Example: torch — chemical → electrical → light + heat", 24, "#0369a1"),
+  }),
+  "reproduction-plants": () => ({
+    title: "Reproduction in Flowering Plants",
+    labels: ["Flower", "Pollination: pollen transfer", "Fertilisation", "Seed and fruit form", "Germination: new plant"],
+    hook: "Flower, pollination, fertilisation, seed, new plant.",
+    body: flowBoxes(["Flower", "Pollination", "Fertilisation", "Seed + fruit", "Germination"], 200, 115)
+      + text(400, 145, "Life cycle of a flowering plant", 29, "#be185d")
+      + text(400, 380, "Bees and wind carry pollen between flowers", 25, "#166534"),
+  }),
+  "ecological-relationships": () => ({
+    title: "Ecological Relationships: Food Web",
+    labels: ["Producers (plants)", "Herbivores", "Carnivores", "Decomposers recycle nutrients"],
+    hook: "Every species is linked — remove one and the web changes.",
+    body: box(55, 205, 200, 100, "#86efac", "PRODUCERS\nplants", 23)
+      + box(300, 120, 200, 100, "#fde68a", "HERBIVORES", 24)
+      + box(300, 300, 200, 100, "#fda4af", "CARNIVORES", 24)
+      + box(545, 205, 200, 100, "#c4b5fd", "DECOMPOSERS", 23)
+      + arrow(260, 230, 295, 185) + arrow(260, 285, 295, 330)
+      + arrow(505, 185, 545, 235) + arrow(505, 330, 545, 285)
+      + text(400, 100, "Arrows show energy flow to the eater", 25, "#166534"),
+  }),
+  "soil-profile": () => ({
+    title: "Soil Profile: Layers of Soil",
+    labels: ["Topsoil: dark and fertile", "Subsoil: lighter, less humus", "Weathered rock", "Bedrock"],
+    hook: "Topsoil feeds crops — protect it from erosion.",
+    body: `<rect x="150" y="105" width="500" height="62" fill="#92400e" stroke="${INK}" stroke-width="3"/>`
+      + `<rect x="150" y="167" width="500" height="78" fill="#d6a05a" stroke="${INK}" stroke-width="3"/>`
+      + `<rect x="150" y="245" width="500" height="78" fill="#f59e0b" stroke="${INK}" stroke-width="3"/>`
+      + `<rect x="150" y="323" width="500" height="72" fill="#94a3b8" stroke="${INK}" stroke-width="3"/>`
+      + text(400, 145, "TOPSOIL — dark, fertile, roots grow here", 23, "#ffffff")
+      + text(400, 212, "SUBSOIL — lighter, less humus", 24)
+      + text(400, 292, "WEATHERED ROCK", 24)
+      + text(400, 368, "BEDROCK", 24),
+  }),
+  "crop-spacing": () => ({
+    title: "Crop Spacing in Rows",
+    labels: ["Row spacing", "Plant spacing", "Each plant gets light and water"],
+    hook: "Correct spacing gives every plant light, water and food.",
+    body: [150, 275, 400, 525].map(y => line(90, y, 710, y, "#92400e", 5)).join("")
+      + [150, 275, 400, 525].flatMap(y => [150, 300, 450, 600].map(x => circle(x, y, 24, "#22c55e"))).join("")
+      + arrow(150, 105, 300, 105, "#0369a1") + text(225, 92, "Plant spacing", 24, "#0369a1")
+      + arrow(685, 150, 685, 275, "#b45309") + text(685, 132, "Row spacing", 22, "#b45309", "end")
+      + text(400, 420, "Each plant gets light and water", 24, "#15803d"),
+  }),
+  "livestock-housing": () => ({
+    title: "Good Livestock Housing",
+    labels: ["Dry raised floor", "Ventilation and light", "Feed and water troughs", "Fence: protection", "Clean bedding"],
+    hook: "Dry, ventilated, clean and fenced — healthy animals live here.",
+    body: polygon([[150, 190], [400, 95], [650, 190]], "#b45309")
+      + `<rect x="185" y="190" width="430" height="170" fill="#fef3c7" stroke="${INK}" stroke-width="3"/>`
+      + `<rect x="225" y="235" width="120" height="85" fill="#bae6fd" stroke="${INK}" stroke-width="3"/>`
+      + text(285, 285, "Air + light", 22, "#0369a1")
+      + box(400, 300, 180, 52, "#86efac", "Feed + water", 22)
+      + line(120, 385, 680, 385, INK, 6) + text(400, 420, "Dry floor · clean bedding · strong fence", 24, "#166534"),
+  }),
+  "weather-instruments": () => ({
+    title: "Weather Instruments",
+    labels: ["Rain gauge: rainfall (mm)", "Thermometer: temperature (°C)", "Wind vane: wind direction", "Anemometer: wind speed"],
+    hook: "Rain gauge for rain, thermometer for temperature, vane for wind direction.",
+    body: box(45, 150, 175, 150, "#bae6fd", "RAIN\nGAUGE\nmm", 24)
+      + box(240, 150, 175, 150, "#fda4af", "THERMOMETER\n°C", 21)
+      + box(435, 150, 175, 150, "#86efac", "WIND\nVANE\ndirection", 23)
+      + box(620, 150, 145, 150, "#fde68a", "ANEMOMETER\nspeed", 19)
+      + text(400, 115, "Measuring weather accurately", 29, "#0369a1")
+      + text(400, 380, "Record readings at the same time each day", 25, "#166534"),
+  }),
+  "circuit-symbols": () => ({
+    title: "Electric Circuit Symbols",
+    labels: ["Cell / battery", "Switch", "Bulb (lamp)", "Connecting wire", "Ammeter measures current"],
+    hook: "Symbols are the alphabet of circuit diagrams — learn each one.",
+    body: box(55, 135, 215, 105, "#fde68a", "CELL\n—| |—", 25)
+      + box(295, 135, 215, 105, "#86efac", "SWITCH\nopen / closed", 23)
+      + box(535, 135, 215, 105, "#fef08a", "BULB\n⊗", 25)
+      + box(175, 295, 215, 95, "#bae6fd", "WIRE\n————", 24)
+      + box(425, 295, 215, 95, "#fda4af", "AMMETER\n—(A)—", 24)
+      + text(400, 108, "Draw circuits with correct symbols", 28, "#0369a1"),
+  }),
+  "map-symbols": () => ({
+    title: "Map Symbols, Key and Scale",
+    labels: ["Key", "Scale", "River", "Building", "Road"],
+    hook: "Read the key first, then the symbols tell the story of the map.",
+    body: box(60, 120, 330, 130, "#fef3c7", "KEY\nriver · school · road", 24)
+      + box(410, 120, 330, 130, "#dcfce7", "SCALE\n1 cm = 1 km", 26)
+      + line(90, 340, 330, 300, "#0284c7", 10) + text(210, 380, "River", 25, "#0369a1")
+      + `<rect x="480" y="300" width="55" height="55" fill="${INK}"/>` + text(560, 340, "Building", 25)
+      + line(90, 405, 330, 405, INK, 6) + text(210, 432, "Road", 23),
   }),
   "concept-map": (topic, terms) => {
     const branches = [...new Set(terms.filter(Boolean))].slice(0, 5);
@@ -444,33 +649,19 @@ export function subjectFamily(subject: string): SubjectFamily {
 
 const ALLOWED_DIAGRAMS: Record<SubjectFamily, string[]> = {
   mathematics: ["fractions", "number-line", "geometry", "graph-axes", "measurement", "concept-map"],
-  science: ["plant", "water-cycle", "cell", "human-body", "food-chain", "circuit", "science-investigation", "soil-conservation", "nutrition-plate", "graph-axes", "measurement", "concept-map"],
-  agriculture: ["agriculture-cycle", "plant", "soil-conservation", "livestock-care", "nutrition-plate", "water-cycle", "food-chain", "tools-safety", "concept-map"],
+  science: ["plant", "water-cycle", "cell", "animal-cell", "microscope", "human-body", "digestive-system", "respiratory-system", "food-chain", "ecological-relationships", "circuit", "circuit-symbols", "science-investigation", "lab-safety", "separation-mixtures", "states-of-matter", "elements-compounds", "forces-motion", "simple-machines", "pressure", "energy-transformation", "reproduction-plants", "soil-conservation", "soil-profile", "nutrition-plate", "weather-instruments", "graph-axes", "measurement", "concept-map"],
+  agriculture: ["agriculture-cycle", "crop-spacing", "plant", "reproduction-plants", "soil-conservation", "soil-profile", "livestock-care", "livestock-housing", "nutrition-plate", "water-cycle", "food-chain", "ecological-relationships", "tools-safety", "concept-map"],
   language: ["sentence", "story-mountain", "timeline", "concept-map"],
-  social: ["map-compass", "river-relief", "timeline", "water-cycle", "plant", "food-chain", "soil-conservation", "business-cycle", "concept-map"],
+  social: ["map-compass", "map-symbols", "river-relief", "timeline", "water-cycle", "weather-instruments", "plant", "food-chain", "ecological-relationships", "soil-conservation", "soil-profile", "business-cycle", "concept-map"],
   business: ["business-cycle", "graph-axes", "concept-map"],
   creative: ["colour-wheel", "pe-warmup", "story-mountain", "geometry", "concept-map"],
-  "physical-education": ["pe-warmup", "human-body", "nutrition-plate", "concept-map"],
+  "physical-education": ["pe-warmup", "human-body", "respiratory-system", "nutrition-plate", "concept-map"],
   computer: ["computer-parts", "concept-map"],
-  technical: ["tools-safety", "measurement", "geometry", "circuit", "concept-map"],
+  technical: ["tools-safety", "lab-safety", "measurement", "geometry", "circuit", "circuit-symbols", "simple-machines", "forces-motion", "pressure", "concept-map"],
   religious: ["timeline", "story-mountain", "concept-map"],
   general: ["concept-map"],
 };
 
-const FAMILY_DEFAULT_DIAGRAM: Record<SubjectFamily, string> = {
-  mathematics: "number-line",
-  science: "science-investigation",
-  agriculture: "agriculture-cycle",
-  language: "sentence",
-  social: "map-compass",
-  business: "business-cycle",
-  creative: "colour-wheel",
-  "physical-education": "pe-warmup",
-  computer: "computer-parts",
-  technical: "tools-safety",
-  religious: "timeline",
-  general: "concept-map",
-};
 
 /**
  * Topic keyword rules, in preference order. Every pattern uses word
@@ -480,6 +671,27 @@ const FAMILY_DEFAULT_DIAGRAM: Record<SubjectFamily, string> = {
  * so the same topic words resolve differently per subject.
  */
 const TOPIC_DIAGRAM_RULES: Array<[RegExp, string]> = [
+  [/\b(scientific investigations?|laboratory safety|lab safety|safety in the laboratory|science safety|apparatus)\b/, "lab-safety"],
+  [/\b(separation of mixtures|separating mixtures|filtration|evaporation and condensation|mixtures?)\b/, "separation-mixtures"],
+  [/\b(elements? and compounds?|elements?|compounds?)\b/, "elements-compounds"],
+  [/\b(states of matter|solids? liquids? and gases|melting|freezing|boiling)\b/, "states-of-matter"],
+  [/\b(microscopes?|microscopy|using a microscope)\b/, "microscope"],
+  [/\b(animal cells?)\b/, "animal-cell"],
+  [/\b(digestive system|digestion|alimentary canal)\b/, "digestive-system"],
+  [/\b(respiratory system|breathing system|gaseous exchange|gas exchange)\b/, "respiratory-system"],
+  [/\b(simple machines?|levers?|pulleys?|inclined planes?)\b/, "simple-machines"],
+  [/\b(forces? and motion|forces?|friction|motion)\b/, "forces-motion"],
+  [/\bpressure\b/, "pressure"],
+  [/\b(transformation of energy|energy transformation|forms of energy|energy changes?)\b/, "energy-transformation"],
+  [/\b(reproduction in plants|plant reproduction|pollination|fertilisation|fertilization)\b/, "reproduction-plants"],
+  [/\b(ecological relationships?|food webs?)\b/, "ecological-relationships"],
+  [/\breproduction\b/, "reproduction-plants"],
+  [/\b(soil profile|layers of soil|soil horizons?)\b/, "soil-profile"],
+  [/\b(crop spacing|plant spacing|spacing of crops|row spacing)\b/, "crop-spacing"],
+  [/\b(livestock housing|animal housing|poultry housing|housing of livestock)\b/, "livestock-housing"],
+  [/\b(weather instruments?|rain gauge|thermometer|wind vane|anemometer)\b/, "weather-instruments"],
+  [/\b(circuit symbols?|electrical symbols?)\b/, "circuit-symbols"],
+  [/\b(map symbols?|map key|scale drawing|grid references?)\b/, "map-symbols"],
   [/\b(fractions?|decimals?|percentages?|percent|ratios?|proportions?)\b/, "fractions"],
   [/\b(number line|integers?|negative numbers?|whole numbers?|place value|numbers? and operations|operations on numbers)\b/, "number-line"],
   [/\b(geometry|shapes?|angles?|triangles?|circles?|perimeter|area|volume|polygons?|symmetry)\b/, "geometry"],
@@ -492,7 +704,7 @@ const TOPIC_DIAGRAM_RULES: Array<[RegExp, string]> = [
   [/\b(germination|seedlings?|plants? around us|plants?)\b/, "plant"],
   [/\b(nutrition|balanced diet|nutrients?|food groups?|healthy eating|diet)\b/, "nutrition-plate"],
   [/\b(water cycle|rainfall|evaporation|condensation|weather)\b/, "water-cycle"],
-  [/\b(cells?|microscope|microscopic)\b/, "cell"],
+  [/\b(cells?|microscopic)\b/, "cell"],
   [/\b(human body|digestive|digestion|respiratory|respiration|circulatory|skeleton|organs?|body systems?)\b/, "human-body"],
   [/\b(food chains?|food webs?|ecology|ecosystems?|habitats?|living things?|environment)\b/, "food-chain"],
   [/\b(electricity|electric circuits?|circuits?|current|voltage|magnets?|magnetism)\b/, "circuit"],
@@ -501,7 +713,7 @@ const TOPIC_DIAGRAM_RULES: Array<[RegExp, string]> = [
   [/\b(sentences?|grammar|verbs?|nouns?|adjectives?|punctuation|tenses?|mofolojia|sentensi)\b/, "sentence"],
   [/\b(stories|story|compositions?|narratives?|plot|reading|comprehension|insha|hadithi)\b/, "story-mountain"],
   [/\b(history|timelines?|independence|colonial|ancient|the past)\b/, "timeline"],
-  [/\b(business|trade|markets?|profit|entrepreneurs?|money|finance|accounting|selling|buying)\b/, "business-cycle"],
+  [/\b(business|trade|markets?|profit|entrepreneurs?|selling|buying)\b/, "business-cycle"],
   [/\b(colours?|colors?|painting|paint|art|design)\b/, "colour-wheel"],
   [/\b(physical education|sports?|athletics|games|warm-up|warm up|fitness|recreation|running|races?)\b/, "pe-warmup"],
   [/\b(computers?|ict|digital|software|hardware|internet|keyboard)\b/, "computer-parts"],
@@ -523,7 +735,9 @@ export function diagramCandidates(subject: string, topic: string): string[] {
 
 /** The diagram that would be chosen first for this subject + topic. */
 export function preferredDiagramKey(subject: string, topic: string): string {
-  return diagramCandidates(subject, topic)[0] ?? FAMILY_DEFAULT_DIAGRAM[subjectFamily(subject)];
+  // No sub-strand match: a labelled concept map of this exact topic is
+  // more relevant than a generic subject picture.
+  return diagramCandidates(subject, topic)[0] ?? "concept-map";
 }
 
 export type FigureOptions = {
@@ -539,13 +753,24 @@ export type FigureOptions = {
  * used in the document) the next relevant diagram is used, otherwise
  * a concept map built from this section's own topic and key terms.
  */
+export const DIAGRAM_KEYS = Object.keys(DIAGRAMS);
+
 export function diagramFigure(subject: string, topic: string, keyTerms: string[] = [], options: FigureOptions = {}): VisualFigure {
   const excluded = new Set(options.excludeKeys ?? []);
   const candidates = diagramCandidates(subject, topic);
-  const primary = candidates[0] ?? FAMILY_DEFAULT_DIAGRAM[subjectFamily(subject)];
+  const primary = candidates[0] ?? "concept-map";
   const key = !excluded.has(primary)
     ? primary
     : candidates.find(candidate => !excluded.has(candidate)) ?? "concept-map";
+  return buildDiagramFigure(key, topic, options, keyTerms);
+}
+
+/** Build a specific diagram by key (audit/tests; selection stays gated). */
+export function diagramFigureByKey(key: string, topic: string, keyTerms: string[] = [], options: FigureOptions = {}): VisualFigure {
+  return buildDiagramFigure(DIAGRAMS[key] ? key : "concept-map", topic, options, keyTerms);
+}
+
+function buildDiagramFigure(key: string, topic: string, options: FigureOptions, keyTerms: string[]): VisualFigure {
   const spec = DIAGRAMS[key](topic, keyTerms);
   const svg = svgDocument(spec.title, spec.body);
   const alt = cleanAlt(`Coloured labelled diagram: ${spec.title}. Labels: ${spec.labels.join("; ")}`);
@@ -568,12 +793,11 @@ const PHOTOS: PhotoSpec[] = [
   { key: "maize-farm", title: "Maize and Beans Growing on a Farm", file: "Maize%20and%20beans%20farm.jpg", licence: "CC BY-SA 4.0", labels: ["Maize plants", "Bean plants between rows", "Green leaves"], hook: "Maize and beans grow well together — beans add nitrogen to the soil.", match: /\b(maize|crops?|planting|intercropping)\b/, families: ["agriculture", "science", "social"] },
   { key: "dairy-cows", title: "Dairy Cows Grazing on Pasture", file: "Dairy%20cows%20on%20pasture%20in%20Ireland.jpg", licence: "CC BY-SA 2.0", labels: ["Dairy cows", "Green pasture", "Grazing"], hook: "Good pasture and clean water help cows produce more milk.", match: /\b(cows?|cattle|dairy|livestock|pasture|milk production)\b/, families: ["agriculture"] },
   { key: "chickens", title: "Chickens and Roosters on a Farm", file: "Farm%20Chickens%20and%20Roosters.jpg", licence: "CC BY-SA 4.0", labels: ["Hens", "Rooster", "Free-range yard"], hook: "Poultry need clean water, feed, shelter and protection from predators.", match: /\b(chickens?|poultry|hens?|egg production)\b/, families: ["agriculture"] },
-  { key: "microscope", title: "A Microscope for Looking at Tiny Things", file: "Microscope%20MET%20DP108688.jpg", licence: "CC0", labels: ["Eyepiece", "Objective lens", "Stage", "Light source"], hook: "A microscope makes tiny cells big enough to see and draw.", match: /\b(microscopes?|cells?|laboratory|specimens?)\b/, families: ["science"] },
-  { key: "globe", title: "A Globe: Model of the Earth", file: "Globe%20of%20Earth%2C%20signed%20J%20Blaen%2C%201602%2C%20City%20of%20Prague%20Museum%2C%20200489.jpg", licence: "CC BY-SA 4.0", labels: ["Continents", "Oceans", "Sphere shape of Earth"], hook: "A globe is a small model of the round Earth.", match: /\b(globe|earth|continents?|maps?|oceans?|planets?)\b/, families: ["social", "science"] },
+  { key: "globe", title: "A Globe: Model of the Earth", file: "Globe%20of%20Earth%2C%20signed%20J%20Blaen%2C%201602%2C%20City%20of%20Prague%20Museum%2C%20200489.jpg", licence: "CC BY-SA 4.0", labels: ["Continents", "Oceans", "Sphere shape of Earth"], hook: "A globe is a small model of the round Earth.", match: /\b(globe|earth|continents?|oceans?|planets?)\b/, families: ["social", "science"] },
   { key: "computer", title: "Desktop Computer with Monitor and Keyboard", file: "RGB%20desktop%20computer%20setup%20with%20keyboard%20and%20monitor.jpg", licence: "CC0", labels: ["Monitor", "Keyboard", "System unit"], hook: "Screen shows, keyboard types, mouse points, CPU thinks.", match: /\b(computers?|ict|digital devices?|keyboard|internet)\b/, families: ["computer", "technical"] },
   { key: "running-track", title: "Learners Running on an Athletics Track", file: "Children%20running%20on%20the%20running%20track%20of%20the%20Baozhong%20Junior%20High%20School%2020130311.jpg", licence: "CC BY 2.0", labels: ["Running track", "Athletes", "Lanes"], hook: "Warm up first, run in your lane, cool down after.", match: /\b(athletics|running|sports?|physical education|races?|fitness)\b/, families: ["physical-education", "creative"] },
   { key: "market-stall", title: "Vegetables for Sale at a Market Stall", file: "Vegetables%20on%20a%20market%20stall%20in%20Lannion.jpg", licence: "CC0", labels: ["Vegetables", "Market stall", "Goods for sale"], hook: "Traders buy stock, display it well and sell at a profit.", match: /\b(markets?|trade|business|selling|goods|shops?)\b/, families: ["business", "social", "agriculture"] },
-  { key: "waterfall", title: "A Waterfall: River Flowing over Rock", file: "Phu%20Sang%20Waterfall%2001.jpg", licence: "CC BY-SA 3.0", labels: ["Falling water", "Rocks", "Pool below"], hook: "Water flows downhill and can wear away rock over time.", match: /\b(waterfalls?|rivers?|water sources?|erosion)\b/, families: ["social", "science", "agriculture"] },
+  { key: "waterfall", title: "A Waterfall: River Flowing over Rock", file: "Phu%20Sang%20Waterfall%2001.jpg", licence: "CC BY-SA 3.0", labels: ["Falling water", "Rocks", "Pool below"], hook: "Water flows downhill and can wear away rock over time.", match: /\b(waterfalls?|rivers?|water sources?)\b/, families: ["social", "science", "agriculture"] },
   { key: "school-garden", title: "Learners Tending a School Garden", file: "Students%20at%20Drouin%20State%20School%2C%20Victoria%20tend%20the%20school%27s%20garden%20%286173542563%29.jpg", licence: "No restrictions", labels: ["Learners", "Garden beds", "Vegetables"], hook: "A school garden teaches care, patience and healthy eating.", match: /\b(gardens?|vegetables?|kitchen garden|school garden)\b/, families: ["agriculture", "science", "social"] },
   { key: "workshop-tools", title: "Hand Tools in a Workshop", file: "Old%20tools%20on%20personal%20workshop%20wall%203.jpg", licence: "CC0", labels: ["Hand tools", "Tool wall", "Tidy storage"], hook: "Right tool, protection on, tidy bench, adult nearby.", match: /\b(tools?|workshop|woodwork|metalwork|carpentry)\b/, families: ["technical", "agriculture"] },
   { key: "reading-corner", title: "Children Reading in a Library Corner", file: "Children%27s%20Reading%20Corner%201%20at%20Busesa%20Community%20Library%2C%20Busesa%2C%20Bugweri%20District.jpg", licence: "CC BY-SA 4.0", labels: ["Learners reading", "Books", "Library corner"], hook: "Reading every day builds vocabulary and imagination.", match: /\b(reading|library|books?|stories|story|literature|kusoma)\b/, families: ["language", "religious"] },

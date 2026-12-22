@@ -18,6 +18,8 @@ export type TextbookCatalogEntry = {
   subject: string;
   title: string;
   publisher: string;
+  /** Only "kicd-approved" where a source supports the claim. */
+  approval?: "kicd-approved" | "reference";
   source: string;
   sourceUrl: string;
 };

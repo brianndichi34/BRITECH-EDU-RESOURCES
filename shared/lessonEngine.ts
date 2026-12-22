@@ -20,6 +20,7 @@
  */
 
 import { diagramFigure, photoFigure, preferredDiagramKey, preferredPhotoKey } from "./visualLearning";
+import { notesPackFor, type NotesPack } from "./notesDetail";
 
 export type LessonEngineInput = {
   level: string;
@@ -668,14 +669,21 @@ const VOCAB_MEANINGS: Record<string, string> = {
   explain: "To make an idea clear in your own words.",
 };
 
-function topicVocabulary(topic: string, subject: SubjectProfile): Array<[string, string]> {
-  const topicWords = [...new Set(topic.toLowerCase().split(/[^a-z]+/).filter(word => word.length > 3))].slice(0, 4);
+function topicVocabulary(topic: string, subject: SubjectProfile, pack?: NotesPack | null): Array<[string, string]> {
+  if (pack?.terms.length) {
+    const extra = subject.vocabulary.filter(word => !pack.terms.some(([term]) => term.toLowerCase() === word.toLowerCase()));
+    return [...pack.terms, ...extra.map(word => [word, VOCAB_MEANINGS[word] || `Use ${word} correctly when explaining ${topic.toLowerCase()}.`] as [string, string])].slice(0, 8);
+  }
+  const topicWords = [...new Set(topic.toLowerCase().split(/[^a-z]+/).filter(word => word.length > 3 && !/^(with|from|into|about|their|these|those)$/.test(word)))].slice(0, 4);
   const words = [...new Set([...topicWords, ...subject.vocabulary])].slice(0, 8);
   return words.map(word => [
     word,
-    VOCAB_MEANINGS[word] || `A key word in ${topic.toLowerCase()} — learn its meaning and use it in a sentence.`,
+    VOCAB_MEANINGS[word] || `In ${topic.toLowerCase()}, ${word} is a key idea to define, recognise in examples and use accurately in answers.`,
   ]);
 }
+
+/** Yellow-highlight marker for key points (rendered in preview/PDF/HTML). */
+const hl = (text: string) => `==${text}==`;
 
 const KENYAN_EXAMPLE: Record<string, string> = {
   mathematics: "buying and selling at the market, measuring a shamba, or sharing mangoes equally",
@@ -811,8 +819,9 @@ type LetteredTopic = { title: string; points: string[] };
 
 function letteredSubtopics(
   input: LessonEngineInput, topic: string, subject: SubjectProfile,
-  vocabulary: Array<[string, string]>,
+  vocabulary: Array<[string, string]>, pack?: NotesPack | null,
 ): LetteredTopic[] {
+  if (pack?.subtopics.length) return pack.subtopics;
   const t = topic.toLowerCase();
   const example = KENYAN_EXAMPLE[subject.key] || KENYAN_EXAMPLE.general;
   if (/soil.*(conservation|erosion)|conservation of resources/.test(t)) return [
@@ -880,7 +889,11 @@ function letteredSubtopics(
   ];
   return terms.map(([word, meaning], index) => ({
     title: titleCase(word),
-    points: frame[index % frame.length](word, meaning),
+    points: [
+      ...frame[index % frame.length](word, meaning),
+      `Key point: ==**${word}** — ${meaning}==`,
+      `In an exam, define ${word}, give an example from ${example}, and explain why it matters in ${t}.`,
+    ],
   }));
 }
 
@@ -907,7 +920,8 @@ function studentSubStrand(
   subject: SubjectProfile,
   figures: NotesFigureState,
 ): { text: string; vocabulary: Array<[string, string]> } {
-  const vocabulary = topicVocabulary(topic, subject);
+  const pack = notesPackFor(input.subject, topic);
+  const vocabulary = topicVocabulary(topic, subject, pack);
   const young = profile.band === "Pre-Primary" || profile.band === "Lower Primary";
   const questions = young
     ? [
@@ -922,6 +936,7 @@ function studentSubStrand(
         profile.band === "Senior School"
           ? `Evaluate how ${topic.toLowerCase()} is used in a real situation. Support your answer with evidence.`
           : `How can you use what you learned about ${topic.toLowerCase()} in daily life?`,
+        `State two causes or factors behind ${topic.toLowerCase()} and two effects or results.`,
       ];
   const answers = young
     ? [
@@ -936,6 +951,7 @@ function studentSubStrand(
         profile.band === "Senior School"
           ? "A balanced judgement: strengths, weaknesses and evidence for each point."
           : "Any realistic use at home, at school or in the community, explained in your own words.",
+        pack ? `Causes/factors: ${pack.causes.slice(0, 2).join(" ")} Effects/results: ${pack.effects.slice(0, 2).join(" ")}` : "Any two causes/factors and two effects/results named in the notes above, explained in your own words.",
       ];
   // One diagram + at most one photo per section, never repeating a
   // figure already shown earlier in the document: a repeated preferred
@@ -977,7 +993,7 @@ function studentSubStrand(
   }
   const termList = vocabulary.slice(0, 4).map(([word]) => word).join(", ");
   const labels = notesSectionLabels(subject, topic);
-  const lettered = letteredSubtopics(input, topic, subject, vocabulary);
+  const lettered = letteredSubtopics(input, topic, subject, vocabulary, pack);
   const example = KENYAN_EXAMPLE[subject.key] || KENYAN_EXAMPLE.general;
   const t = topic.toLowerCase();
   const importance = young ? [
@@ -1015,6 +1031,33 @@ function studentSubStrand(
     social: ["Use evidence from the source, map or observation — not guesses.", "Respect people and places when giving examples."],
     general: ["Work neatly and check each step before moving on.", "Ask for help when a step is not clear."],
   };
+  const workedSteps = pack?.worked?.length ? pack.worked : studentWorkedExample(topic, subject);
+  const causes = pack?.causes?.length ? pack.causes : [
+    `${titleCase(topic)} develops through ${termList}; each key word names one part of the process or idea.`,
+    `Examples from ${example} show how ${vocabulary[0]?.[0] ?? t} begins and why it matters.`,
+    `Careful observation, correct order and accurate use of ${vocabulary[1]?.[0] ?? t} prevent most errors in ${t}.`,
+    `When ${vocabulary[2]?.[0] ?? t} is ignored or done wrongly, the result in ${t} is weak or unsafe.`,
+  ];
+  const effects = pack?.effects?.length ? pack.effects : [
+    `Understanding ${t} helps you explain real situations, for example ${example}, with correct terms.`,
+    `It improves practical skill and confidence in ${input.subject} at school and at home.`,
+    `It prepares you for examination questions that ask you to define, explain, compare and apply ${t}.`,
+    `Neglecting ${t} leads to common mistakes: ${subject.misconceptions(topic)[0]}`,
+  ];
+  const examTips = pack?.examTips?.length ? pack.examTips : [
+    `In an exam, define ${t} using ${termList}, then give a local example.`,
+    `Answer in the order of the lettered subtopics above; each named point can earn a mark.`,
+    `Explain reasons with "because" instead of listing points without explanation.`,
+  ];
+  const definition = pack?.definition
+    || `${titleCase(topic)} is the part of ${input.subject} built on these key words: ${termList}. Learn the meaning of ${vocabulary[0]?.[0] ?? t} first, then the main parts, types or methods of ${t}, then an example you can explain in your own words.`;
+  const detailedBullets = [
+    ...studentBullets(input, topic, subject, profile.band, vocabulary),
+    `Causes and factors: ${causes[0]}`,
+    `Effects and results: ${effects[0]}`,
+    `Real-life link: in ${example}, point out ${vocabulary[0]?.[0] ?? t} and explain what happens if it is done well or badly.`,
+    `Exam link: a strong answer on ${t} defines the term, names the parts (${lettered.map(item => item.title.toLowerCase()).join("; ")}), gives an example and explains the reason.`,
+  ];
   const letteredText = lettered.map((item, index) => {
     const letter = String.fromCharCode(97 + index);
     const figureAfterFirst = index === 0
@@ -1024,11 +1067,23 @@ function studentSubStrand(
   }).join("\n\n");
   const text = `### ${strandNumber}.${subNumber}-${titleCase(topic)}.
 
-**${titleCase(topic)}** is the part of ${input.subject} built on these key words: ${termList}. Learn the meaning of ${vocabulary[0]?.[0] ?? t} first, then the main parts, types or methods of ${t}, then an example you can explain in your own words.
+**${titleCase(topic)}** — ${hl(definition)}
+
+#### Key words to remember.
+
+${vocabulary.slice(0, 6).map(([word, meaning]) => `- ${hl(`**${word}**`)} — ${meaning}`).join("\n")}
 
 #### Reasons/Importance for ${titleCase(topic)}.
 
 ${importance.map(item => `• ${item}`).join("\n")}
+
+#### Causes / factors and important ideas in ${titleCase(topic)}.
+
+${causes.map(item => `• ${item}`).join("\n")}
+
+#### Effects / results and applications of ${titleCase(topic)}.
+
+${effects.map(item => `• ${item}`).join("\n")}
 
 #### ${labels.methods}.
 
@@ -1042,35 +1097,35 @@ ${(materials[subject.key] ?? materials.general).map(item => `• ${item}`).join(
 
 #### ${labels.procedure}.
 
-${studentWorkedExample(topic, subject).map((step, index) => `${index + 1}. ${step}`).join("\n")}
+${workedSteps.map((step, index) => `${index + 1}. ${step}`).join("\n")}
 
 #### ${labels.advantages}.
 
 • You understand ${t} deeply because you can name its parts: ${termList}.
 • You can give a real example, for example ${example}, and explain it.
-• You remember better when you copy the headings, bullets and labelled picture into your exercise book.
+• ${hl("Copy the highlighted key points, headings, bullets and labelled picture into your exercise book — highlighted points are the ones to revise first.")}
 • You answer questions with correct terms and reasons instead of guessing.
 
 #### Disadvantages / challenges, Common mistakes to avoid and safety.
 
 ${subject.misconceptions(topic).map(item => `• ${item}`).join("\n")}
-${(safety[subject.key] ?? safety.general).map(item => `• ${item}`).join("\n")}
+${(safety[subject.key] ?? safety.general).map(item => `• ${hl(item)}`).join("\n")}
 
-**Notes — read and copy**
+#### Detailed notes — read and copy.
 
-${studentBullets(input, topic, subject, profile.band, vocabulary).map(bullet => `- ${bullet}`).join("\n")}
+${detailedBullets.map(bullet => `- ${bullet}`).join("\n")}
 
-#### Key vocabulary.
+#### Exam tips.
 
-${table(["Word / phrase", "Meaning"], vocabulary)}
+${examTips.map(item => `- ${hl(item)}`).join("\n")}
 
 #### Worked example.
 
-${studentWorkedExample(topic, subject).map((step, index) => `${index + 1}. ${step}`).join("\n")}
+${workedSteps.map((step, index) => `${index + 1}. ${step}`).join("\n")}
 
 #### Summary.
 
-> **Remember:** ${titleCase(topic)} — ${diagram.memoryHook} Key words: ${termList}.
+> **Remember:** ${hl(`${titleCase(topic)} — ${diagram.memoryHook}`)} Key words: ${termList}.
 
 **Check yourself**
 
@@ -1093,14 +1148,12 @@ export function generateStudentNotes(input: LessonEngineInput): string {
   const groups = studentNotesGroups(context, input.subject);
   const young = profile.band === "Pre-Primary" || profile.band === "Lower Primary";
   const books = [...context.textbooks, ...context.additionalTextbooks];
-  const glossary = new Map<string, string>();
   const figureState: NotesFigureState = { usedDiagramKeys: new Set(), usedPhotoKeys: new Set(), count: 0, firstUse: new Map(), recalled: new Set() };
   const revision: Array<{ question: string; answer: string }> = [];
 
   const strandSections = groups.map((group, strandIndex) => {
     const subSections = group.topics.map((topic, subIndex) => {
       const section = studentSubStrand(input, context, strandIndex + 1, subIndex + 1, topic, profile, subject, figureState);
-      for (const [word, meaning] of section.vocabulary) if (!glossary.has(word)) glossary.set(word, meaning);
       revision.push({
         question: `What is ${topic.toLowerCase()}? Give one example.`,
         answer: `State the meaning of ${topic.toLowerCase()} in your own words, then give a correct local example (see ${strandIndex + 1}.${subIndex + 1}).`,
@@ -1161,7 +1214,7 @@ schemes.briantech.eu.cc
 **School:** ${input.school && !/^your school$/i.test(input.school.trim()) ? input.school : "______________________________"}  
 **Learning area:** ${input.subject} · **Grade:** ${input.grade} · **Term:** ${input.term} ${context.academicYear}${books.length ? `  \n**Read more in:** ${textbookReference(context)}` : ""}
 
-> **How to use these notes:** Read each part slowly. Underline the key words. Copy the headings, bullet points and labelled pictures into your exercise book. Answer **Check yourself** before you look at the answers. Tick each strand below when you finish it.
+> **How to use these notes:** Read each part slowly. Copy the highlighted key points first, then the headings, bullet points and labelled pictures into your exercise book. Answer **Check yourself** before you look at the answers. Tick each strand below when you finish it.
 >
 > Student notes for ${input.grade} ${input.subject}, ${input.term} ${context.academicYear} — BY BRITECH.
 
@@ -1184,10 +1237,6 @@ ${revision.map((item, index) => `${index + 1}. ${item.question}`).join("\n")}
 **Revision answers**
 
 ${revision.map((item, index) => `${index + 1}. ${item.answer}`).join("\n")}
-
-## Glossary — key words to remember
-
-${table(["Word / phrase", "Meaning"], [...glossary.entries()].slice(0, 40))}
 
 ---
 

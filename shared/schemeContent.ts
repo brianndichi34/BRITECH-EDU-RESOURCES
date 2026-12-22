@@ -211,7 +211,7 @@ export function schemeResourceColumnIndex(headers: string[]): number {
   return headers.length >= 10 ? 7 : -1;
 }
 
-export type SchemeCellSegment = { text: string; bold?: boolean; italic?: boolean; break?: boolean };
+export type SchemeCellSegment = { text: string; bold?: boolean; italic?: boolean; highlight?: boolean; break?: boolean };
 
 /**
  * Split a scheme cell into safe render segments: <br> becomes a break,
@@ -228,13 +228,15 @@ export function parseSchemeCellSegments(cell: string): SchemeCellSegment[] {
     .replace(/&quot;/gi, '"')
     .replace(/&#39;|&apos;/gi, "'");
   const segments: SchemeCellSegment[] = [];
-  const pushText = (text: string, bold: boolean, italic: boolean) => {
-    // Markdown emphasis inside a text run.
-    const parts = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g).filter(Boolean);
+  const pushText = (text: string, bold: boolean, italic: boolean, highlight = false) => {
+    // Highlight (==key point==), bold and italic inside a text run;
+    // highlight may wrap bold, e.g. ==**soil erosion** — meaning==.
+    const parts = text.split(/(==.+?==|\*\*[^*]+\*\*|\*[^*]+\*)/g).filter(Boolean);
     for (const part of parts) {
-      if (/^\*\*[^*]+\*\*$/.test(part)) segments.push({ text: part.slice(2, -2), bold: true, italic });
-      else if (/^\*[^*]+\*$/.test(part)) segments.push({ text: part.slice(1, -1), bold, italic: true });
-      else if (part) segments.push({ text: part, bold: bold || undefined, italic: italic || undefined });
+      if (/^==.+==$/s.test(part)) pushText(part.slice(2, -2), bold, italic, true);
+      else if (/^\*\*[^*]+\*\*$/.test(part)) segments.push({ text: part.slice(2, -2), bold: true, italic, highlight: highlight || undefined });
+      else if (/^\*[^*]+\*$/.test(part)) segments.push({ text: part.slice(1, -1), bold, italic: true, highlight: highlight || undefined });
+      else if (part) segments.push({ text: part, bold: bold || undefined, italic: italic || undefined, highlight: highlight || undefined });
     }
   };
   let bold = false;
