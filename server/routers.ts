@@ -17,6 +17,7 @@ import { listUploadedNotes, createUploadedNote, updateUploadedNote, deleteUpload
 import { extractUploadedNotesText } from "./_core/uploadedNotesExtract";
 import { listKnecPastPapers, listAdminKnecPapers, createKnecPaper, updateKnecPaper, deleteKnecPaper, getKnecPaper } from "./db";
 import { KNEC_PAPER_LEVELS, isValidPaperUrl } from "../shared/knecPastPapers";
+import { searchPastPapersOnline } from "./_core/pastPaperSearch";
 import { detectNotesMetadata, rebrandUploadedNotes, modifyUploadedNotes, truncatePreview, contentQuality, UPLOAD_FEATURES_50, normalizePreviewSettings } from "../shared/uploadedNotes";
 
 async function gatePreview(fullContent: string, opts: { user?: { id: number; role: string } | null; documentType: string; grade: string; subject: string; title: string }) {
@@ -158,6 +159,13 @@ export const appRouter = router({
     // Real KNEC past papers: verified free external sources + enabled admin papers.
     // Paper text is never scraped/rehosted; external items link out to the free source.
     list: publicProcedure.query(() => listKnecPastPapers()),
+    // Generate click: engine + all available AIs search online resources for
+    // the real paper (allowlisted sources, link-out only, no rehosting).
+    searchOnline: publicProcedure.input(z.object({
+      levelKey: z.enum(["KJSEA", "KPSEA", "KCPE", "KCSE"]),
+      area: z.string().trim().min(2).max(80),
+      year: z.string().trim().regex(/^\d{4}$/),
+    })).mutation(({ input }) => searchPastPapersOnline(input)),
     adminList: adminProcedure.query(() => listAdminKnecPapers()),
     addLink: adminProcedure.input(z.object({
       title: z.string().trim().min(3).max(255), level: z.enum(KNEC_PAPER_LEVELS),

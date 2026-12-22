@@ -1,0 +1,86 @@
+import { describe, expect, it, vi, afterEach } from "vitest";
+import { readFileSync } from "node:fs";
+import { extractPaperLinks, isAllowlisted, scoreMatch, searchPastPapersOnline } from "./_core/pastPaperSearch";
+import { AI_PROVIDER_CATALOG } from "../shared/aiPolish";
+
+const arenaHtml = `<html><body>
+<h2>KNEC GRADE 9 OFFICIAL KJSEA 2025 ASSESSMENT PAPERS WITH ANSWERS</h2>
+<p><strong>Mathematics</strong> <strong>2025</strong></p>
+<a href="https://drive.google.com/file/d/abc123/view">Download</a>
+<p><strong>Agriculture</strong> <strong>2025</strong></p>
+<a href="https://drive.google.com/file/d/def456/view">Download</a>
+<p><strong>Mathematics</strong> <strong>2024</strong></p>
+<a href="https://drive.google.com/file/d/old999/view">Download</a>
+<a href="https://evil.example.com/kjsea-2025-mathematics.pdf">KJSEA 2025 Mathematics</a>
+<p>2026 KJSEA Mathematics Prediction Most Likely (Leak)</p>
+<a href="https://kjsea.co.ke/prediction">Download</a>
+</body></html>`;
+
+const mockFetch = (html: string) => vi.fn(async (url: any) => ({
+  ok: true, status: 200, url: String(url),
+  arrayBuffer: async () => new TextEncoder().encode(html).buffer,
+})) as unknown as typeof fetch;
+
+describe("past paper online search", () => {
+  afterEach(() => { for (const p of AI_PROVIDER_CATALOG) delete process.env[p.keyEnv]; vi.restoreAllMocks(); });
+
+  it("allowlist blocks unknown domains", () => {
+    expect(isAllowlisted("https://arena.co.ke/x")).toBe(true);
+    expect(isAllowlisted("https://drive.google.com/file/d/x")).toBe(true);
+    expect(isAllowlisted("https://evil.example.com/x.pdf")).toBe(false);
+  });
+
+  it("extracts only matching year+area links, drops predictions and off-allowlist", () => {
+    const links = extractPaperLinks(arenaHtml, "https://arena.co.ke/full-kjsea-2026-knec-exam-papers-with-marking-schemes/", { levelKey: "KJSEA", area: "Mathematics", year: "2025" });
+    expect(links.map(l => l.url)).toContain("https://drive.google.com/file/d/abc123/view");
+    expect(links.map(l => l.url)).not.toContain("https://drive.google.com/file/d/def456/view");
+    expect(links.map(l => l.url)).not.toContain("https://drive.google.com/file/d/old999/view");
+    expect(links.some(l => l.url.includes("evil"))).toBe(false);
+    expect(scoreMatch("KJSEA 2026 Mathematics Prediction Leak", { levelKey: "KJSEA", area: "Mathematics", year: "2026" })).toBeLessThan(scoreMatch("KJSEA 2026 Mathematics past paper", { levelKey: "KJSEA", area: "Mathematics", year: "2026" }));
+  });
+
+  it("search merges catalogue + found links, engine ranking when no AI available", async () => {
+    const result = await searchPastPapersOnline({ levelKey: "KJSEA", area: "Mathematics", year: "2025" }, { fetchFn: mockFetch(arenaHtml) });
+    expect(result.found.length).toBeGreaterThan(3);
+    expect(result.found.some(f => f.url.includes("drive.google.com/file/d/abc123"))).toBe(true);
+    expect(result.found.some(f => f.kind === "catalogue")).toBe(true);
+    expect(result.markingSchemes.length).toBeGreaterThan(0);
+    expect(result.ai.available).toBe(0);
+    expect(result.ai.note).toMatch(/engine ranking/);
+    expect(result.searchedSources.length).toBeGreaterThan(0);
+  });
+
+  it("all available AIs rank in parallel and scores merge", async () => {
+    process.env.GEMINI_API_KEY = "test-gemini"; process.env.COHERE_API_KEY = "test-cohere";
+    const fetchFn = vi.fn(async (url: any, init?: any) => {
+      const u = String(url);
+      if (u.includes("generativelanguage") || u.includes("cohere")) {
+        const body = JSON.parse(init.body);
+        const prompt = JSON.stringify(body);
+        const ids = [...prompt.matchAll(/id=([A-Za-z0-9\-_]+)/g)].map(m => m[1]);
+        const scores = Object.fromEntries(ids.map((id, i) => [id, 95 - i]));
+        const text = JSON.stringify({ scores });
+        return { ok: true, status: 200, url: u, json: async () => u.includes("generativelanguage") ? { candidates: [{ content: { parts: [{ text }] } }] } : { choices: [{ message: { content: text } }] }, text: async () => text };
+      }
+      return { ok: true, status: 200, url: u, arrayBuffer: async () => new TextEncoder().encode(arenaHtml).buffer };
+    }) as unknown as typeof fetch;
+    vi.stubGlobal("fetch", fetchFn);
+    const result = await searchPastPapersOnline({ levelKey: "KJSEA", area: "Mathematics", year: "2025" }, { fetchFn });
+    vi.unstubAllGlobals();
+    expect(result.ai.available).toBe(2);
+    expect(result.ai.ranked).toBe(true);
+    expect(result.found[0].aiScore).toBeTypeOf("number");
+  });
+
+  it("UI: Generate searches online first, Found online before BRITECH paper, answers force all AIs", () => {
+    const ui = readFileSync("client/src/components/RealKnecPastPapers.tsx", "utf8");
+    const home = readFileSync("client/src/pages/Home.tsx", "utf8");
+    const routers = readFileSync("server/routers.ts", "utf8");
+    expect(ui).toContain("Searching online resources");
+    expect(ui).toContain("Found online");
+    expect(ui).toContain("Generate BRITECH marking scheme with all available AIs");
+    expect(ui.indexOf("Found online")).toBeLessThan(ui.indexOf("Self-mark"));
+    expect(home).toContain('setGenerationModeChoice("both")');
+    expect(routers).toContain("searchOnline");
+  });
+});
