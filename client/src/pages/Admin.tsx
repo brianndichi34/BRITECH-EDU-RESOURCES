@@ -3,6 +3,7 @@ import { GENERATION_MODES, generationModeLabel } from "@shared/aiPolish";
 import { EmailLoginDialog } from "@/components/EmailLoginDialog";
 import { BrandLogo } from "@/components/BrandLogo";
 import AdminNotesUpload from "@/components/AdminNotesUpload";
+import AdminKnecPapers from "@/components/AdminKnecPapers";
 import { useAuth } from "@/_core/hooks/useAuth";
 import {
   BarChart3,
@@ -283,6 +284,7 @@ export default function Admin() {
           </div>
         </div>
         <AdminNotesUpload />
+        <AdminKnecPapers />
         <section className="admin-card admin-log-card">
           <div className="admin-card-heading">
             <span>
