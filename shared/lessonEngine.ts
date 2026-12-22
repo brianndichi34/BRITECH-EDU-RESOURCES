@@ -19,7 +19,8 @@
  * quotations.
  */
 
-import { diagramFigure, photoFigure, preferredDiagramKey, preferredPhotoKey } from "./visualLearning";
+import { diagramFigure, photoFigure, photoFigures, preferredDiagramKey, preferredPhotoKey } from "./visualLearning";
+import { detailedExpansion } from "./notesExpansion";
 import { notesPackFor, type NotesPack } from "./notesDetail";
 
 export type LessonEngineInput = {
@@ -981,11 +982,11 @@ function studentSubStrand(
     figures.recalled.add(`photo:${preferredPhoto}`);
     recallNotes.push(`> **Recall Figure ${earlierPhoto.number}** (${earlierPhoto.title}) from section ${earlierPhoto.section} — picture it again as you read about ${topic.toLowerCase()}.`);
   }
-  const photo = photoFigure(input.subject, topic, {
+  const photos = photoFigures(input.subject, topic, 2, {
     excludeKeys: figures.usedPhotoKeys,
     figureNumber: figures.count + 1,
   });
-  if (photo) {
+  for (const photo of photos) {
     figures.count += 1;
     figures.usedPhotoKeys.add(photo.key);
     figures.firstUse.set(`photo:${photo.key}`, { number: figures.count, section: sectionLabel, title: photo.title });
@@ -1122,6 +1123,8 @@ ${examTips.map(item => `- ${hl(item)}`).join("\n")}
 #### Worked example.
 
 ${workedSteps.map((step, index) => `${index + 1}. ${step}`).join("\n")}
+
+${detailedExpansion({ subject: input.subject, grade: input.grade, topic, strand: "", vocabulary, pack, diagramTitle: diagram.title, diagramLabels: diagram.labels, diagramHook: diagram.memoryHook, photoTitles: photos.map(photo => photo.title), example, young, senior: profile.band === "Senior School" })}
 
 #### Summary.
 
