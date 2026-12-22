@@ -76,7 +76,7 @@ describe("admin pricing and free download", () => {
     expect(routers).toContain("downloadPdf: publicProcedure");
     expect(routers).toContain('payment.status !== "success"');
     const home = readFileSync(new URL("../client/src/pages/Home.tsx", import.meta.url), "utf8");
-    expect(home).toContain("KNEC Exams 2026");
+    expect(home).toContain("Real KNEC Past Papers"); expect(home).not.toContain("KNEC Exams 2026");
     expect(home).toContain("not official KNEC papers");
     expect(home).toContain("Admin free download");
     expect(home).toContain("isAdminUser && adminFreeDownload");

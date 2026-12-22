@@ -43,8 +43,8 @@ describe("dashboard card colours & animation settings", () => {
   it("Home reads the admin setting and classes every dashboard card", () => {
     expect(home).toContain("trpc.appearance.dashboardCards.useQuery");
     expect(home).toContain("dashboardCardContainerClass(dashboardCardSettings)");
-    for (let n = 1; n <= 9; n += 1) expect(home).toContain(`dash-card dash-card-${n}`);
-    for (const label of ["Create a scheme", "Create a lesson plan", "Choose documents", "KNEC Exams 2026", "Create CATs", "Create notes", "KNEC Past Paper Practice", "Marking schemes"]) {
+    for (const n of [1, 2, 3, 5, 6, 9, 10, 11]) expect(home).toContain(`dash-card dash-card-${n}`);
+    for (const label of ["Create a scheme", "Create a lesson plan", "Choose documents", "Create CATs", "Create notes", "Real KNEC Past Papers", "Answers & Marking Schemes"]) {
       expect(home).toContain(label);
     }
   });
