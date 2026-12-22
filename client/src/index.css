@@ -817,3 +817,12 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .preview-progress>span{display:block;height:100%;background:linear-gradient(90deg,#0ea5e9,#22c55e,#f59e0b);border-radius:99px;transition:width .4s ease}
 .generation-source-badge{margin:10px 0;font-size:12px;font-weight:700;color:#0369a1}
 @media (prefers-reduced-motion: reduce){.preview-progress>span{transition:none}}
+
+/* Generation mode selector (Admin default + Home per-generation) */
+.generation-mode-field{display:flex;flex-direction:column;gap:8px}
+.generation-mode-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}
+.generation-mode-option{display:flex;flex-direction:column;gap:4px;text-align:left;padding:10px 12px;border:2px solid var(--border,#d7dee8);border-radius:12px;background:var(--card,#fff);cursor:pointer}
+.generation-mode-option strong{font-size:14px}
+.generation-mode-option small{font-size:12px;opacity:.75;line-height:1.35}
+.generation-mode-option.selected{border-color:#2563eb;background:rgba(37,99,235,.08);box-shadow:0 0 0 2px rgba(37,99,235,.25)}
+.generation-mode-option:focus-visible{outline:3px solid rgba(37,99,235,.5);outline-offset:2px}
