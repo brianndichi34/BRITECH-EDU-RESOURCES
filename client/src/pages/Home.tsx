@@ -11,6 +11,7 @@ import { autoSelectTermContent, automaticSelectionNeedsFill, restoredAutomaticTe
 import { primarySeniorTextbookCatalog } from "@shared/textbookCatalog";
 import { juniorTextbookCatalog } from "@shared/juniorTextbookCatalog";
 import { dashboardCardAnimationDuration, dashboardCardContainerClass, normalizeDashboardCardSettings } from "@shared/dashboardCards";
+import { truncatePreview, normalizePreviewSettings } from "@shared/uploadedNotes";
 import { doubleLessonOptions, doubleLessonsPlanningText, doubleLessonsSummary, normalizeDoubleLessons, toggleDoubleLesson } from "@shared/doubleLessons";
 import { parseSchemeCellSegments, parseSchemePreview, sanitizeGeneratedContent, schemeCompleteness, schemeRowStats, showTextbookPagesFromInstructions, stripTextbookPageCitations } from "@shared/schemeContent";
 import { autoTextbookPages, filterTextbooks, parseShowTextbookPagesPreference, SHOW_TEXTBOOK_PAGES_STORAGE_KEY, parseTeacherAddedTextbooks, pruneTextbookSelection, normalizeTextbookPageReference, resolveAutoInsertedPage, validateTextbookPageReference, type TextbookCatalogEntry } from "@shared/textbookPicker";
@@ -829,6 +830,11 @@ export default function Home() {
   const [lastAutoSaved, setLastAutoSaved] = useState<Date | null>(null);
   const [previewScale, setPreviewScale] = useState("100%");
   const [previewExpanded, setPreviewExpanded] = useState(false);
+  const [previewInfo, setPreviewInfo] = useState<{ isPreview: boolean; percent: number; lockedWords: number; totalWords: number; shownWords: number; lockMessage: string } | null>(null);
+  const [documentToken, setDocumentToken] = useState<string | null>(null);
+  const [generationSource, setGenerationSource] = useState("");
+  const fullContentRef = useRef("");
+  const previewSettingsQuery = trpc.appearance.previewSettings.useQuery(undefined, { staleTime: 30000 });
   const [preferencesMessage, setPreferencesMessage] = useState("");
   const [helpPanelOpen, setHelpPanelOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -887,9 +893,18 @@ export default function Home() {
     setEditing(false);
     setDraftSaved(false);
     setGenerationQuality(null);
+    setPreviewInfo(null); setDocumentToken(null); setGenerationSource(""); fullContentRef.current = "";
     setPreviewCleared(true);
     setGenerationError("");
     resetPaymentForPreview();
+  };
+  const applyPreviewGate = (full: string) => {
+    const settings = normalizePreviewSettings(previewSettingsQuery.data);
+    if (isAdminUser && settings.adminFullPreview) { fullContentRef.current = full; setPreviewInfo({ isPreview: false, percent: 100, lockedWords: 0, totalWords: full.split(/\s+/).filter(Boolean).length, shownWords: full.split(/\s+/).filter(Boolean).length, lockMessage: settings.lockMessage }); return full; }
+    const truncated = truncatePreview(full, settings.previewPercent, settings.lockMessage);
+    fullContentRef.current = full;
+    setPreviewInfo({ isPreview: truncated.isPreview, percent: truncated.percent, lockedWords: truncated.lockedWords, totalWords: truncated.totalWords, shownWords: truncated.shownWords, lockMessage: settings.lockMessage });
+    return truncated.content;
   };
   const generateDocument = trpc.generation.generate.useMutation({
     onSuccess: (result, variables) => {
@@ -909,6 +924,7 @@ export default function Home() {
       }
       setDocType(activeDocType);
       setGenerationQuality(result.quality ?? null);
+      setPreviewInfo((result as any).preview ?? null); setDocumentToken((result as any).documentToken ?? null); setGenerationSource((result as any).source === "uploaded-notes" ? "Admin-uploaded notes" : "BRITECH generation engine"); fullContentRef.current = "";
       setGeneratedContent(content);
       setOriginalGeneratedContent(content);
       setGenerated(true);
@@ -941,6 +957,7 @@ export default function Home() {
       }
       setDocType(activeDocType);
       setGenerationQuality(result.quality ?? null);
+      setPreviewInfo((result as any).preview ?? null); setDocumentToken((result as any).documentToken ?? null); setGenerationSource((result as any).source === "uploaded-notes" ? "Admin-uploaded notes" : "BRITECH generation engine"); fullContentRef.current = "";
       setGeneratedContent(content);
       setOriginalGeneratedContent(content);
       setGenerated(true);
@@ -1416,7 +1433,7 @@ export default function Home() {
   };
   const copyDocument = async () => {
     if (!generatedContent.trim()) return;
-    try { await navigator.clipboard.writeText(sanitizeGeneratedContent(generatedContent, { showTextbookPages })); setPaymentStatus("Document text copied to clipboard."); }
+    try { await navigator.clipboard.writeText(sanitizeGeneratedContent(generatedContent, { showTextbookPages })); setPaymentStatus(previewInfo?.isPreview && !paymentVerified ? `Preview text copied (${previewInfo.percent}%). Pay to unlock the full document.` : "Document text copied to clipboard."); }
     catch { setPaymentStatus("Clipboard access is unavailable. Select and copy the preview text instead."); }
   };
 
@@ -1461,7 +1478,8 @@ export default function Home() {
             : await generateDocument.mutateAsync(generationInput);
         if (index === types.length - 1) setGenerationQuality(result.quality ?? null);
         const metadata = { ...currentDraftMetadata, docType: type };
-        const cleanContent = sanitizeGeneratedContent(typeof result.content === "string" ? result.content : "", { showTextbookPages: isSchemeDocumentType(type) ? showTextbookPages : true });
+        const rawContent = sanitizeGeneratedContent(typeof result.content === "string" ? result.content : "", { showTextbookPages: isSchemeDocumentType(type) ? showTextbookPages : true });
+        const cleanContent = (result as any).preview ? rawContent : applyPreviewGate(rawContent);
         created.push({ id: `batch-${Date.now()}-${index}`, title: type, content: cleanContent, savedAt, meta: `${grade} · ${subject} · ${term}`, metadata });
         if (user) { try { await saveCloudDocument.mutateAsync({ documentType: type, level, grade, pathway, subject, title: `${type} - ${grade} - ${subject}`, content: cleanContent, metadata }); } catch { /* Keep generated local copy if cloud sync is unavailable. */ } }
       }
@@ -1509,18 +1527,20 @@ export default function Home() {
     const automaticCoverageInstruction = automaticTopicSelection ? `AUTOMATIC TERM COVERAGE: No strands or sub-strands were manually selected. Select and sequence the appropriate strands and sub-strands for ${grade} ${subject} in ${term}, distributing coverage across ${weeks} teaching weeks. Do not limit the plan to the first/default strand. ` : "";
     const planningDetails = `${automaticCoverageInstruction}Coverage mode: ${automaticTopicSelection ? "automatic full-term selection" : "teacher-edited selection"}. Curriculum focus: Strand ${strandsForPlan.join("; ")}; Sub-strand ${topicsForPlan.join("; ")}. Selected strands: ${strandsForPlan.join("; ")}. Selected topics/sub-strands: ${topicsForPlan.join("; ")}. Final topic to cover up to: ${targetEndTopic || topicsForPlan[topicsForPlan.length - 1] || "Not specified"}. Additional curriculum scope: ${curriculumScope || ""}. Academic year: ${academicYear}. Term date range: ${batchTermDates.start || "Not supplied"} to ${batchTermDates.end || "Not supplied"}. Teaching weeks: ${weeks}. Lesson frequency: ${lessonsPerWeek} per week; lesson duration: ${lessonDuration} minutes. ${doubleLessonsPlanningText(doubleLessons, lessonsPerWeek)} Schedule begins at week ${startWeek}, lesson ${startLesson}, and ends at week ${Number(startWeek) + Number(weeks) - 1}, lesson ${lessonsPerWeek}. Non-teaching weeks / breaks: ${breaksOverride || [...nonTeachingPeriods.map(item => `Week ${item.week}: ${item.name} (${item.days === 5 ? "whole week" : item.days + " day(s)"})`), nonTeachingWeeks].filter(Boolean).join("; ") || "None specified"}. Reference scheme/template ID: ${referenceTemplateId || "Not supplied"}. Calendar dates: ${calendarDates || "Not supplied"}. Calendar view: ${calendarView}. School events: ${schoolEvents.map(event => event.title + " (" + event.category + ") " + event.date + (event.endDate ? " to " + event.endDate : "") + (event.repeat ? " weekly" : "") + (event.notes ? " — " + event.notes : "")).join("; ")}. Selected learning resources: ${selectedResources.join("; ")}. Selected textbook(s): ${selectedTextbooks.map(title => { const book = approvedBookCatalog.find(item => item.title === title); return book ? `${title} (${book.publisher})` : title; }).join("; ")}. Show reference textbook page automatically: ${showTextbookPages ? "On" : "Off"}. Textbook page(s)/reference range: ${showTextbookPages ? normalizeTextbookPageReference(textbookPages) : "Not shown"}. Auto-selected textbook pages by sub-strand: ${showTextbookPages && autoPage ? autoPage.matches.map(match => `${match.topic}: pp. ${match.pages}`).join("; ") : "none (no verified contents match)"}. ${showTextbookPages ? "In every lesson/week row, cite the selected textbook with the auto-selected page for that row's sub-strand where listed." : "Do not include any textbook page numbers anywhere in this document; list textbook titles and lesson materials only."} Additional textbooks: ${additionalTextbooks}. Verified textbook reference data (internal only): ${showTextbookPages ? textbookTocText : ""}. Use it only to verify printed page ranges for the first selected textbook; never guess page numbers or attribute them to another book. If no verified match exists, use the selected book title without a page number. Do not copy this instruction, textbook contents, page-matching guidance, or metadata into the generated Learning Resources cell. Additional available resources: ${availableResources}. Learning Resources must contain concrete lesson-specific details for every teaching lesson: ${showTextbookPages ? "the exact selected textbook and verified printed pages where available" : "the exact selected textbook title without page numbers"}, plus the equipment, charts, diagrams, specimens, worksheets, exercise books or other materials actually needed for that lesson. Use short comma-separated resource names, not instructions or explanations. Never copy page-matching guidance or metadata into this cell. Do not leave it blank unless the row is a break/interruption row. Keep teacher remarks blank. Preferred methodologies: ${methodology.join("; ")}. Assessment approaches: ${assessmentApproach.join("; ")}. Core competencies: ${competencies.join("; ")}. PCIs and values: ${pciValues.join("; ")}. Strand topic map: ${topicGroupsForStrands(availableStrands, subStrandOptions).map(group => `${group.strand}=${group.subtopics.filter(topic => topicsForPlan.includes(topic)).join(";")}`).filter(pair => !pair.endsWith("=")).join(";;")}. Layout: ${documentLayout}. ${grade === "Grade 8" && subject.trim().toLowerCase() === "mathematics" && topicsForPlan.some(topic => /integers/i.test(topic)) ? "For Grade 8 Mathematics Integers, preserve the approved specific learning outcomes and build a six-lesson progression using number lines, Kenyan real-life contexts and observable assessment." : ""}`;
     const generationInput = { level, grade, pathway, subject, docType, term, weeks: weekCount, teacher, school, additionalInstructions: `${planningDetails}\\n${additionalInstructions}` };
-    if (!isSchemeDocumentType(docType)) {
+    if (!isSchemeDocumentType(docType) && !/lesson notes/i.test(docType)) {
       const content = generateOfflineDocumentResource({ level, grade, pathway, subject, term, weeks: weekCount, teacher, school, docType, additionalInstructions: generationInput.additionalInstructions, lessonDuration: Number(lessonDuration), lessonsPerWeek: Number(lessonsPerWeek) });
       setGenerationQuality(null);
-      setGeneratedContent(sanitizeGeneratedContent(content, { showTextbookPages }));
-      setOriginalGeneratedContent(sanitizeGeneratedContent(content, { showTextbookPages }));
+      const gatedContent = applyPreviewGate(sanitizeGeneratedContent(content, { showTextbookPages }));
+      setDocumentToken(null); setGenerationSource("BRITECH generation engine");
+      setGeneratedContent(gatedContent);
+      setOriginalGeneratedContent(gatedContent);
       setGenerated(true);
       setPreviewCleared(false);
       resetPaymentForPreview();
       setGenerationError("");
       setDraftSaved(true);
       setPaymentVerified(false); setPurchaseId(null); setCheckoutRequestId(null); setAutoDownloadDone(false);
-      persistGeneratedResource(docType, sanitizeGeneratedContent(content, { showTextbookPages }));
+      persistGeneratedResource(docType, gatedContent);
       setPaymentStatus("Offline preview created and saved to Recent work. No API key or AI service was used.");
       return;
     }
@@ -1544,7 +1564,7 @@ export default function Home() {
     if (!useAdminFree && (!paymentVerified || !purchaseId || !checkoutRequestId)) { setPaymentStatus("Complete the M-Pesa payment first. Downloads unlock automatically after backend verification."); return; }
     try {
       const file = useAdminFree
-        ? await downloadAdminFreePdfMutation.mutateAsync({ adminFree: true, documentType: docType, title: `${docType} - ${grade} - ${subject} - ${term} ${academicYear}`, grade, subject, content: generatedContent })
+        ? await downloadAdminFreePdfMutation.mutateAsync({ adminFree: true, documentType: docType, title: `${docType} - ${grade} - ${subject} - ${term} ${academicYear}`, grade, subject, content: fullContentRef.current || generatedContent, documentToken: documentToken ?? undefined })
         : await downloadPdfMutation.mutateAsync({ purchaseId: purchaseId!, checkoutRequestId: checkoutRequestId! });
       const binary = atob(file.contentBase64);
       const bytes = new Uint8Array(binary.length);
@@ -1674,7 +1694,7 @@ body{font:14px Arial,Helvetica,sans-serif;color:#17324d;background:#edf3fb;margi
     setPaymentVerified(false);
     setPurchaseId(null);
     setCheckoutRequestId(null);
-    initiatePayment.mutate({ documentType: docType, level, grade, pathway, subject, title: `${docType} - ${grade} - ${subject} - ${term} ${academicYear}`, content: showTextbookPages ? generatedContent : stripTextbookPageCitations(generatedContent), phoneNumber: normalizedPhone });
+    initiatePayment.mutate({ documentType: docType, level, grade, pathway, subject, title: `${docType} - ${grade} - ${subject} - ${term} ${academicYear}`, content: showTextbookPages ? (fullContentRef.current || generatedContent) : stripTextbookPageCitations(fullContentRef.current || generatedContent), documentToken: documentToken ?? undefined, phoneNumber: normalizedPhone });
   };
 
   shortcutActions.current = { saveDraft: () => { void saveDraft(); }, requestGeneration: () => requestGeneration() };
@@ -1880,10 +1900,10 @@ body{font:14px Arial,Helvetica,sans-serif;color:#17324d;background:#edf3fb;margi
                 <div className="review-summary-card"><span>LESSON STRUCTURE</span><strong>{weeks} weeks · {lessonsPerWeek} lessons/week</strong><small>{lessonDuration} minutes per lesson · Starts week {startWeek} · {doubleLessonsSummary(doubleLessons, lessonsPerWeek, lessonDuration)}</small><button onClick={() => setActiveStep(3)}>Change</button></div>
                 <div className="review-summary-card"><span>RESOURCES</span><strong>{selectedTextbooks.length} textbook(s) selected</strong><small>{selectedResources.join(", ") || "No additional resources selected"}</small><button onClick={() => setActiveStep(3)}>Change</button></div>
               </div>
-              <div className="review-engine-note"><Sparkles size={17} /><span><strong>{isFreeDocumentEngine ? "BRITECH Free Document Engine" : isScheme ? (schemeGenerationMode === "smart" ? "BRITECH Automatic Curriculum Engine" : "AI-assisted generation with automatic fallback") : "BRITECH multi-provider AI generation"}</strong><small>{isFreeDocumentEngine ? "This document uses a built-in document-specific template and generates directly in your browser. No API key or external AI provider is required." : isScheme ? "The built-in engine can generate your scheme without depending on a single AI provider. If AI-first is selected, configured providers are tried before automatic fallback." : "Configured AI providers are tried in sequence. Failed or unavailable providers are skipped automatically."}</small></span></div>
+              <div className="review-engine-note"><Sparkles size={17} /><span><strong>{isFreeDocumentEngine ? "BRITECH Free Document Engine" : isScheme ? (schemeGenerationMode === "smart" ? "BRITECH Automatic Curriculum Engine" : "BRITECH engine primary · AI polish backup") : "BRITECH Generator Engines (primary)"}</strong><small>{isFreeDocumentEngine ? "This document uses a built-in document-specific template and generates directly in your browser. No API key or external AI provider is required." : isScheme ? "The built-in engine can generate your scheme without depending on a single AI provider. AI providers only polish the engine result when configured." : "BRITECH engines generate first; configured AI providers only polish/perfect afterwards, with automatic fallback."}</small></span></div>
               <div className="form-actions review-actions"><button className="back-link" onClick={() => setActiveStep(3)}>Back to planning</button><Button onClick={() => requestGeneration()} disabled={generateDocument.isPending || automaticScheme.isPending || batchGenerating || !Number(weeks)}><Sparkles size={16} /> {(generateDocument.isPending || automaticScheme.isPending) ? (schemeGenerationMode === "smart" ? "Building your scheme…" : "Trying AI providers…") : generated ? "Regenerate preview" : "Generate preview"}</Button>{selectedDocumentTypes.length > 1 && <Button variant="outline" onClick={generateSelectedDocuments} disabled={batchGenerating || generateDocument.isPending || automaticScheme.isPending}><FileText size={15} /> {batchGenerating ? "Generating batch…" : `Generate all ${selectedDocumentTypes.length} selected`}</Button>}</div>
               {generationError && <p className="generation-error" role="alert" aria-live="assertive">{generationError}</p>}{batchProgress && <p className="preferences-message" role="status">{batchProgress}</p>}
-              <div className="draft-actions"><button onClick={saveDraft}><Pencil size={13} /> {draftSaved ? "Draft saved" : "Save draft"}</button><span>{aiProviderStatus.data?.configuredCount ?? 0} external AI provider(s) configured · BRITECH free document engines ready · automatic scheme engine ready · fallback {aiProviderStatus.data?.fallbackEnabled ? "on" : "off"} · {lastAutoSaved ? `Auto-saved ${lastAutoSaved.toLocaleTimeString()}` : "Autosave ready"}</span></div>
+              <div className="draft-actions"><button onClick={saveDraft}><Pencil size={13} /> {draftSaved ? "Draft saved" : "Save draft"}</button><span>{aiProviderStatus.data?.configuredCount ?? 0} AI backup provider(s) configured for polish · BRITECH engines primary · automatic scheme engine ready · fallback {aiProviderStatus.data?.fallbackEnabled ? "on" : "off"} · {lastAutoSaved ? `Auto-saved ${lastAutoSaved.toLocaleTimeString()}` : "Autosave ready"}</span></div>
               <p className="form-disclaimer"><LockKeyhole size={13} /> Your draft is private. No account needed to preview.</p>
             </div>}
           </div>
@@ -1896,6 +1916,8 @@ body{font:14px Arial,Helvetica,sans-serif;color:#17324d;background:#edf3fb;margi
                   {(generateDocument.isPending || automaticScheme.isPending) && <div className="generation-progress" role="status" aria-live="polite">Generating… building lesson rows, matching textbook pages by sub-strand, and checking completeness.</div>}
                   {isSchemeDocument && generatedContent && <div className="scheme-quality-panel"><div><strong>Scheme completeness check</strong><small>{schemeQualityChecks.filter(item => item.passed).length} of {schemeQualityChecks.length} planning elements detected · {schemeStats.rows} scheme rows ({schemeStats.lessons} lesson slots) across {schemeStats.weeks} weeks{schemeStats.duplicates ? ` · ${schemeStats.duplicates} duplicate row(s) to review` : ""}{schemeStats.emptyResources ? ` · ${schemeStats.emptyResources} row(s) with empty Learning Resources` : ""}. Review before purchase.</small></div><div className="scheme-quality-grid">{schemeQualityChecks.map(item => <span key={item.label} className={item.passed ? "quality-pass" : "quality-missing"}>{item.passed ? "✓" : item.optional ? "○" : "!"} {item.label}</span>)}</div></div>}
                   {generatedContent ? (editing ? <textarea aria-label="Edit generated document" className="document-editor" value={generatedContent} onChange={e => setGeneratedContent(e.target.value)} /> : isSchemeDocument ? <div className="scheme-preview-frame"><div className="scheme-scroll-hint" aria-label="Horizontal table navigation">Swipe left or right to view all scheme columns, including Remarks <span aria-hidden="true">→</span></div><div className="ai-document-preview scheme-document-preview scheme-table-scroll" role="region" aria-label="Scrollable scheme of work table" tabIndex={0} style={{ fontSize: previewScale === "80%" ? "11px" : previewScale === "90%" ? "12px" : previewScale === "110%" ? "15px" : previewScale === "125%" ? "17px" : previewScale === "150%" ? "20px" : "13px" }}><SchemePreview content={generatedContent} /></div></div> : <div className="ai-document-preview" style={{ fontSize: previewScale === "80%" ? "11px" : previewScale === "90%" ? "12px" : previewScale === "110%" ? "15px" : previewScale === "125%" ? "17px" : previewScale === "150%" ? "20px" : "13px" }}><DocumentPreview content={generatedContent} /></div>) : isScheme && !previewCleared ? <div className="table-scroll"><table><thead><tr>{["Week", "Lesson", "Strand / sub-strand", "Specific learning outcomes", "Suggested experiences", "Assessment"].map(label => <th key={label}>{label}</th>)}</tr></thead><tbody>{demoRows.map(row => <tr key={row[0] + row[1]}>{row.slice(0, 2).map(cell => <td key={cell}>{cell}</td>)}<td><strong>{row[2]}</strong><br />{row[3]}</td><td>{editing ? <textarea defaultValue={row[4]} /> : row[4]}</td><td>{row[11]}</td></tr>)}</tbody></table></div> : <div className="generic-preview"><h4>Learning intention</h4><p>Learners will connect the topic to a real classroom context and explain their thinking using appropriate subject language.</p><h4>Teacher preparation</h4><p>Prepare learner-friendly examples, locally available materials and a short check for understanding.</p><div className="note-box"><strong>Curriculum check</strong><span>{previewCleared ? "Preview cleared. Generate a document to create a new preview; saved drafts remain in Recent work." : additionalInstructions || "Generate a preview to create editable content for this resource."}</span></div></div>}
+                  {previewInfo?.isPreview && !paymentVerified && !(isAdminUser && adminFreeDownload) && <div className="preview-lock-banner" role="note" aria-label="Preview locked portion"><LockKeyhole size={18} /><div><strong>{previewInfo.percent}% preview shown · {previewInfo.lockedWords.toLocaleString()} words locked</strong><small>{previewInfo.lockMessage}</small><span className="preview-progress" aria-hidden="true"><span style={{ width: `${previewInfo.percent}%` }} /></span></div></div>}
+                  {generationSource && <p className="generation-source-badge">Source: {generationSource}{previewInfo ? ` · Showing ${previewInfo.shownWords.toLocaleString()} of ${previewInfo.totalWords.toLocaleString()} words · ~${Math.max(1, Math.ceil(previewInfo.shownWords / 200))} min read` : ""}</p>}
                   <div className="paper-footer"><span>{paymentVerified ? "Payment verified · Download ready" : "Draft preview · Not yet purchased"}</span><span>{wordCount.toLocaleString()} words · Page preview</span></div>
                 </article>
                 <div className="document-stats"><span>{wordCount.toLocaleString()} words</span>{isSchemeDocument && schemeStats.rows > 0 && <span>{schemeStats.rows} rows · {schemeStats.lessons} lesson slots · {schemeStats.weeks} weeks</span>}<span>~{Math.max(1, Math.ceil(wordCount / 200))} min read</span><span>{generatedContent.length.toLocaleString()} characters</span></div><div className="preview-bottom"><div><span className="price-label">{isAdminUser && adminFreeDownload ? "ADMIN FREE DOWNLOAD ON" : paymentVerified ? "DOWNLOAD UNLOCKED" : "PREVIEW FIRST"}</span><strong>{priceQuery.isLoading ? "Loading…" : priceQuery.data?.isActive ? `KSh ${Number(priceQuery.data.amountKes).toLocaleString("en-KE")}` : "Price unavailable"}</strong><small>One-time verified document purchase</small></div><div className="preview-actions">{isAdminUser && <label className="admin-free-toggle"><input type="checkbox" checked={adminFreeDownload} onChange={event => toggleAdminFreeDownload(event.target.checked)} /> Admin free download</label>}<button onClick={copyDocument} title="Copy generated document"><Pencil size={14} /> Copy</button><button className={paymentVerified ? "download-ready" : ""} onClick={() => void downloadPdf()} title={paymentVerified ? "Download a genuine PDF document" : "Available after verified payment"} disabled={(!(isAdminUser && adminFreeDownload) && !paymentVerified) || !generatedContent.trim() || downloadPdfMutation.isPending || downloadAdminFreePdfMutation.isPending}><FileText size={14} /> {(downloadPdfMutation.isPending || downloadAdminFreePdfMutation.isPending) ? "Preparing PDF…" : (isAdminUser && adminFreeDownload) ? "Download PDF free (admin)" : paymentVerified ? "Download PDF" : "Locked"}</button><Button onClick={() => setPaymentStatus("Enter your M-Pesa number below to request payment.")} disabled={paymentVerified}><Send size={15} /> {paymentVerified ? "Paid" : "Pay with M-Pesa"}</Button></div></div>

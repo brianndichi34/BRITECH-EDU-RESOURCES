@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { EmailLoginDialog } from "@/components/EmailLoginDialog";
 import { BrandLogo } from "@/components/BrandLogo";
+import AdminNotesUpload from "@/components/AdminNotesUpload";
 import { useAuth } from "@/_core/hooks/useAuth";
 import {
   BarChart3,
@@ -89,6 +90,10 @@ export default function Admin() {
   const [testPaymentId, setTestPaymentId] = useState<number | null>(null);
   const testPaymentStatus = trpc.payments.testStatus.useQuery({ testId: testPaymentId ?? 0 }, { enabled: isAdmin && testPaymentId !== null, refetchInterval: 3000 });
   const providerStatus = trpc.generation.providerStatus.useQuery(undefined, { enabled: isAdmin, refetchInterval: 30000 });
+  const aiSettingsQuery = trpc.generation.aiSettings.useQuery(undefined, { enabled: isAdmin });
+  const updateAiSettings = trpc.generation.updateAiSettings.useMutation({ onSuccess: () => { setSaved(true); aiSettingsQuery.refetch(); providerStatus.refetch(); } });
+  const [aiPolish, setAiPolish] = useState({ polishEnabled: true, polishProvider: "auto", fallbackEnabled: true });
+  useEffect(() => { if (aiSettingsQuery.data) setAiPolish(aiSettingsQuery.data); }, [aiSettingsQuery.data]);
   const mediaLibrary = trpc.media.list.useQuery(undefined, { enabled: isAdmin, refetchInterval: 60000 });
   const uploadMedia = trpc.media.upload.useMutation({ onSuccess: () => { mediaLibrary.refetch(); setSelectedPhoto(null); } });
   const [mediaCategory, setMediaCategory] = useState<"branding" | "gallery" | "teaching">("branding");
@@ -272,10 +277,11 @@ export default function Admin() {
             <BarChart3 size={18} />
             <span>
               <small>AI PROVIDERS</small>
-              <strong>{providerStatus.data?.configuredCount ?? 0} / {providerStatus.data?.totalProviders ?? 6} configured</strong>
+              <strong>{providerStatus.data?.configuredCount ?? 0} / {providerStatus.data?.totalProviders ?? 11} configured</strong>
             </span>
           </div>
         </div>
+        <AdminNotesUpload />
         <section className="admin-card admin-log-card">
           <div className="admin-card-heading">
             <span>
@@ -481,20 +487,35 @@ export default function Admin() {
             <div className="admin-card-heading">
               <span>
                 <Settings2 size={17} />
-                <strong>AI providers</strong>
-                <small>
-                  Keys remain server-side. Choose the default orchestration
-                  provider.
-                </small>
+                <strong>BRITECH engines (primary) + AI backup polish</strong>
+                <small>BRITECH generator engines create every document first. AI providers only polish/perfect the result — they never replace engine structure. Keys remain server-side in Vercel env vars.</small>
               </span>
             </div>
             <div className="admin-provider-health">
-              <div className="admin-status-row"><span>External providers configured</span><b>{providerStatus.data?.configuredCount ?? 0} / {providerStatus.data?.totalProviders ?? 6}</b></div>
-              <div className="admin-status-row"><span>Primary provider</span><b>{providerStatus.data?.provider ?? "Checking…"}</b></div>
-              <div className="admin-status-row"><span>Automatic fallback</span><b className={providerStatus.data?.fallbackEnabled ? "status-ready" : "status-warning"}>{providerStatus.data?.fallbackEnabled ? "Enabled" : "Unavailable"}</b></div>
-              <div className="admin-status-row"><span>Built-in generator</span><b className="status-ready">Available</b></div>
+              <div className="admin-status-row"><span>Primary generator</span><b className="status-ready">BRITECH Generator Engines</b></div>
+              {(providerStatus.data?.engines ?? []).map((engine: string) => <div className="admin-status-row" key={engine}><span>{engine}</span><b className="status-ready">Primary</b></div>)}
+              <div className="admin-status-row"><span>AI backup providers configured</span><b>{providerStatus.data?.configuredCount ?? 0} / {providerStatus.data?.totalProviders ?? 11}</b></div>
+              <div className="admin-status-row"><span>Polish provider</span><b>{providerStatus.data?.polishProvider ?? "Checking…"}</b></div>
+              <div className="admin-status-row"><span>Automatic fallback</span><b className={providerStatus.data?.fallbackEnabled ? "status-ready" : "status-warning"}>{providerStatus.data?.fallbackEnabled ? "Enabled" : "Off"}</b></div>
             </div>
-            <div className="admin-note">Provider availability is based on server-side configuration. API keys are never shown in this dashboard. Free-tier quotas and provider outages can still affect generation.</div>
+            <div className="admin-provider-list">
+              {(providerStatus.data?.providers ?? []).map((provider: any) => (
+                <div className="admin-status-row" key={provider.name}>
+                  <span><strong>{provider.name}</strong><small> {provider.note} · env {provider.keyEnv} · model {provider.model}</small></span>
+                  <b className={provider.configured ? "status-ready" : "status-warning"}>{provider.configured ? "Configured" : "Needs key"}</b>
+                </div>
+              ))}
+            </div>
+            <label className="admin-free-toggle"><input type="checkbox" checked={aiPolish.polishEnabled} onChange={e => setAiPolish({ ...aiPolish, polishEnabled: e.target.checked })} /> AI polish/perfect after BRITECH engine generation</label>
+            <label>Polish provider
+              <select aria-label="AI polish provider" value={aiPolish.polishProvider} onChange={e => setAiPolish({ ...aiPolish, polishProvider: e.target.value })}>
+                <option value="auto">Auto (first configured)</option>
+                {(providerStatus.data?.providers ?? []).map((provider: any) => <option key={provider.name} value={provider.name}>{provider.name}{provider.configured ? "" : " (needs key)"}</option>)}
+              </select>
+            </label>
+            <label className="admin-free-toggle"><input type="checkbox" checked={aiPolish.fallbackEnabled} onChange={e => setAiPolish({ ...aiPolish, fallbackEnabled: e.target.checked })} /> Fallback to next AI provider if polish fails (engine output always stands)</label>
+            <Button size="sm" onClick={() => updateAiSettings.mutate(aiPolish)} disabled={updateAiSettings.isPending}>{updateAiSettings.isPending ? "Saving…" : "Save AI polish settings"}</Button>
+            <div className="admin-note">Muse AI needs MUSE_API_KEY + MUSE_BASE_URL + MUSE_MODEL set in Vercel (OpenAI-compatible endpoint). Other keys: GEMINI_API_KEY, DEEPSEEK_API_KEY, MISTRAL_API_KEY, COHERE_API_KEY, TOGETHER_API_KEY, GROQ_API_KEY, CEREBRAS_API_KEY, SAMBANOVA_API_KEY, OPENROUTER_API_KEY, HUGGINGFACE_API_KEY. Keys are never shown here.</div>
           </article>
           <article className="admin-card">
             <div className="admin-card-heading">
