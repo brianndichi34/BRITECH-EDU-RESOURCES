@@ -375,7 +375,7 @@ export default function Admin() {
         </section>
         <section className="admin-card admin-appearance-card">
           <div className="admin-card-heading">
-            <span><Settings2 size={17} /><strong>Dashboard card colours &amp; animation</strong><small>Controls the bold colourful cards on every teacher's dashboard (Create a scheme, Create notes, KNEC Exams 2026…). Saved to the shared database, so all teachers see your choice.</small></span>
+            <span><Settings2 size={17} /><strong>Dashboard card colours &amp; animation</strong><small>Controls the bold colourful cards on every teacher's dashboard (Create a scheme, Create notes, Real KNEC Past Papers, Answers &amp; Marking Schemes…). Saved to the shared database, so all teachers see your choice.</small></span>
             <Button size="sm" onClick={() => dashboardCardsUpdate.mutate(dashboardCards)} disabled={dashboardCardsUpdate.isPending || dashboardCardsQuery.isLoading}><Save size={14} /> {dashboardCardsUpdate.isPending ? "Saving…" : "Save card settings"}</Button>
           </div>
           <div className="dashboard-cards-settings-grid">
@@ -384,8 +384,8 @@ export default function Admin() {
             <label><span>Colour theme</span><select value={dashboardCards.theme} onChange={e => { setSaved(false); setDashboardCards(current => normalizeDashboardCardSettings({ ...current, theme: e.target.value as DashboardCardSettings["theme"] })); }}>{DASHBOARD_CARD_THEMES.map(theme => <option key={theme.value} value={theme.value}>{theme.label}</option>)}</select></label>
           </div>
           <div className={`${dashboardCardContainerClass(dashboardCards)} admin-card-preview`} style={{ "--card-anim-duration": dashboardCardAnimationDuration(dashboardCards.speed) } as React.CSSProperties} aria-label="Dashboard card preview">
-            {["Create a scheme", "Create a lesson plan", "Choose documents", "KNEC Exams 2026", "Create CATs", "Create notes", "KNEC Past Paper Practice", "Marking schemes"].map((label, index) => (
-              <button key={label} type="button" className={`dash-card dash-card-${index + 1}`}><span className="quick-icon"><FileText size={18} /></span><span><strong>{label}</strong><small>Preview</small></span></button>
+            {[["Create a scheme", 1], ["Create a lesson plan", 2], ["Choose documents", 3], ["Create CATs", 5], ["Create notes", 6], ["Real KNEC Past Papers", 10], ["Answers & Marking Schemes", 11]].map(([label, cardClass]) => (
+              <button key={label} type="button" className={`dash-card dash-card-${cardClass}`}><span className="quick-icon"><FileText size={18} /></span><span><strong>{label}</strong><small>Preview</small></span></button>
             ))}
           </div>
           <p className="admin-note">Animation automatically stops for teachers whose device is set to reduce motion.</p>
