@@ -8,7 +8,7 @@ import { generateTeachingDocument, getAIProviderStatus } from "./_core/aiProvide
 import { generateQualityTeachingDocument } from "./_core/documentQuality";
 import { generateAutomaticScheme } from "./_core/automaticSchemeEngine";
 import { z } from "zod";
-import { attachMpesaTestCheckout, attachPurchaseCheckout, createDocumentPurchase, createMpesaTestTransaction, failMpesaTestInitiation, getMpesaTestTransaction, getPricingForDocument, getPurchaseStatus, getPurchaseEmailDetails, listMpesaTestTransactions, listPaymentSummary, listDocumentPrices, getSiteAppearance, saveSiteAppearance, getDashboardCardSettings, saveDashboardCardSettings, upsertDocumentPrice, getPurchaseEmailPreferences, savePurchaseEmailPreferences, getTeacherWalletDashboard } from "./db";
+import { attachMpesaTestCheckout, attachPurchaseCheckout, createDocumentPurchase, createMpesaTestTransaction, failMpesaTestInitiation, getMpesaTestTransaction, getPricingForDocument, getPurchaseStatus, getPurchaseEmailDetails, listMpesaTestTransactions, listPaymentSummary, listDocumentPrices, getSiteAppearance, saveSiteAppearance, getDashboardCardSettings, saveDashboardCardSettings, upsertDocumentPrice, getPurchaseEmailPreferences, savePurchaseEmailPreferences, getTeacherWalletDashboard, getUserSettings, saveUserSettings, resetUserSettings } from "./db";
 import { getDownloadContent, getMpesaConfigurationStatus, initiateTillStkPush, isMpesaConfigured } from "./_core/mpesa";
 import { createPdfBuffer, createPdfBufferWithPhotos, safePdfFileName, purchasedDocumentPdfOptions, verifiedReceiptMarkdown } from "./_core/pdf";
 import { deleteTeacherDocumentDraft, listAdminTeacherAccounts, listTeacherDocumentDrafts, saveTeacherDocumentDraft, listAdminMedia, saveAdminMedia } from "./db";
@@ -46,6 +46,13 @@ export const appRouter = router({
         success: true,
       } as const;
     }),
+  }),
+
+  userSettings: router({
+    get: protectedProcedure.query(({ ctx }) => getUserSettings(ctx.user.id)),
+    save: protectedProcedure.input(z.object({ settings: z.record(z.string(), z.unknown()), mergeLocal: z.record(z.string(), z.unknown()).optional() }))
+      .mutation(({ ctx, input }) => saveUserSettings(ctx.user.id, input.settings, { mergeLocal: input.mergeLocal })),
+    reset: protectedProcedure.mutation(({ ctx }) => resetUserSettings(ctx.user.id)),
   }),
 
   appearance: router({

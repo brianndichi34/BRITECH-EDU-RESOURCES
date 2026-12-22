@@ -5,6 +5,7 @@ import { InsertUser, users, documentDrafts, purchases, pricing } from "../drizzl
 import { ENV } from "./_core/env";
 import { normalizeDashboardCardSettings, type DashboardCardSettings } from "../shared/dashboardCards";
 import { isAllowlistedAdminEmail, roleAfterVerifiedSignIn } from "./_core/adminAllowlist";
+import { normalizeUserSettings, mergeUserSettings, DEFAULT_USER_SETTINGS, type UserSettings } from "../shared/userSettings";
 
 const IDLE_TIMEOUT_MS = 240_000;
 let pool: Pool | null = null;
@@ -1005,4 +1006,43 @@ export async function saveAiPolishSettings(value: AiPolishSettings) {
   const normalized = normalizeAiPolishSettings(value);
   await activePool.query(`INSERT INTO "site_settings" ("key","value","updated_at") VALUES ($1,$2::jsonb,CURRENT_TIMESTAMP) ON CONFLICT ("key") DO UPDATE SET "value"=EXCLUDED."value","updated_at"=CURRENT_TIMESTAMP`, ["ai_polish_settings", JSON.stringify(normalized)]);
   return normalized;
+}
+
+// ---- Per-user settings (saved for next login, website + installed PWA) ----
+let userSettingsSchemaReady: Promise<void> | null = null;
+async function ensureUserSettingsSchema() {
+  if (!userSettingsSchemaReady) {
+    userSettingsSchemaReady = (async () => {
+      const activePool = getPool();
+      if (!activePool) throw new Error("DATABASE_URL is not configured.");
+      await activePool.query(`CREATE TABLE IF NOT EXISTS "user_settings" ("userId" INTEGER PRIMARY KEY, "settings" JSONB NOT NULL DEFAULT '{}'::jsonb, "updatedAt" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)`);
+    })().catch(error => { userSettingsSchemaReady = null; throw error; });
+  }
+  return userSettingsSchemaReady;
+}
+export async function getUserSettings(userId: number): Promise<{ settings: UserSettings | null; updatedAt: string | null }> {
+  const activePool = getPool();
+  if (!activePool) return { settings: null, updatedAt: null };
+  await ensureUserSettingsSchema();
+  const r = await activePool.query(`SELECT "settings", "updatedAt" FROM "user_settings" WHERE "userId" = $1 LIMIT 1`, [userId]);
+  if (!r.rows[0]) return { settings: null, updatedAt: null };
+  return { settings: normalizeUserSettings(r.rows[0].settings), updatedAt: new Date(r.rows[0].updatedAt).toISOString() };
+}
+export async function saveUserSettings(userId: number, incoming: unknown, opts?: { mergeLocal?: unknown }) {
+  await ensureUserSettingsSchema();
+  const activePool = getPool();
+  if (!activePool) throw new Error("Database is not available.");
+  const existing = await getUserSettings(userId);
+  const merged = existing.settings
+    ? normalizeUserSettings({ ...existing.settings, ...(incoming && typeof incoming === "object" ? incoming as object : {}) })
+    : mergeUserSettings(null, opts?.mergeLocal ?? incoming);
+  const r = await activePool.query(
+    `INSERT INTO "user_settings" ("userId", "settings", "updatedAt") VALUES ($1, $2::jsonb, CURRENT_TIMESTAMP)
+     ON CONFLICT ("userId") DO UPDATE SET "settings" = EXCLUDED."settings", "updatedAt" = CURRENT_TIMESTAMP
+     RETURNING "updatedAt"`,
+    [userId, JSON.stringify(merged)]);
+  return { settings: merged, updatedAt: new Date(r.rows[0].updatedAt).toISOString() };
+}
+export async function resetUserSettings(userId: number) {
+  return saveUserSettings(userId, DEFAULT_USER_SETTINGS);
 }
