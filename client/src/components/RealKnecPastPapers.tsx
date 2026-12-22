@@ -8,7 +8,7 @@ const save = (k: string, v: any) => { try { localStorage.setItem(k, JSON.stringi
 
 export default function RealKnecPastPapers({ mode = "papers", onGeneratePractice, onPrepareUploaded }: {
   mode?: "papers" | "answers";
-  onGeneratePractice: (level: string, grade: string, subject: string, docType?: string, bundle?: boolean) => void;
+  onGeneratePractice: (level: string, grade: string, subject: string, docType?: string, bundle?: boolean, forceAllAi?: boolean) => void;
   onPrepareUploaded: (paper: PreparedPaper) => void;
 }) {
   const answersMode = mode === "answers";
@@ -23,13 +23,16 @@ export default function RealKnecPastPapers({ mode = "papers", onGeneratePractice
   const [score, setScore] = useState(""); const [weak, setWeak] = useState<string[]>(() => load("britech-paper-weak", []));
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null); const timer = useRef<any>(null);
   const listQuery = trpc.knecPapers.list.useQuery(undefined, { staleTime: 60000 });
+  const [online, setOnline] = useState<any>(null);
+  const searchOnline = trpc.knecPapers.searchOnline.useMutation({ onSuccess: d => { setOnline(d); setStatus(""); }, onError: e => setStatus(`Online search failed: ${e.message}. You can still generate the BRITECH paper below.`) });
+  const generateWithSearch = () => { setOnline(null); setStatus(""); searchOnline.mutate({ levelKey: key, area, year }); };
   const prepare = trpc.knecPapers.prepareDownload.useMutation({ onSuccess: d => { setStatus(""); onPrepareUploaded(d as PreparedPaper); }, onError: e => setStatus(e.message) });
   const papers: KnecPastPaper[] = (listQuery.data as KnecPastPaper[] | undefined) ?? VERIFIED_KNEC_PAST_PAPERS;
   const summary = autoPaperSummary(key, area, year);
   const matched = useMemo(() => answersMode ? answersFor(papers, key, area, year) : matchingPapers(papers, key, area, year), [papers, key, area, year, answersMode]);
   const byId = (ids: string[]) => ids.map(id => papers.find(p => p.id === id)).filter(Boolean) as KnecPastPaper[];
 
-  useEffect(() => { save("britech-paper-last", { key, area, year }); }, [key, area, year]); // continue where you left
+  useEffect(() => { save("britech-paper-last", { key, area, year }); setOnline(null); }, [key, area, year]); // continue where you left
   useEffect(() => () => clearInterval(timer.current), []);
   const touch = (id: string) => { const n = pushRecent(recent, id); setRecent(n); save("britech-paper-recent", n); };
   const toggle = (list: string[], set: any, k: string, id: string) => { const n = toggleId(list, id); set(n); save(k, n); };
@@ -68,8 +71,8 @@ export default function RealKnecPastPapers({ mode = "papers", onGeneratePractice
 
       <p className="paper-auto-summary" aria-live="polite">{summary.label}</p>
       <div className="paper-big-actions">
-        <button type="button" className="paper-generate-btn" onClick={() => onGeneratePractice(summary.generatorLevel, summary.grade, summary.subject, answersMode ? "Marking Schemes" : "KNEC Past Paper Practice")}>
-          {answersMode ? `Generate ${key} ${year} ${area} marking scheme` : `Generate ${key} ${year} ${area} paper`}</button>
+        <button type="button" className="paper-generate-btn" disabled={searchOnline.isPending} onClick={generateWithSearch}>
+          {searchOnline.isPending ? `Searching online resources for ${key} ${year} ${area}…` : answersMode ? `Generate ${key} ${year} ${area} marking scheme` : `Generate ${key} ${year} ${area} paper`}</button>
         {!answersMode && <button type="button" onClick={() => onGeneratePractice(summary.generatorLevel, summary.grade, summary.subject, "KNEC Past Paper Practice", true)}>Paper + answers bundle</button>}
         <button type="button" onClick={() => window.print()}>Print-ready</button>
         <button type="button" onClick={startTimer}>{secondsLeft === null ? `Timer practice (${summary.durationMinutes} min)` : `Time left ${mmss}`}</button>
@@ -81,6 +84,18 @@ export default function RealKnecPastPapers({ mode = "papers", onGeneratePractice
       </details>
 
       {status && <p role="alert">{status}</p>}
+      {searchOnline.isPending && <p className="paper-searching" role="status" aria-live="polite">🔎 BRITECH engine + available AIs are searching online resources (Arena, Teacher.co.ke, KJSEA.co.ke, CompetenceBased, ReviseKenya…) for the real {key} {year} {area} {answersMode ? "marking scheme" : "paper"}…</p>}
+      {online && <section className="paper-found-online"><h3>Found online · {key} {year} {area} ({online.found.length})</h3>
+        <p>{online.note}</p><p><small>{online.ai.note} Searched: {online.searchedSources.map((x: any) => `${x.name}${x.ok ? ` ✓ ${x.links}` : " ✗"}`).join(" · ")}</small></p>
+        <div className="recent-list">{online.found.map((f: any) => <div className="recent-empty knec-paper-item" key={f.id}><span><strong>{f.title}</strong>
+          <small>{f.level} · {f.year} · {f.area} · Source: {f.sourceName} · Match score {f.score}{typeof f.aiScore === "number" ? ` · AI score ${f.aiScore}` : ""}</small><small>{f.note}</small></span>
+          <a href={f.url} target="_blank" rel="noopener noreferrer">{answersMode ? "Open answers at source ↗" : "Open real paper at source ↗"}</a>
+          {f.markingSchemeUrl && f.markingSchemeUrl !== f.url && <a href={f.markingSchemeUrl} target="_blank" rel="noopener noreferrer">Marking scheme ↗</a>}</div>)}
+          {online.found.length === 0 && <p>No real paper found online yet for this selection.</p>}</div>
+        <div className="paper-big-actions"><button type="button" className="paper-generate-btn" onClick={() => onGeneratePractice(summary.generatorLevel, summary.grade, summary.subject, answersMode ? "Marking Schemes" : "KNEC Past Paper Practice", false, answersMode)}>
+          {answersMode ? `Generate BRITECH marking scheme with all available AIs` : `Generate BRITECH ${key} ${year} ${area} practice paper`}</button></div>
+        {answersMode && <p><small>Marking scheme generation uses BRITECH engine + all available AIs in parallel (best valid wins, engine fallback).</small></p>}
+      </section>}
       <h3>{answersMode ? "Marking schemes" : "Real papers"} · {key} {year} {area} ({matched.length})</h3>
       <div className="recent-list">{matched.map(item)}{matched.length === 0 && <p>No verified source yet for this selection — generate the BRITECH practice version above.</p>}</div>
 
