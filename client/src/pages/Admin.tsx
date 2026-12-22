@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { trpc } from "@/lib/trpc";
+import { DASHBOARD_CARD_THEMES, dashboardCardAnimationDuration, dashboardCardContainerClass, normalizeDashboardCardSettings, type DashboardCardSettings } from "@shared/dashboardCards";
 
 const resources = [
   "Schemes of Work",
@@ -64,6 +65,10 @@ export default function Admin() {
   const [appearance, setAppearance] = useState<AuthAppearance>(defaultAppearance);
   const appearanceQuery = trpc.appearance.get.useQuery(undefined, { enabled: isAdmin });
   const appearanceUpdate = trpc.appearance.update.useMutation({ onSuccess: () => { setSaved(true); appearanceQuery.refetch(); } });
+  const [dashboardCards, setDashboardCards] = useState<DashboardCardSettings>(() => normalizeDashboardCardSettings(null));
+  const dashboardCardsQuery = trpc.appearance.dashboardCards.useQuery(undefined, { enabled: isAdmin });
+  const dashboardCardsUpdate = trpc.appearance.updateDashboardCards.useMutation({ onSuccess: data => { setSaved(true); setDashboardCards(normalizeDashboardCardSettings(data)); dashboardCardsQuery.refetch(); } });
+  useEffect(() => { if (dashboardCardsQuery.data) setDashboardCards(normalizeDashboardCardSettings(dashboardCardsQuery.data)); }, [dashboardCardsQuery.data]);
   const purchaseEmailQuery = trpc.administration.purchaseEmailPreferences.useQuery(undefined, { enabled: isAdmin });
   const [autoSendDocument, setAutoSendDocument] = useState(false);
   const updatePurchaseEmail = trpc.administration.updatePurchaseEmailPreferences.useMutation({
@@ -358,6 +363,24 @@ export default function Admin() {
             <b style={{ background: appearance.teacherColor }}>Teacher</b><b style={{ background: appearance.adminColor }}>Administrator</b><b style={{ background: appearance.registerColor }}>Create account</b><b style={{ background: appearance.signInColor }}>Sign in</b><b style={{ background: appearance.resetColor }}>Reset password</b>
           </div>
           {appearanceUpdate.error && <p className="admin-appearance-error">{appearanceUpdate.error.message}</p>}
+        </section>
+        <section className="admin-card admin-appearance-card">
+          <div className="admin-card-heading">
+            <span><Settings2 size={17} /><strong>Dashboard card colours &amp; animation</strong><small>Controls the bold colourful cards on every teacher's dashboard (Create a scheme, Create notes, KNEC Exams 2026…). Saved to the shared database, so all teachers see your choice.</small></span>
+            <Button size="sm" onClick={() => dashboardCardsUpdate.mutate(dashboardCards)} disabled={dashboardCardsUpdate.isPending || dashboardCardsQuery.isLoading}><Save size={14} /> {dashboardCardsUpdate.isPending ? "Saving…" : "Save card settings"}</Button>
+          </div>
+          <div className="dashboard-cards-settings-grid">
+            <label><span>Colour animation</span><select value={dashboardCards.animation ? "on" : "off"} onChange={e => { setSaved(false); setDashboardCards(current => normalizeDashboardCardSettings({ ...current, animation: e.target.value === "on" })); }}><option value="on">On — colours interchange automatically</option><option value="off">Off — colours stay still</option></select></label>
+            <label><span>Animation speed</span><select value={dashboardCards.speed} onChange={e => { setSaved(false); setDashboardCards(current => ({ ...current, speed: e.target.value as DashboardCardSettings["speed"] })); }}><option value="slow">Slow</option><option value="normal">Normal</option><option value="fast">Fast</option></select></label>
+            <label><span>Colour theme</span><select value={dashboardCards.theme} onChange={e => { setSaved(false); setDashboardCards(current => normalizeDashboardCardSettings({ ...current, theme: e.target.value as DashboardCardSettings["theme"] })); }}>{DASHBOARD_CARD_THEMES.map(theme => <option key={theme.value} value={theme.value}>{theme.label}</option>)}</select></label>
+          </div>
+          <div className={`${dashboardCardContainerClass(dashboardCards)} admin-card-preview`} style={{ "--card-anim-duration": dashboardCardAnimationDuration(dashboardCards.speed) } as React.CSSProperties} aria-label="Dashboard card preview">
+            {["Create a scheme", "Create a lesson plan", "Choose documents", "KNEC Exams 2026", "Create CATs", "Create notes", "KNEC Past Paper Practice", "Marking schemes"].map((label, index) => (
+              <button key={label} type="button" className={`dash-card dash-card-${index + 1}`}><span className="quick-icon"><FileText size={18} /></span><span><strong>{label}</strong><small>Preview</small></span></button>
+            ))}
+          </div>
+          <p className="admin-note">Animation automatically stops for teachers whose device is set to reduce motion.</p>
+          {dashboardCardsUpdate.error && <p className="admin-appearance-error" role="alert">{dashboardCardsUpdate.error.message}</p>}
         </section>
         <section className="admin-card admin-appearance-card">
           <div className="admin-card-heading">
