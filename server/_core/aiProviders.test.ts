@@ -1,10 +1,16 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { generateTeachingDocument } from "./aiProviders";
+import { AI_PROVIDER_CATALOG } from "../../shared/aiPolish";
 
+// Hermetic: clear EVERY provider key (all 11 in the catalogue, incl. Cohere/
+// DeepSeek/Mistral/Together/Muse) plus Muse endpoint/model and any other
+// *_API_KEY present in the build environment (e.g. Vercel, where real keys
+// are configured), so this test can never call a real AI provider.
 const providerKeys = [
-  "GROQ_API_KEY", "GEMINI_API_KEY", "CEREBRAS_API_KEY",
-  "SAMBANOVA_API_KEY", "OPENROUTER_API_KEY", "HUGGINGFACE_API_KEY",
-] as const;
+  ...AI_PROVIDER_CATALOG.map(provider => provider.keyEnv),
+  "MUSE_BASE_URL", "MUSE_MODEL",
+  ...Object.keys(process.env).filter(key => /_API_KEY$/.test(key)),
+];
 const saved = new Map<string, string | undefined>();
 
 describe("built-in Lesson Notes generation", () => {
@@ -15,6 +21,7 @@ describe("built-in Lesson Notes generation", () => {
       else process.env[key] = value;
     }
     saved.clear();
+    vi.restoreAllMocks();
   });
 
   it("returns structured, topic-specific notes without an external AI key", async () => {
@@ -22,6 +29,10 @@ describe("built-in Lesson Notes generation", () => {
       saved.set(key, process.env[key]);
       delete process.env[key];
     }
+
+    // Belt and braces: any network call would fail the test loudly.
+    const fetchSpy = vi.fn(async () => { throw new Error("network call in hermetic test"); });
+    vi.stubGlobal("fetch", fetchSpy);
 
     const result = await generateTeachingDocument({
       level: "Junior School",
@@ -35,6 +46,7 @@ describe("built-in Lesson Notes generation", () => {
       additionalInstructions: "Selected strands: Numbers. Selected topics/sub-strands: Integers. Lessons per week: 5.",
     });
 
+    expect(fetchSpy).not.toHaveBeenCalled();
     expect(result.provider).toBe("BRITECH Student Notes Engine");
     expect(result.content).toMatch(/Integers/);
     expect(result.content).toContain("COMPLETE RATIONALISED NOTES");
