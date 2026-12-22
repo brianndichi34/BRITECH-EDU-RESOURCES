@@ -38,9 +38,9 @@ describe("AI providers: 11 total, engines primary, AI polish backup", () => {
   });
   it("admin UI lists engines primary, providers, polish controls", () => {
     const admin = readFileSync(new URL("../client/src/pages/Admin.tsx", import.meta.url), "utf8");
-    expect(admin).toContain("BRITECH engines (primary) + AI backup polish");
+    expect(admin).toContain("Generation mode + BRITECH engines + AI providers");
     expect(admin).toContain("MUSE_API_KEY");
-    expect(admin).toContain("Save AI polish settings");
+    expect(admin).toContain("Save generation settings");
     expect(admin).toContain("totalProviders ?? 11");
   });
 });

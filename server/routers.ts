@@ -177,6 +177,7 @@ export const appRouter = router({
       polishProvider: z.string().min(1).max(60),
       fallbackEnabled: z.boolean(),
       polishMode: z.enum(["all", "single", "auto"]).default("all"),
+      generationMode: z.enum(["default", "ai-only", "engines-only", "both"]).default("default"),
       concurrencyCap: z.number().int().min(1).max(11).default(11),
       parallelTimeoutMs: z.number().int().min(5000).max(60000).default(25000),
     })).mutation(({ input }) => saveAiPolishSettings(input)),
@@ -201,11 +202,19 @@ export const appRouter = router({
         teacher: z.string().max(120).optional(),
         school: z.string().max(160).optional(),
         additionalInstructions: z.string().max(20000).optional(),
+        generationMode: z.enum(["default", "ai-only", "engines-only", "both"]).optional(),
       }))
       .mutation(async ({ input, ctx }) => {
+        const settings = await getAiPolishSettings();
+        const mode = input.generationMode ?? settings.generationMode;
+        if (mode !== "engines-only") {
+          const result = await generateQualityTeachingDocument({ ...input, generationMode: mode });
+          const gated = await gatePreview(result.content, { user: ctx.user, documentType: input.docType, grade: input.grade, subject: input.subject, title: `${input.docType} - ${input.grade} - ${input.subject}` });
+          return { ...result, content: gated.content, preview: gated.preview, documentToken: gated.documentToken };
+        }
         const result = generateAutomaticScheme(input);
         const gated = await gatePreview(result.content, { user: ctx.user, documentType: input.docType, grade: input.grade, subject: input.subject, title: `${input.docType} - ${input.grade} - ${input.subject}` });
-        return { ...result, content: gated.content, preview: gated.preview, documentToken: gated.documentToken };
+        return { ...result, generationMode: mode, polish: { applied: false, provider: null, mode: settings.polishMode, results: [], note: "Generation engines only: BRITECH Automatic Curriculum Engine used; no AI providers were called." }, content: gated.content, preview: gated.preview, documentToken: gated.documentToken };
       }),
     generate: publicProcedure
       .input(z.object({
@@ -219,6 +228,7 @@ export const appRouter = router({
         teacher: z.string().max(120).optional(),
         school: z.string().max(160).optional(),
         additionalInstructions: z.string().max(20000).optional(),
+        generationMode: z.enum(["default", "ai-only", "engines-only", "both"]).optional(),
       }))
       .mutation(async ({ input, ctx }) => {
         if (/lesson notes/i.test(input.docType)) {
@@ -227,7 +237,8 @@ export const appRouter = router({
             const args = { content: uploaded.content, grade: input.grade, subject: input.subject, term: input.term, level: input.level, title: uploaded.title };
             const full = uploaded.mode === "original" ? rebrandUploadedNotes(args) : modifyUploadedNotes(args);
             const gated = await gatePreview(full, { user: ctx.user, documentType: input.docType, grade: input.grade, subject: input.subject, title: `${input.docType} - ${input.grade} - ${input.subject}` });
-            return { content: gated.content, provider: uploaded.mode === "original" ? "BRITECH Uploaded Notes (Original)" : "BRITECH Uploaded Notes (Modified)", model: "admin-upload", preview: gated.preview, documentToken: gated.documentToken, source: "uploaded-notes",
+            const settings = await getAiPolishSettings();
+            return { content: gated.content, provider: uploaded.mode === "original" ? "BRITECH Uploaded Notes (Original)" : "BRITECH Uploaded Notes (Modified)", model: "admin-upload", generationMode: input.generationMode ?? settings.generationMode, polish: { applied: false, provider: null, mode: settings.polishMode, results: [], note: "Admin-uploaded notes respected for this grade/learning area in every generation mode." }, preview: gated.preview, documentToken: gated.documentToken, source: "uploaded-notes",
               quality: { score: uploaded.qualityScore ?? 90, passed: 1, total: 1, repaired: false, checks: [{ label: "Admin-uploaded notes", passed: true, detail: `${uploaded.grade} ${uploaded.subject} ${uploaded.term || ""} · ${uploaded.mode} mode` }], note: "Admin-uploaded notes matched this grade and learning area." } };
           }
         }
