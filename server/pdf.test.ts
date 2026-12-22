@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { createPdfBuffer, purchasedDocumentPdfOptions, verifiedReceiptMarkdown } from "./_core/pdf";
 
 describe("BRITECH purchased PDF helpers", () => {
-  it("keeps lesson notes in a standard portrait document", () => {
+  it("keeps lesson notes in the notes portrait document", () => {
     const options = purchasedDocumentPdfOptions({ title: "Lesson Notes - Grade 7 - Mathematics", documentType: "Lesson Notes", grade: "Grade 7", subject: "Mathematics", content: "# Lesson Notes\n\nConcept explanation" });
-    expect(options.variant).toBe("standard");
+    expect(options.variant).toBe("notes");
     expect(options.orientation).toBe("portrait");
     expect(options.title).toContain("Lesson Notes");
   });

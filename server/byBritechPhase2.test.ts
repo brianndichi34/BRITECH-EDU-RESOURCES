@@ -13,8 +13,8 @@ describe("BY BRITECH document format", () => {
     expect(notes).toContain("COMPLETE NOTES — BY BRITECH");
     expect(notes).toContain("GRADE 9 AGRICULTURE & NUTRITION · TERM 2 2026");
     expect(notes).toContain("STRANDS COVERED");
-    expect(notes).toMatch(/## STRAND 1: CONSERVATION OF RESOURCES/);
-    expect(notes).toMatch(/### 1\.1 /);
+    expect(notes).toMatch(/## STRAND 1-CONSERVATION OF RESOURCES\./);
+    expect(notes).toMatch(/### 1\.1-/);
     expect(notes).toContain("Check yourself");
     expect(notes).toContain("Assignment — Strand 1");
     expect(notes).not.toMatch(/learning outcomes|core competencies|organisation of learning/i);

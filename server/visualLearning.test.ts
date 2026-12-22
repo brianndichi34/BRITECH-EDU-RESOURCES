@@ -9,7 +9,7 @@ import { createPdfBuffer, svgFigureCommands } from "./_core/pdf";
 const details = "Selected strands: Food Production Processes. Selected topics/sub-strands: Maize crop production; Dairy cattle management. Academic year: 2026.";
 const base = { level: "Junior School", grade: "Grade 8", subject: "Agriculture & Nutrition", term: "Term 1", weeks: 2, teacher: "Teacher", school: "School", additionalInstructions: details, lessonsPerWeek: 2, lessonDuration: 40 };
 
-const FIGURE_RE = /^!\[([^\]]+)\]\((data:image\/svg\+xml;charset=utf-8,[^)\s]+|https:\/\/commons\.wikimedia\.org\/[^)\s]+)\)$/m;
+const FIGURE_RE = /^!\[([^\]]+)\]\((data:image\/svg\+xml;charset=utf-8,[^)\s]+|https:\/\/commons\.wikimedia\.org\/[^)\s]+|\/brand\/britech-logo\.svg)\)$/m;
 
 describe("visual learning diagrams", () => {
   it("chooses subject/topic diagrams with colour, labels, caption and memory hook", () => {

@@ -101,7 +101,7 @@ describe("Primary and Senior generation engines", () => {
           additionalInstructions: "Selected topics/sub-strands: Integers. Lessons per week: 5.",
         } as never);
         expect(content.length).toBeGreaterThan(500);
-        expect(content).toContain("BRITECH Lesson Engine");
+        expect(content).toContain("BY BRITECH");
         expect(content).not.toMatch(/Definition to be completed|Insert content here/);
       }
     }

@@ -130,8 +130,8 @@ describe("BRITECH Lesson Engine", () => {
     });
     expect(content).toContain("COMPLETE NOTES — BY BRITECH");
     expect(content).toContain("STRANDS COVERED");
-    expect(content).toMatch(/## STRAND 1: NUMBERS/);
-    expect(content).toMatch(/### 1\.1 Fractions/);
+    expect(content).toMatch(/## STRAND 1-NUMBERS\./);
+    expect(content).toMatch(/### 1\.1-Fractions\./);
     expect(content).toContain("Key vocabulary");
     expect(content).toContain("Worked example");
     expect(content).toContain("Common mistakes to avoid");
@@ -158,7 +158,7 @@ describe("BRITECH Lesson Engine", () => {
 
   it("server built-in fallback uses the lesson engine, not placeholder notes", () => {
     const notes = generateBuiltInDocument({ ...seniorInput, docType: "Lesson Notes", additionalInstructions: seniorInput.additionalInstructions + " Lesson frequency: 3 per week; lesson duration: 40 minutes." });
-    expect(notes).toContain("BRITECH Lesson Engine");
+    expect(notes).toContain("COMPLETE RATIONALISED NOTES");
     expect(notes).toContain("COMPLETE NOTES — BY BRITECH");
     expect(notes).toContain("Key vocabulary");
     expect(notes).not.toContain("Definition to be completed");

@@ -185,9 +185,9 @@ describe("student notes improvements", () => {
   it("includes vocabulary table, worked example, mistakes, summary, revision and glossary", () => {
     const doc = generateLessonDocument({ ...base, docType: "Lesson Notes", lessonsPerWeek: 4, lessonDuration: 40 });
     expect(doc).toContain("| Word / phrase | Meaning |");
-    expect(doc).toContain("**Worked example**");
-    expect(doc).toContain("**Common mistakes to avoid**");
-    expect(doc).toContain("**Summary**");
+    expect(doc).toContain("#### Worked example.");
+    expect(doc).toContain("Common mistakes to avoid");
+    expect(doc).toContain("#### Summary.");
     expect(doc).toContain("## Revision questions");
     expect(doc).toContain("**Revision answers**");
     expect(doc).toContain("## Glossary");

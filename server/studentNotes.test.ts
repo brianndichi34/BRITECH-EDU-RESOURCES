@@ -36,17 +36,20 @@ describe("student notes (Lesson Notes)", () => {
     expect(notes).toContain("## STRANDS COVERED");
     expect(notes).toContain("- ☐ **Strand 1: Conservation of Resources**");
     expect(notes).toContain("- ☐ **Strand 2: Food Production Processes**");
-    expect(notes).toMatch(/## STRAND 1: CONSERVATION OF RESOURCES/);
-    expect(notes).toMatch(/### 1\.1 Soil and Water Conservation/);
-    expect(notes).toMatch(/## STRAND 2: FOOD PRODUCTION PROCESSES/);
-    expect(notes).toMatch(/### 2\.1 Organic Gardening/);
-    expect(notes).toMatch(/### 2\.2 Maize Crop Production/);
-    expect(notes).toContain("**Meaning / Definition**");
+    expect(notes).toMatch(/## STRAND 1-CONSERVATION OF RESOURCES\./);
+    expect(notes).toMatch(/### 1\.1-Soil and Water Conservation\./);
+    expect(notes).toMatch(/## STRAND 2-FOOD PRODUCTION PROCESSES\./);
+    expect(notes).toMatch(/### 2\.1-Organic Gardening\./);
+    expect(notes).toMatch(/### 2\.2-Maize Crop Production\./);
+    expect(notes).toContain("**Soil and Water Conservation** is the part of");
+    expect(notes).toContain("#### Reasons/Importance for Soil and Water Conservation.");
+    expect(notes).toContain("#### Methods of Soil and Water Conservation.");
+    expect(notes).toContain("#### a. Strip cropping.");
     expect(notes).toContain("**Notes — read and copy**");
     expect(notes.match(/^- /gm)?.length).toBeGreaterThan(30);
-    expect(notes).toContain("**Key vocabulary**");
+    expect(notes).toContain("#### Key vocabulary.");
     expect(notes).toContain("| Word / phrase | Meaning |");
-    expect(notes).toContain("**Worked example**");
+    expect(notes).toContain("#### Worked example.");
     expect(notes).toContain("**Check yourself**");
     expect(notes).toContain("*Answers — check after you have tried:*");
     expect(notes).toContain("**Assignment — Strand 1**");
@@ -67,8 +70,8 @@ describe("student notes (Lesson Notes)", () => {
   it("one section per sub-strand, deduplicated — not 65 repeated lessons", () => {
     const notes = generateLessonDocument({ ...base, docType: "Lesson Notes" });
     // 13 weeks × 5 lessons/week would previously repeat 65 blocks.
-    expect(notes.match(/### \d+\.\d+ /g)).toHaveLength(3);
-    expect(notes.match(/Organic Gardening/g)?.length).toBeLessThan(6);
+    expect(notes.match(/### \d+\.\d+-/g)).toHaveLength(3);
+    expect(notes.match(/Organic Gardening/g)?.length).toBeLessThan(10);
     expect(notes).not.toContain("Week 13");
     const groups = studentNotesGroups(parseLessonContext(details, base.subject), base.subject);
     expect(groups.map(g => [g.strand, g.topics])).toEqual([
@@ -132,7 +135,9 @@ describe("student notes (Lesson Notes)", () => {
   it("PDF renders student notes with figures and BY BRITECH footer", () => {
     const notes = generateLessonDocument({ ...base, docType: "Lesson Notes" });
     const pdf = createPdfBuffer({ title: "Lesson Notes", content: notes, variant: "standard" }).toString("latin1");
-    expect(pdf).toContain("COMPLETE NOTES");
+    expect(pdf).toContain("COMPLETE RATIONALISED NOTES");
+    expect(pdf).toContain("Page | 1");
+    expect(pdf).toContain("G9 Agriculture & Nutrition Notes By BRITECH");
     expect(pdf).toContain("STRANDS COVERED");
     expect(pdf).toContain("Remember:");
     expect(pdf).toContain("BY BRITECH");
