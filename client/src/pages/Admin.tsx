@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { GENERATION_MODES, generationModeLabel } from "@shared/aiPolish";
 import { EmailLoginDialog } from "@/components/EmailLoginDialog";
 import { BrandLogo } from "@/components/BrandLogo";
 import AdminNotesUpload from "@/components/AdminNotesUpload";
@@ -92,7 +93,7 @@ export default function Admin() {
   const providerStatus = trpc.generation.providerStatus.useQuery(undefined, { enabled: isAdmin, refetchInterval: 30000 });
   const aiSettingsQuery = trpc.generation.aiSettings.useQuery(undefined, { enabled: isAdmin });
   const updateAiSettings = trpc.generation.updateAiSettings.useMutation({ onSuccess: () => { setSaved(true); aiSettingsQuery.refetch(); providerStatus.refetch(); } });
-  const [aiPolish, setAiPolish] = useState<any>({ polishEnabled: true, polishProvider: "auto", fallbackEnabled: true, polishMode: "all", concurrencyCap: 11, parallelTimeoutMs: 25000 });
+  const [aiPolish, setAiPolish] = useState<any>({ polishEnabled: true, polishProvider: "auto", fallbackEnabled: true, polishMode: "all", generationMode: "default", concurrencyCap: 11, parallelTimeoutMs: 25000 });
   useEffect(() => { if (aiSettingsQuery.data) setAiPolish(aiSettingsQuery.data); }, [aiSettingsQuery.data]);
   const mediaLibrary = trpc.media.list.useQuery(undefined, { enabled: isAdmin, refetchInterval: 60000 });
   const uploadMedia = trpc.media.upload.useMutation({ onSuccess: () => { mediaLibrary.refetch(); setSelectedPhoto(null); } });
@@ -487,14 +488,15 @@ export default function Admin() {
             <div className="admin-card-heading">
               <span>
                 <Settings2 size={17} />
-                <strong>BRITECH engines (primary) + AI backup polish</strong>
+                <strong>Generation mode + BRITECH engines + AI providers</strong>
                 <small>BRITECH generator engines create every document first. AI providers only polish/perfect the result — they never replace engine structure. Keys remain server-side in Vercel env vars.</small>
               </span>
             </div>
             <div className="admin-provider-health">
               <div className="admin-status-row"><span>Primary generator</span><b className="status-ready">BRITECH Generator Engines</b></div>
               {(providerStatus.data?.engines ?? []).map((engine: string) => <div className="admin-status-row" key={engine}><span>{engine}</span><b className="status-ready">Primary</b></div>)}
-              <div className="admin-status-row"><span>AI backup providers configured</span><b>{providerStatus.data?.configuredCount ?? 0} / {providerStatus.data?.totalProviders ?? 11}</b></div>
+              <div className="admin-status-row"><span>AI providers available (configured API key)</span><b>{(providerStatus.data as any)?.availableCount ?? providerStatus.data?.configuredCount ?? 0} / {providerStatus.data?.totalProviders ?? 11} available</b></div>
+              <div className="admin-status-row"><span>Default generation mode</span><b className="status-ready">{generationModeLabel(((providerStatus.data as any)?.generationMode ?? "default"))}</b></div>
               <div className="admin-status-row"><span>Polish mode</span><b>{providerStatus.data?.polishMode === "all" ? "All AI at same time" : providerStatus.data?.polishMode === "single" ? "Single provider" : "Auto fallback"}</b></div>
               <div className="admin-status-row"><span>AI running in parallel</span><b className="status-ready">{providerStatus.data?.parallelCount ?? 0} configured provider(s) at the same time</b></div>
               <div className="admin-status-row"><span>Polish provider</span><b>{providerStatus.data?.polishProvider ?? "Checking…"}</b></div>
@@ -507,6 +509,19 @@ export default function Admin() {
                   <b className={provider.configured ? "status-ready" : "status-warning"}>{provider.configured ? "Configured" : "Needs key"}</b>
                 </div>
               ))}
+            </div>
+            <div className="generation-mode-field">
+              <strong>Default generation mode (selective)</strong>
+              <small>Teachers can still choose a different mode per generation on Home. Only available AI providers (configured API key) are used; unconfigured providers are skipped.</small>
+              <div className="generation-mode-options" role="radiogroup" aria-label="Default generation mode">
+                {GENERATION_MODES.map(mode => (
+                  <button key={mode.value} type="button" role="radio" aria-checked={(aiPolish.generationMode ?? "default") === mode.value}
+                    className={(aiPolish.generationMode ?? "default") === mode.value ? "generation-mode-option selected" : "generation-mode-option"}
+                    onClick={() => setAiPolish({ ...aiPolish, generationMode: mode.value })}>
+                    <strong>{mode.label}</strong><small>{mode.description}</small>
+                  </button>
+                ))}
+              </div>
             </div>
             <label className="admin-free-toggle"><input type="checkbox" checked={aiPolish.polishEnabled} onChange={e => setAiPolish({ ...aiPolish, polishEnabled: e.target.checked })} /> AI polish/perfect after BRITECH engine generation</label>
             {(providerStatus.data?.lastPolishRun?.results ?? []).length > 0 && (
@@ -531,7 +546,7 @@ export default function Admin() {
               </select>
             </label>
             <label className="admin-free-toggle"><input type="checkbox" checked={aiPolish.fallbackEnabled} onChange={e => setAiPolish({ ...aiPolish, fallbackEnabled: e.target.checked })} /> Fallback to next AI provider if polish fails (engine output always stands)</label>
-            <Button size="sm" onClick={() => updateAiSettings.mutate(aiPolish)} disabled={updateAiSettings.isPending}>{updateAiSettings.isPending ? "Saving…" : "Save AI polish settings"}</Button>
+            <Button size="sm" onClick={() => updateAiSettings.mutate(aiPolish)} disabled={updateAiSettings.isPending}>{updateAiSettings.isPending ? "Saving…" : "Save generation settings"}</Button>
             <div className="admin-note">Muse AI needs MUSE_API_KEY + MUSE_BASE_URL + MUSE_MODEL set in Vercel (OpenAI-compatible endpoint). Other keys: GEMINI_API_KEY, DEEPSEEK_API_KEY, MISTRAL_API_KEY, COHERE_API_KEY, TOGETHER_API_KEY, GROQ_API_KEY, CEREBRAS_API_KEY, SAMBANOVA_API_KEY, OPENROUTER_API_KEY, HUGGINGFACE_API_KEY. Keys are never shown here.</div>
           </article>
           <article className="admin-card">
