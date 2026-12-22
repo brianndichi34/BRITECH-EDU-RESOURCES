@@ -1,10 +1,18 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { generateLessonDocument, generateStudentNotes, studentNotesGroups, parseLessonContext } from "../shared/lessonEngine";
 import { generateOfflineDocumentResource } from "../client/src/lib/offlineLessonGenerator";
 import { generateBuiltInDocument, generateTeachingDocument } from "./_core/aiProviders";
 import { generateQualityTeachingDocument } from "./_core/documentQuality";
 import { createPdfBuffer } from "./_core/pdf";
+import { AI_PROVIDER_CATALOG } from "../shared/aiPolish";
+
+// Hermetic in build environments with real provider keys (e.g. Vercel):
+// clear every provider key so generation uses BRITECH engines only.
+const providerKeys = [...AI_PROVIDER_CATALOG.map(p => p.keyEnv), "MUSE_BASE_URL", "MUSE_MODEL", ...Object.keys(process.env).filter(k => /_API_KEY$/.test(k))];
+const savedEnv = new Map<string, string | undefined>();
+function clearProviderKeys() { for (const k of providerKeys) { if (!savedEnv.has(k)) savedEnv.set(k, process.env[k]); delete process.env[k]; } }
+afterEach(() => { for (const [k, v] of savedEnv) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } savedEnv.clear(); vi.restoreAllMocks(); });
 
 const details =
   "Selected strands: Conservation of Resources; Food Production Processes. " +
@@ -122,11 +130,15 @@ describe("student notes (Lesson Notes)", () => {
     expect(offline).toContain("Check yourself");
     const builtIn = generateBuiltInDocument({ ...base, docType: "Lesson Notes" });
     expect(builtIn).toContain("STRANDS COVERED");
-    const taught = await generateTeachingDocument({ ...base, docType: "Lesson Notes" });
+    clearProviderKeys();
+    const fetchSpy = vi.fn(async () => { throw new Error("network call in hermetic test"); });
+    vi.stubGlobal("fetch", fetchSpy);
+    const taught = await generateTeachingDocument({ ...base, docType: "Lesson Notes", generationMode: "engines-only" });
     expect(taught.provider).toBe("BRITECH Student Notes Engine");
     expect(taught.content).toContain("**Assignment — Strand 1**");
     for (const phrase of TEACHER_ONLY) expect(taught.content).not.toMatch(phrase);
-    const quality = await generateQualityTeachingDocument({ ...base, docType: "Lesson Notes" });
+    const quality = await generateQualityTeachingDocument({ ...base, docType: "Lesson Notes", generationMode: "engines-only" });
+    expect(fetchSpy).not.toHaveBeenCalled();
     expect(quality.content).toContain("COMPLETE NOTES — BY BRITECH");
     expect(quality.quality.checks.find(c => c.label === "No teacher-only sections")?.passed).toBe(true);
     expect(quality.quality.checks.find(c => c.label === "Student notes cover and strands")?.passed).toBe(true);
