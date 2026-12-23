@@ -100,7 +100,7 @@ describe("year mismatch penalty", () => {
     const home = readFileSync("client/src/pages/Home.tsx", "utf8");
     expect(home).toContain("setKnecPreviewMode(true)");
     expect(home).toContain("Preview only — no wizard steps");
-    expect(home).toContain('document.querySelector(".preview-panel")');
+    expect(home).toContain("showGeneratedPreview()");
     expect(home).toContain("Generating your preview…");
     expect(home).not.toContain("|| !Number(weeks)}");
   });
