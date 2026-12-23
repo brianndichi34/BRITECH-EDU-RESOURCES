@@ -1,4 +1,4 @@
-/* Real KNEC past papers — verified external sources only.
+/* KNEC past papers — verified external sources only.
    BRITECH does not scrape or rehost paper text. Every entry links out to the
    free source where the paper is posted; admin-uploaded papers (rights
    confirmed) are stored separately in the knec_past_papers table.
@@ -12,7 +12,7 @@ export type KnecPaperKind =
   | "official-sample"      // Official KNEC sample paper (external source link, free at source)
   | "official-source"      // Official KNEC source (bookshop/EARC — priced at source)
   | "external-free"        // Real past paper posted free by a Kenyan educational site
-  | "admin-upload";        // Admin-uploaded real paper (rights confirmed)
+  | "admin-upload";        // Admin-uploaded KNEC paper (rights confirmed)
 
 export interface KnecPastPaper {
   id: string;
@@ -35,7 +35,7 @@ export const KNEC_KIND_LABEL: Record<KnecPaperKind, string> = {
   "official-sample": "Official KNEC sample paper (external source link, free at source)",
   "official-source": "Official KNEC source",
   "external-free": "Real KNEC past paper — free at source (external link)",
-  "admin-upload": "Real paper uploaded by admin (rights confirmed)",
+  "admin-upload": "KNEC paper uploaded by admin (rights confirmed)",
 };
 
 export const VERIFIED_KNEC_PAST_PAPERS: KnecPastPaper[] = [
@@ -276,7 +276,7 @@ export const KNEC_FEATURES_23: string[] = [
   "20. Self-mark percentage with grade band and strand weakness tracker",
   "21. Printable revision checklist download for the selected paper",
   "22. How-to-use steps (choose exam → area → year → preview → mark) like top past-paper sites",
-  "23. FAQ: real vs practice, marking scheme matching, newest-year availability, payment/admin-free download",
+  "23. FAQ: official vs practice, marking scheme matching, newest-year availability, payment/admin-free download",
 ];
 export function gradeBand(percent: number): string {
   return percent >= 80 ? "Exceeding expectation" : percent >= 60 ? "Meeting expectation" : percent >= 40 ? "Approaching expectation" : "Below expectation — revise weak strands";
