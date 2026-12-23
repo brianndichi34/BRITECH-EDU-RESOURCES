@@ -880,3 +880,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .knec-found-below-preview summary{cursor:pointer;font-weight:800}
 .knec-download-tab{border:2px solid #22c55e}
 @media print{.preview-tabs,.knec-found-below-preview{display:none!important}}
+
+.dash-card-12{--card-a:#b91c1c;--card-b:#7c3aed;--card-accent:#991b1b}
+.cards-theme-rainbow .dash-card-12,.cards-theme-static .dash-card-12{--card-a:#dc2626;--card-b:#7c3aed;--card-accent:#b91c1c}
+.cards-animated .dash-card-12,.cards-animated .dash-card-12 .quick-icon,.cards-animated .dash-card-12::after{animation-delay:-3.5s}
+.exam-generator-panel{display:grid;gap:6px}
+.exam-bundle-toggle{display:flex;gap:8px;align-items:center;font-weight:700;margin:8px 0}
