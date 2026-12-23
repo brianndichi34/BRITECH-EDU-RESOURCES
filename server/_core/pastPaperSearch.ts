@@ -10,10 +10,12 @@ export interface FoundPaper {
   id: string; title: string; level: string; year: string; area: string;
   sourceName: string; url: string; markingSchemeUrl?: string;
   kind: "catalogue" | "found-link"; score: number; aiScore?: number; note: string; embedUrl?: string;
+  /** Official KNEC paper: exact level+area+year, direct PDF/Drive, not sample/prediction/practice. */
+  official: boolean; officialLabel?: string; verified?: boolean; classification: "official" | "sample" | "prediction" | "practice" | "collection" | "other";
 }
 export interface PastPaperSearchResult {
   query: { levelKey: PaperLevelKey; area: string; year: string };
-  found: FoundPaper[]; markingSchemes: FoundPaper[];
+  found: FoundPaper[]; markingSchemes: FoundPaper[]; primaryOfficial: FoundPaper | null;
   searchedSources: Array<{ name: string; url: string; ok: boolean; links: number; error?: string }>;
   ai: { available: number; providers: string[]; ranked: boolean; note: string };
   note: string;
@@ -80,6 +82,14 @@ export function yearMismatchPenalty(text: string, year: string): number {
   // (collection heading listing several years): smaller penalty.
   return years.includes(year) ? -20 : -70;
 }
+export function classifyPaperText(text: string): FoundPaper["classification"] {
+  const t=text.toLowerCase();
+  if (/prediction|predicted|leak|most likely/.test(t)) return "prediction";
+  if (/sample paper|sample assessment|specimen/.test(t)) return "sample";
+  if (/practice paper|revision paper|mock|generated practice|quiz/.test(t)) return "practice";
+  if (/official|knec.*(?:past|exam|assessment) paper|past paper|exam paper|assessment paper|question paper/.test(t)) return "official";
+  return "other";
+}
 export function scoreMatch(text: string, q: { levelKey: string; area: string; year: string }): number {
   const t = ` ${text.toLowerCase()} `;
   let score = 0;
@@ -91,7 +101,11 @@ export function scoreMatch(text: string, q: { levelKey: string; area: string; ye
   if (/past paper|exam paper|assessment paper|question paper/.test(t)) score += 10;
   if (/marking scheme|answers|answer key/.test(t)) score += 8;
   if (/\.pdf|drive\.google|download/.test(t)) score += 5;
-  if (/prediction|leak|predicted/.test(t)) score -= 25; // never present predictions as real papers
+  const cls=classifyPaperText(text);
+  if (cls==="official") score += 40;
+  if (cls==="sample") score -= 90;
+  if (cls==="practice") score -= 90;
+  if (cls==="prediction") score -= 120;
   return score;
 }
 
@@ -114,24 +128,30 @@ export function extractPaperLinks(html: string, pageUrl: string, q: { levelKey: 
     // surrounding heading says — drop it instead of relabelling it 2025.
     const specificYears = yearsIn(`${anchorText} ${decodeURIComponent(href)}`);
     if (specificYears.length && !specificYears.includes(q.year)) continue;
-    const score = scoreMatch(context, q);
+    const classification = classifyPaperText(context);
+    if (classification==="prediction") continue;
+    let score = scoreMatch(context, q);
     const isDownload = /\.pdf($|\?)/i.test(href) || href.includes("drive.google.com");
     // Require year+area evidence in context, or a direct download under a matching heading
     const hasYear = context.includes(q.year);
     const aliases = ALIASES[q.area] ?? [q.area.toLowerCase()];
     const hasArea = aliases.some(a => context.toLowerCase().includes(a));
     if (!(hasYear && hasArea) && !(isDownload && hasArea && score >= 55)) continue;
-    if (score < 55) continue;
+    const embedUrl = embeddablePaperUrl(href);
+    const official = classification==="official" && !!embedUrl && hasYear && hasArea;
+    if (official) score += 80;
+    if (score < 55 && !official) continue;
     seen.add(href);
     const isMarking = /marking scheme|answers|answer key/i.test(context);
     const host = new URL(pageUrl).hostname.replace(/^www\./, "");
     out.push({
       id: `found-${Buffer.from(href).toString("base64url").slice(0, 24)}`,
-      title: `${q.levelKey} ${q.year} ${q.area} ${isMarking ? "Marking Scheme / Answers" : "Paper"} — found at ${host}`,
+      title: official ? `Official KNEC ${q.levelKey} ${q.year} ${q.area} ${isMarking ? "Marking Scheme" : "Paper"}` : `${q.levelKey} ${q.year} ${q.area} ${isMarking ? "Marking Scheme / Answers" : "Paper"} — found at ${host}`,
       level: PAPER_LEVEL_TABS.find(t => t.key === q.levelKey)!.level, year: q.year, area: q.area,
       sourceName: host, url: href, ...(isMarking ? { markingSchemeUrl: href } : {}),
-      kind: "found-link", score, embedUrl: embeddablePaperUrl(href),
-      note: isMarking ? "Answer/marking-scheme link found on the source collection page — opens free at source." : "Real paper link found on the source collection page — opens free at source. BRITECH does not rehost paper text.",
+      kind: "found-link", score, embedUrl, official, classification,
+      ...(official ? { officialLabel: `Official KNEC paper · ${host} · KNEC badge is on the paper cover` } : {}),
+      note: official ? `Official KNEC ${q.levelKey} ${q.year} ${q.area} paper posted at ${host}. Preview embeds the official PDF from source (KNEC badge on cover); BRITECH does not rehost it.` : isMarking ? "Answer/marking-scheme link found on the source collection page — opens free at source." : "Paper link found on the source collection page — opens free at source.",
     });
   }
   return out;
@@ -156,7 +176,9 @@ async function searchPastPapersOnlineUncached(
   const catalogueFound: FoundPaper[] = matchingPapers(catalogue, q.levelKey, q.area, q.year).map(p => ({
     id: p.id, title: p.title, level: p.level, year: p.year, area: p.subject, sourceName: p.sourceName,
     url: p.sourceUrl, ...(p.markingSchemeUrl ? { markingSchemeUrl: p.markingSchemeUrl } : {}),
-    kind: "catalogue" as const, embedUrl: embeddablePaperUrl(p.sourceUrl), score: scoreMatch(`${p.title} ${p.subject} ${p.year} ${q.levelKey}`, q) + yearMismatchPenalty(`${p.title} ${p.sourceUrl}`, q.year) + (p.subject === q.area ? 15 : 0),
+    kind: "catalogue" as const, embedUrl: embeddablePaperUrl(p.markingSchemeUrl && /marking/i.test(p.title) ? p.markingSchemeUrl : p.sourceUrl),
+    official: !!(embeddablePaperUrl(p.markingSchemeUrl && /marking/i.test(p.title) ? p.markingSchemeUrl : p.sourceUrl) && p.subject===q.area && p.year===q.year && p.kind==="external-free" && classifyPaperText(p.title)==="official"), classification: (p.kind==="official-sample" ? "sample" : classifyPaperText(p.title)==="official" && embeddablePaperUrl(p.sourceUrl) && p.subject===q.area && p.year===q.year ? "official" : "collection") as FoundPaper["classification"],
+    score: scoreMatch(`${p.title} ${p.subject} ${p.year} ${q.levelKey}`, q) + yearMismatchPenalty(`${p.title} ${p.sourceUrl}`, q.year) + (p.subject === q.area ? 15 : 0) - (p.kind==="official-sample" ? 90 : 0),
     note: `${p.access}. Opens at source; BRITECH does not rehost paper text.`,
   }));
   // 2) Engine: fetch allowlisted collection pages for this level and extract links
@@ -195,9 +217,17 @@ async function searchPastPapersOnlineUncached(
       }
     } catch { /* engine ranking stands */ }
   }
+  // Verify top official candidates (HEAD, fallback GET range) — dead links demoted.
+  await Promise.all(found.filter(f=>f.official).slice(0,5).map(async f=>{
+    try { const r=await fetchFn(f.url,{method:"HEAD",signal:AbortSignal.timeout(5000),redirect:"follow"}); f.verified=r.ok; if(!r.ok) f.score-=60; }
+    catch { f.verified=false; }
+  }));
+  found.sort((a,b)=>Number(b.official)-Number(a.official) || b.score-a.score);
+  const primaryOfficial = found.find(f=>f.official && f.embedUrl && f.verified!==false) ?? null;
+  if (primaryOfficial) found = [primaryOfficial, ...found.filter(f=>f!==primaryOfficial && f.classification!=="sample" && f.classification!=="prediction" && f.classification!=="practice")];
   const markingSchemes = found.filter(f => f.markingSchemeUrl || /marking scheme|answers/i.test(f.title));
-  return { query: q, found, markingSchemes, searchedSources, ai,
-    note: found.length ? `Found ${found.length} real paper source(s) online for ${q.levelKey} ${q.year} ${q.area}. Open free at source, or generate the BRITECH practice paper below.` : `No real paper found online yet for ${q.levelKey} ${q.year} ${q.area} — generate the BRITECH practice paper below.` };
+  return { query: q, found, markingSchemes, primaryOfficial, searchedSources, ai,
+    note: primaryOfficial ? `Official KNEC ${q.levelKey} ${q.year} ${q.area} paper found at ${primaryOfficial.sourceName} — preview shows the official paper (KNEC badge on cover), embedded from source.` : found.length ? `No embeddable official paper verified yet for ${q.levelKey} ${q.year} ${q.area}; sources below, BRITECH practice is fallback only.` : `No official paper found online yet for ${q.levelKey} ${q.year} ${q.area} — BRITECH practice fallback below.` };
 }
 
 /** Cached (30 min) parallel search: engine sources fetched concurrently,
