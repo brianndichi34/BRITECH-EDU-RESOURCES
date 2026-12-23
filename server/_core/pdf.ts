@@ -1,6 +1,6 @@
 import { sanitizeGeneratedContent } from "../../shared/schemeContent";
 export type PdfPhotoImage = { data: Buffer; width: number; height: number };
-export type PdfOptions = { title: string; subtitle?: string; content: string; orientation?: "portrait" | "landscape"; variant?: "standard" | "receipt" | "scheme" | "notes"; photoImages?: Record<string, PdfPhotoImage> };
+export type PdfOptions = { title: string; subtitle?: string; content: string; orientation?: "portrait" | "landscape"; variant?: "standard" | "receipt" | "scheme" | "notes" | "exam"; photoImages?: Record<string, PdfPhotoImage> };
 
 /** Parse JPEG dimensions from SOF markers; null when not a JPEG. */
 export function jpegDimensions(data: Buffer): { width: number; height: number } | null {
@@ -84,15 +84,20 @@ export function isStudentNotesDocument(documentType: string | null | undefined, 
     || (/COMPLETE NOTES — BY BRITECH/.test(content ?? "") && /COMPLETE RATIONALISED NOTES/.test(content ?? ""));
 }
 
+export function isExamDocument(documentType: string | null | undefined, content?: string | null): boolean {
+  return /^(cats?|examinations?|knec past paper practice|marking schemes)$/i.test((documentType ?? "").trim())
+    || /INSTRUCTIONS TO CANDIDATES/.test(content ?? "");
+}
 export function purchasedDocumentPdfOptions(input: PurchaseDocumentPdfInput): PdfOptions {
   const scheme = isSchemeDocument(input.documentType, input.title);
   const notes = !scheme && isStudentNotesDocument(input.documentType, input.title, input.content);
+  const exam = !scheme && !notes && isExamDocument(input.documentType, input.content);
   return {
-    title: scheme ? "" : input.title,
-    subtitle: scheme || notes ? undefined : [input.grade, input.subject, "BRITECH EDU RESOURCES"].filter(Boolean).join(" · "),
+    title: scheme || exam ? "" : input.title,
+    subtitle: scheme || notes || exam ? undefined : [input.grade, input.subject, "BRITECH EDU RESOURCES"].filter(Boolean).join(" · "),
     content: input.content,
     orientation: scheme ? "landscape" : "portrait",
-    variant: scheme ? "scheme" : notes ? "notes" : "standard",
+    variant: scheme ? "scheme" : notes ? "notes" : exam ? "exam" : "standard",
   };
 }
 
@@ -209,7 +214,8 @@ function parseBlocks(content: string): Block[] {
     if (image) { blocks.push({ type: "figure", alt: image[1], src: image[2] }); continue; }
     const heading = /^(#{1,4})\s+(.*)$/.exec(line);
     if (heading) { blocks.push({ type: "heading", text: cleanMarkup(heading[2]), level: heading[1].length }); continue; }
-    const bullet = /^[-*+•]\s+(.*)$/.exec(line) || /^\d+[.)]\s+(.*)$/.exec(line);
+    const bullet = /^[-*+•]\s+(.*)$/.exec(line);
+    // Numbered lines keep their number (KNEC instructions, questions).
     const rawText = (bullet ? bullet[1] : line).replace(/^>\s?/, "");
     const boldLead = /^\*\*([^*]+)\*\*\s*(.*)$/.exec(rawText);
     blocks.push({
@@ -407,12 +413,15 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
       commands.push("0.90 0.92 0.95 rg", "BT", "/F2 30 Tf", (wmX - 82) + " " + (wmY + 8) + " Td", "(BRITECH) Tj", "ET");
       commands.push("0.90 0.92 0.95 rg", "BT", "/F2 11 Tf", (wmX - 62) + " " + (wmY - 22) + " Td", "(EDU RESOURCES) Tj", "ET");
       commands.push("0.95 0.92 0.82 rg", wmX + " " + (wmY + 52) + " m " + (wmX - 58) + " " + (wmY + 34) + " l " + (wmX - 58) + " " + (wmY + 62) + " l " + wmX + " " + (wmY + 44) + " l " + (wmX + 58) + " " + (wmY + 62) + " l " + (wmX + 58) + " " + (wmY + 34) + " l h f");
+    } else if (options.variant === "exam") {
+      commands.push("0.07 0.24 0.40 rg", "BT", "/F2 8 Tf", margin + " " + (pageHeight - 27) + " Td", "(" + pdfText("BRITECH KNEC-FORMAT PRACTICE - NOT AN OFFICIAL KNEC PAPER") + ") Tj", "ET");
+      commands.push("0.07 0.07 0.07 RG", "1.2 w", margin + " " + (pageHeight - 37) + " m " + (pageWidth - margin) + " " + (pageHeight - 37) + " l S");
     } else if (options.variant !== "scheme" && !isNotes) {
       commands.push("0.07 0.24 0.40 rg", "BT", "/F2 9 Tf", margin + " " + (pageHeight - 27) + " Td", "(" + pdfText("BRITECH EDU RESOURCES") + ") Tj", "ET");
       commands.push("0.78 0.84 0.89 RG", margin + " " + (pageHeight - 37) + " m " + (pageWidth - margin) + " " + (pageHeight - 37) + " l S");
     }
     y = options.variant === "scheme" ? pageHeight - 48 : isNotes ? pageHeight - 58 : topLimit;
-    if (pageIndex === 0 && options.variant !== "scheme" && !isNotes) {
+    if (pageIndex === 0 && options.variant !== "scheme" && options.variant !== "exam" && !isNotes) {
       const titleLines = wrap(options.title, landscape ? 76 : 48).slice(0, 3);
       y = options.variant === "receipt" ? pageHeight - 102 : pageHeight - 76;
       if (options.variant === "receipt") {
@@ -613,8 +622,13 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
       y -= gap;
       for (const line of wrap(block.text, landscape ? 110 : 72)) {
         if (y - size < bottomLimit) newPage();
-        const headingX = options.variant === "scheme" ? Math.max(margin, (pageWidth - line.length * size * 0.52) / 2) : margin;
-        commands.push("0.08 0.31 0.53 rg", "BT", "/F2 " + size + " Tf", headingX + " " + y + " Td", "(" + pdfText(line) + ") Tj", "ET");
+        const centred = options.variant === "scheme" || (options.variant === "exam" && block.level <= 3 && !/^Section |^INSTRUCTIONS|^MARKING|^Assessment blueprint/.test(line));
+        const headingX = centred ? Math.max(margin, (pageWidth - line.length * size * 0.58) / 2) : margin;
+        commands.push(options.variant === "exam" ? "0.07 0.07 0.07 rg" : "0.08 0.31 0.53 rg", "BT", "/F2 " + size + " Tf", headingX + " " + y + " Td", "(" + pdfText(line) + ") Tj", "ET");
+        if (options.variant === "exam" && /^Section |^INSTRUCTIONS TO CANDIDATES/.test(line)) {
+          const w = Math.min(contentWidth, line.length * size * 0.58);
+          commands.push("0.07 0.07 0.07 RG", "0.9 w", margin + " " + (y - 4) + " m " + (margin + w) + " " + (y - 4) + " l S");
+        }
         y -= size + 3;
       }
       y -= 2;
@@ -651,6 +665,13 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
     }
     if (block.type === "paragraph") {
       const text = (block.bullet ? "- " : "") + block.text;
+      if (/^_{20,}$/.test(block.text.trim())) {
+        if (y - 18 < bottomLimit) newPage();
+        y -= 14;
+        commands.push("0.45 0.50 0.56 RG", "0.6 w", margin + " " + y + " m " + (pageWidth - margin) + " " + y + " l S");
+        y -= 6;
+        continue;
+      }
       if (options.variant === "receipt" && /^AMOUNT PAID:/i.test(text)) {
         if (y - 54 < bottomLimit) newPage();
         commands.push("0.91 0.96 0.96 rg", margin + " " + (y - 42) + " " + contentWidth + " 42 re f");
@@ -758,6 +779,10 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
       ? ["0.35 0.32 0.28 rg", "BT", "/F2 7.5 Tf", margin + " 26 Td", "(" + pdfText(notesParsed.cover.footerLabel) + ") Tj", "ET",
          "0.35 0.32 0.28 rg", "BT", "/F1 7.5 Tf", (pageWidth / 2 - 58) + " 26 Td", "(schemes.briantech.eu.cc) Tj", "ET",
          "0.35 0.32 0.28 rg", "BT", "/F2 7.5 Tf", (pageWidth - margin - 52) + " 26 Td", "(Page | " + (index + 1) + ") Tj", "ET"]
+      : options.variant === "exam"
+      ? ["0.07 0.07 0.07 rg", "BT", "/F1 8 Tf", margin + " 26 Td", "(" + pdfText(index === pages.length - 1 ? "This is the last printed page." : "Turn over") + ") Tj", "ET",
+         "0.07 0.07 0.07 rg", "BT", "/F2 8 Tf", (pageWidth / 2 - 30) + " 26 Td", "(" + pdfText("Page " + (index + 1) + " of " + pages.length) + ") Tj", "ET",
+         "0.55 0.61 0.67 rg", "BT", "/F1 7 Tf", (pageWidth - margin - 120) + " 26 Td", "(" + pdfText("BY BRITECH") + ") Tj", "ET"]
       : ["0.55 0.61 0.67 rg", "BT", "/F1 7 Tf", margin + " 22 Td", "(" + pdfText("BY BRITECH  |  BRITECH EDU RESOURCES") + ") Tj", "ET",
          "0.55 0.61 0.67 rg", "BT", "/F1 7 Tf", (pageWidth - margin - 72) + " 22 Td", "(Page " + (index + 1) + " of " + pages.length + ") Tj", "ET"];
     const stream = [...page, ...footer].join("\n");

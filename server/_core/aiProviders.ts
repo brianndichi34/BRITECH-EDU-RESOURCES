@@ -621,7 +621,7 @@ export async function rankPastPaperMatchesWithAI(
   const ready = configured(); // only available API keys; unconfigured skipped
   if (!ready.length || !candidates.length) return { available: ready.length, providers: ready.map(p => p.name), ranked: false, scores: {}, note: "No AI provider available (no configured API key); BRITECH engine ranking used." };
   const prompt = `You are verifying Kenyan KNEC past-paper search results. Query: ${query.levelKey} ${query.year} ${query.area}. Score each candidate 0-100 for how likely it is the REAL ${query.levelKey} ${query.year} ${query.area} paper or its marking scheme (not a prediction, not another year/subject). Return ONLY JSON: {"scores":{"<id>":<0-100>,...}} with every id exactly once.\nCandidates:\n${candidates.map(c => `- id=${c.id} title=${JSON.stringify(c.title)} source=${c.source} url=${c.url}`).join("\n")}`;
-  const settled = await Promise.allSettled(ready.map(p => callProvider(p, prompt, 30000)));
+  const settled = await Promise.allSettled(ready.map(p => callProvider(p, prompt, 12000)));
   const totals: Record<string, { sum: number; n: number }> = {};
   let used = 0;
   for (const r of settled) {
