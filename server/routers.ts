@@ -189,7 +189,7 @@ export const appRouter = router({
       const limited = truncatePdfPages(pdf, settings.previewPercent);
       if (!limited) throw new Error("Official preview pages could not be prepared safely. Retry, or choose another year/learning area.");
       return { title: primary.title, contentBase64: limited.pdf.toString("base64"), mimeType: "application/pdf" as const,
-        preview: { isPreview: limited.shownPages < limited.totalPages, percent: settings.previewPercent, shownPages: limited.shownPages, totalPages: limited.totalPages } };
+        preview: { isPreview: limited.shownPages < limited.totalPages, percent: limited.totalPages ? Math.round(limited.shownPages / limited.totalPages * 100) : settings.previewPercent, shownPages: limited.shownPages, totalPages: limited.totalPages } };
     }),
     adminList: adminProcedure.query(() => listAdminKnecPapers()),
     addLink: adminProcedure.input(z.object({

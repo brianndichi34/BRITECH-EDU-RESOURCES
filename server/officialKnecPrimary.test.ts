@@ -20,7 +20,7 @@ describe("official KNEC primary",()=>{
  });
  it("UI official only inside BRITECH",()=>{
   const home=readFileSync("client/src/pages/Home.tsx","utf8");
-  expect(home).toContain("Official KNEC paper only");
+  expect(home).toContain("Official KNEC question paper only");
   expect(home).toContain("blue-yellow diamond"); expect(home).toContain("circular lions/MITIHANI"); expect(home).toContain("full download after M-Pesa payment");
   expect(home.indexOf("official-knec-primary")).toBeLessThan(home.indexOf("knec-found-below-preview"));
   expect(readFileSync("client/src/components/RealKnecPastPapers.tsx","utf8")).toContain("OFFICIAL KNEC paper first");

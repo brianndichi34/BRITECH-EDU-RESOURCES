@@ -10,7 +10,7 @@ describe("Exam Generator dashboard", () => {
     expect(examFormatSummary({level:"Junior School",grade:"Grade 8",subject:"English",docType:"CATs"})).toMatchObject({totalMarks:30,timeLabel:"1 hour"});
   });
   it("card nav panel straight to preview tabs", () => {
-    for (const t of ["Exam Generator","examgenerator","openExamGeneratorItem","Back to Exam Generator","Preview paper","pay to download"]) expect(home).toContain(t);
+    for (const t of ["Exam Generator","examgenerator","openExamGeneratorItem","Back to Exam Generator","Preview question paper","pay to download"]) expect(home).toContain(t);
     for (const t of ["1 · Grade","2 · Learning area","3 · Term","marking scheme bundle","Generate &amp; preview","not an official KNEC paper"]) expect(panel).toContain(t);
   });
   it("renamed KNEC Past Papers, no Real heading", () => {
