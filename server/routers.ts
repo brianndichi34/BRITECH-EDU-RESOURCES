@@ -19,6 +19,7 @@ import { listKnecPastPapers, listAdminKnecPapers, createKnecPaper, updateKnecPap
 import { KNEC_PAPER_LEVELS, isValidPaperUrl, knecSharedPreviewKey, knecDeterministicSeed, KNEC_FEATURES_23, enforceKnecYear, knecPaperTitle } from "../shared/knecPastPapers";
 import { getKnecSharedPreview, storeKnecSharedPreview } from "./db";
 import { searchPastPapersOnline } from "./_core/pastPaperSearch";
+import { sanitizeSearchForClient, fetchOfficialPdf, truncatePdfPages } from "./_core/officialPaperPreview";
 import { detectNotesMetadata, rebrandUploadedNotes, modifyUploadedNotes, truncatePreview, contentQuality, UPLOAD_FEATURES_50, normalizePreviewSettings } from "../shared/uploadedNotes";
 
 async function gatePreview(fullContent: string, opts: { user?: { id: number; role: string } | null; documentType: string; grade: string; subject: string; title: string }) {
@@ -159,7 +160,7 @@ export const appRouter = router({
   knecPapers: router({
     // KNEC past papers: verified free external sources + enabled admin papers.
     // Paper text is never scraped/rehosted; external items link out to the free source.
-    list: publicProcedure.query(() => listKnecPastPapers()),
+    list: publicProcedure.query(async () => (await listKnecPastPapers()).map((p: any) => ({ ...p, sourceUrl: "", markingSchemeUrl: undefined }))),
     // Generate click: engine + all available AIs search online resources for
     // the official paper (allowlisted sources, link-out only, no rehosting).
     searchOnline: publicProcedure.input(z.object({
@@ -167,7 +168,28 @@ export const appRouter = router({
       area: z.string().trim().min(2).max(80),
       year: z.string().trim().regex(/^\d{4}$/),
       mode: z.enum(["papers", "answers"]).default("papers"),
-    })).mutation(({ input }) => searchPastPapersOnline(input)),
+    })).mutation(async ({ input }) => sanitizeSearchForClient(await searchPastPapersOnline(input))),
+    // Official paper preview INSIDE BRITECH: server re-searches, proxies the
+    // official PDF (allowlisted) and returns only preview pages. Source /
+    // Drive URLs never reach the browser; no external download pointer.
+    officialPreview: publicProcedure.input(z.object({
+      levelKey: z.enum(["KJSEA", "KPSEA", "KCPE", "KCSE"]),
+      area: z.string().trim().min(2).max(80),
+      year: z.string().trim().regex(/^\d{4}$/),
+      mode: z.enum(["papers", "answers"]).default("papers"),
+    })).mutation(async ({ input, ctx }) => {
+      const result = await searchPastPapersOnline(input);
+      const primary = result.primaryOfficial;
+      if (!primary) throw new Error("No official KNEC paper verified yet for this selection.");
+      const pdf = await fetchOfficialPdf(primary.url);
+      const settings = await getPreviewSettings();
+      const isAdmin = ctx.user?.role === "admin" && settings.adminFullPreview;
+      if (isAdmin) return { title: primary.title, contentBase64: pdf.toString("base64"), mimeType: "application/pdf" as const, preview: { isPreview: false, percent: 100, shownPages: 0, totalPages: 0 } };
+      const limited = truncatePdfPages(pdf, settings.previewPercent);
+      if (!limited) throw new Error("Official preview pages could not be prepared safely. Use the BRITECH preview below or retry.");
+      return { title: primary.title, contentBase64: limited.pdf.toString("base64"), mimeType: "application/pdf" as const,
+        preview: { isPreview: limited.shownPages < limited.totalPages, percent: settings.previewPercent, shownPages: limited.shownPages, totalPages: limited.totalPages } };
+    }),
     adminList: adminProcedure.query(() => listAdminKnecPapers()),
     addLink: adminProcedure.input(z.object({
       title: z.string().trim().min(3).max(255), level: z.enum(KNEC_PAPER_LEVELS),

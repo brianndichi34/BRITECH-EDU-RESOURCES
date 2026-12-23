@@ -21,7 +21,7 @@ describe("official KNEC primary",()=>{
  it("UI official primary inside BRITECH, practice fallback",()=>{
   const home=readFileSync("client/src/pages/Home.tsx","utf8");
   expect(home).toContain("Official KNEC paper");
-  expect(home).toContain("KNEC badge is on the cover below (preview starts at page 1)");
+  expect(home).toContain("KNEC badge on cover (page 1)"); expect(home).toContain("no external download");
   expect(home.indexOf("official-knec-primary")).toBeLessThan(home.indexOf("knec-found-below-preview"));
   expect(readFileSync("client/src/components/RealKnecPastPapers.tsx","utf8")).toContain("OFFICIAL KNEC paper first");
  });
