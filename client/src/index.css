@@ -867,3 +867,4 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .pdf-preview-loading{padding:48px 18px;text-align:center;color:#40586d;border:1px dashed #b9c9d8;border-radius:8px;background:#f7fafc}
 .knec-found-above-preview{margin-bottom:12px}
 @media (max-width:640px){.pdf-preview-frame{height:560px}}
+.knec-preview-bar{display:flex;flex-direction:column;gap:8px;align-self:start}.knec-preview-bar strong{color:var(--ink);font-size:15px}.knec-preview-bar small{color:#64748b;font-size:12px;line-height:1.5}.knec-preview-bar-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:6px}
