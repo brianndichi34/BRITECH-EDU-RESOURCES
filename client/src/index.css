@@ -845,6 +845,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .paper-level-tabs button,.paper-chips button{padding:9px 14px;border-radius:999px;border:2px solid #cbd5e1;background:#fff;font-weight:800;cursor:pointer}
 .paper-level-tabs button.active,.paper-chips button.active{background:#0f766e;color:#fff;border-color:#0f766e}
 .paper-step-label{font-weight:900;margin:12px 0 2px}
+.paper-year-chips{flex-wrap:nowrap;overflow-x:auto;max-width:100%;padding:6px 2px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+.paper-year-chips button{flex:0 0 auto}
+.paper-year-tools{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.paper-year-tools input,.paper-year-tools select{padding:10px 12px;border:2px solid #cbd5e1;border-radius:10px;font-weight:800;min-height:44px}
 .paper-auto-summary{background:#ecfdf5;border:1px solid #6ee7b7;padding:10px 12px;border-radius:10px;font-weight:700}
 .paper-big-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
 .paper-generate-btn{background:#dc2626;color:#fff;border:0;padding:14px 20px;border-radius:12px;font-size:15px;font-weight:900;cursor:pointer}
