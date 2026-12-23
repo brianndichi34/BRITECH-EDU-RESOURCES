@@ -18,7 +18,7 @@ export default function AdminKnecPapers() {
   const addLink = trpc.knecPapers.addLink.useMutation({ onSuccess: () => { setMessage("Paper link added."); setForm(emptyForm); refresh(); }, onError });
   const update = trpc.knecPapers.update.useMutation({ onSuccess: () => { setMessage("Paper updated."); setEditingId(null); setForm(emptyForm); refresh(); }, onError });
   const remove = trpc.knecPapers.remove.useMutation({ onSuccess: () => { setMessage("Paper deleted."); refresh(); }, onError });
-  const upload = trpc.knecPapers.upload.useMutation({ onSuccess: () => { setMessage("Real paper uploaded (rights confirmed). Teachers preview 75%, full after payment / admin-free."); refresh(); }, onError });
+  const upload = trpc.knecPapers.upload.useMutation({ onSuccess: () => { setMessage("KNEC paper uploaded (rights confirmed). Teachers preview 75%, full after payment / admin-free."); refresh(); }, onError });
   const previewPaper = async (id: number, mode: "original" | "modified") => { try { const data = await utils.knecPapers.preview.fetch({ id, mode }); setPreview({ title: data.title, content: data.content || `External paper — open the free source: ${data.sourceUrl}`, mode: data.mode }); } catch (error) { onError(error as { message: string }); } };
 
   const submitLink = () => {
@@ -42,7 +42,7 @@ export default function AdminKnecPapers() {
 
   return (
     <section className="admin-card admin-knec-papers" aria-label="KNEC past papers admin">
-      <div className="admin-card-heading"><span><strong>KNEC Past Papers</strong><small>Add free paper links or upload real papers you have rights to. External papers link out free at source; uploaded papers preview 75%, full after payment or admin-free.</small></span></div>
+      <div className="admin-card-heading"><span><strong>KNEC Past Papers</strong><small>Add free paper links or upload official papers you have rights to. External papers link out free at source; uploaded papers preview 75%, full after payment or admin-free.</small></span></div>
       {message && <p role="status">{message}</p>}
 
       <h3>{editingId ? "Edit paper link" : "Add paper link"}</h3>
@@ -59,7 +59,7 @@ export default function AdminKnecPapers() {
         {editingId && <button type="button" onClick={() => { setEditingId(null); setForm(emptyForm); }}>Cancel edit</button>}
       </div>
 
-      <h3>Upload real paper (ZIP, Word, PDF, TXT, MD)</h3>
+      <h3>Upload KNEC paper (ZIP, Word, PDF, TXT, MD)</h3>
       <div className="admin-knec-form">
         <label>Title<input value={uploadMeta.title} onChange={e => setUploadMeta({ ...uploadMeta, title: e.target.value })} /></label>
         <label>Level<select value={uploadMeta.level} onChange={e => setUploadMeta({ ...uploadMeta, level: e.target.value as typeof uploadMeta.level })}>{KNEC_PAPER_LEVELS.map(l => <option key={l}>{l}</option>)}</select></label>

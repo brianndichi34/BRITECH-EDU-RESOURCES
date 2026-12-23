@@ -29,7 +29,7 @@ export default function RealKnecPastPapers({ mode = "papers", onGeneratePractice
   const listQuery = trpc.knecPapers.list.useQuery(undefined, { staleTime: 60000 });
   const [online, setOnline] = useState<any>(null);
   const searchOnline = trpc.knecPapers.searchOnline.useMutation({ onSuccess: d => { setOnline(d); setStatus(""); }, onError: e => setStatus(`Online search failed: ${e.message}. You can still generate the BRITECH paper below.`) });
-  // Generate = search online for the real paper first, then preview the
+  // Generate = search online for the official paper first, then preview the
   // paper on the website (found-online links + BRITECH practice PDF
   // preview with download locked until payment / admin free).
   const generateWithSearch = async (bundle = false) => {
@@ -37,7 +37,7 @@ export default function RealKnecPastPapers({ mode = "papers", onGeneratePractice
     // FAST: online search (all sources + all available AIs in parallel,
     // cached server-side) and BRITECH engine/AI generation start at the
     // SAME time — neither waits for the other.
-    const searchPromise = searchOnline.mutateAsync({ levelKey: key, area, year })
+    const searchPromise = searchOnline.mutateAsync({ levelKey: key, area, year, mode: answersMode ? "answers" : "papers" })
       .then(found => { setOnline(found); return found; })
       .catch(() => null);
     onGeneratePractice(summary.generatorLevel, summary.grade, summary.subject, answersMode ? "Marking Schemes" : "KNEC Past Paper Practice", bundle, answersMode, searchPromise, { levelKey: key, area, year });
@@ -126,15 +126,15 @@ export default function RealKnecPastPapers({ mode = "papers", onGeneratePractice
       </details>
 
       {status && <p role="alert">{status}</p>}
-      {searchOnline.isPending && <p className="paper-searching" role="status" aria-live="polite">🔎 BRITECH engine + available AIs are searching online resources (Arena, Teacher.co.ke, KJSEA.co.ke, CompetenceBased, ReviseKenya…) for the real {key} {year} {area} {answersMode ? "marking scheme" : "paper"}…</p>}
-      {online && <section className="paper-found-online"><h3>{online.primaryOfficial ? `🏛️ Official KNEC paper found · ${key} ${year} ${area}` : `Found online · ${key} ${year} ${area} (${online.found.length})`}</h3>
+      {searchOnline.isPending && <p className="paper-searching" role="status" aria-live="polite">🔎 BRITECH engine + available AIs are searching online resources (Arena, Teacher.co.ke, KJSEA.co.ke, CompetenceBased, ReviseKenya…) for the official {key} {year} {area} {answersMode ? "marking scheme" : "paper"}…</p>}
+      {online && <section className="paper-found-online"><h3>{online.primaryOfficial ? `🏛️ Official KNEC ${answersMode ? "marking scheme" : "question paper"} found · ${key} ${year} ${area}` : `Found online · ${key} ${year} ${area} (${online.found.length})`}</h3>
         <p>{online.note}</p><p><small>{online.ai.note} Searched: {online.searchedSources.map((x: any) => `${x.name}${x.ok ? ` ✓ ${x.links}` : " ✗"}`).join(" · ")}</small></p>
         <div className="recent-list">{online.found.map((f: any) => <div className="recent-empty knec-paper-item" key={f.id}><span><strong>{f.title}</strong>
           <small>{f.level} · {f.year} · {f.area} · Source: {f.sourceName} · Match score {f.score}{typeof f.aiScore === "number" ? ` · AI score ${f.aiScore}` : ""}</small><small>{f.note}</small></span>
-          {f.embedUrl && <span className="paper-embed"><iframe title={`Real paper preview: ${f.title}`} src={f.embedUrl} loading="lazy" style={{ width: "100%", height: 520, border: "1px solid #cbd5e1", borderRadius: 8 }} /><small>Official KNEC paper preview from source — KNEC badge on cover — if blank, the source blocks embedding; use the link below.</small></span>}
-          <a href={f.url} target="_blank" rel="noopener noreferrer">{answersMode ? "Open answers at source ↗" : "Open official paper at source ↗"}</a>
+          {f.embedUrl && <span className="paper-embed"><iframe title={`Official KNEC ${f.documentKind === "marking-scheme" ? "marking scheme" : "question paper"} preview: ${f.title}`} src={f.embedUrl} loading="lazy" style={{ width: "100%", height: 520, border: "1px solid #cbd5e1", borderRadius: 8 }} /><small>Official KNEC {f.documentKind === "marking-scheme" ? "marking scheme" : "question paper"} preview from source, page 1 — KNEC badge on cover — if blank, the source blocks embedding; use the link below.</small></span>}
+          <a href={f.url} target="_blank" rel="noopener noreferrer">{f.documentKind === "marking-scheme" ? "Open marking scheme at source ↗" : "Open official question paper at source ↗"}</a>
           {f.markingSchemeUrl && f.markingSchemeUrl !== f.url && <a href={f.markingSchemeUrl} target="_blank" rel="noopener noreferrer">Marking scheme ↗</a>}</div>)}
-          {online.found.length === 0 && <p>No real paper found online yet for this selection.</p>}</div>
+          {online.found.length === 0 && <p>No official paper found online yet for this selection.</p>}</div>
         <div className="paper-big-actions"><button type="button" className="paper-generate-btn" onClick={() => onGeneratePractice(summary.generatorLevel, summary.grade, summary.subject, answersMode ? "Marking Schemes" : "KNEC Past Paper Practice", false, answersMode, online, { levelKey: key, area, year })}>
           {answersMode ? `Generate BRITECH marking scheme with all available AIs` : `Generate BRITECH ${key} ${year} ${area} practice paper`}</button></div>
         {answersMode && <p><small>Marking scheme generation uses BRITECH engine + all available AIs in parallel (best valid wins, engine fallback).</small></p>}
@@ -148,7 +148,7 @@ export default function RealKnecPastPapers({ mode = "papers", onGeneratePractice
         <button type="button" onClick={downloadChecklist}>Revision checklist</button>
         <button type="button" onClick={() => navigator.clipboard?.writeText(`${key} ${year} ${area} ${paperNo} past paper & marking scheme — schemes.briantech.eu.cc`)}>Copy share text</button>
       </div>
-      <h3>{answersMode ? "Marking schemes" : "Real papers"} · {key} {year} {area} ({matched.length} of {matchedAll.length})</h3>
+      <h3>{answersMode ? "Marking schemes" : "KNEC papers"} · {key} {year} {area} ({matched.length} of {matchedAll.length})</h3>
       <div className="recent-list">{matched.map(item)}{matched.length === 0 && <p>No verified source yet for this selection — generate the BRITECH practice version above.</p>}</div>
 
       <section className="paper-self-mark"><h3>Self-mark & strand weakness tracker</h3>
@@ -161,7 +161,7 @@ export default function RealKnecPastPapers({ mode = "papers", onGeneratePractice
       {favourites.length > 0 && <><h3>Favourites</h3><div className="recent-list">{byId(favourites).map(item)}</div></>}
       {offline.length > 0 && <><h3>Offline saved papers</h3><p>Saved list on this device; open the source when online to download the file.</p><div className="recent-list">{byId(offline).map(item)}</div></>}
       <details className="paper-advanced"><summary>KNEC past papers FAQ</summary>
-        <p><strong>Real or practice?</strong> Found-online papers are real and open free at source; BRITECH preview is original KNEC-format practice, same shared preview for all users per year. <strong>Marking scheme?</strong> Match level, area, year and paper number. <strong>Newest year missing?</strong> Sources may still be uploading — search again later. <strong>Download?</strong> BRITECH PDF unlocks after M-Pesa payment; admin free when switched on. Favourites: {favourites.length} · Recent: {recent.length}.</p></details>
+        <p><strong>Real or practice?</strong> Found-online papers are official KNEC papers and open free at source; BRITECH preview is original KNEC-format practice, same shared preview for all users per year. <strong>Marking scheme?</strong> Match level, area, year and paper number. <strong>Newest year missing?</strong> Sources may still be uploading — search again later. <strong>Download?</strong> BRITECH PDF unlocks after M-Pesa payment; admin free when switched on. Favourites: {favourites.length} · Recent: {recent.length}.</p></details>
       <p><small>Continue where you left: your last level, learning area and year are restored automatically.</small></p>
     </div>
   );
