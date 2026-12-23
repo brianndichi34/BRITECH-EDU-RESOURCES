@@ -16,7 +16,7 @@ import { storagePutPublic } from "./storage";
 import { listUploadedNotes, createUploadedNote, updateUploadedNote, deleteUploadedNote, getUploadedNote, findUploadedNotesForGeneration, getPreviewSettings, savePreviewSettings, storeGeneratedDocumentToken, getGeneratedDocumentByToken, getAiPolishSettings, saveAiPolishSettings } from "./db";
 import { extractUploadedNotesText } from "./_core/uploadedNotesExtract";
 import { listKnecPastPapers, listAdminKnecPapers, createKnecPaper, updateKnecPaper, deleteKnecPaper, getKnecPaper } from "./db";
-import { KNEC_PAPER_LEVELS, isValidPaperUrl, knecSharedPreviewKey, knecDeterministicSeed, KNEC_FEATURES_23 } from "../shared/knecPastPapers";
+import { KNEC_PAPER_LEVELS, isValidPaperUrl, knecSharedPreviewKey, knecDeterministicSeed, KNEC_FEATURES_23, enforceKnecYear, knecPaperTitle } from "../shared/knecPastPapers";
 import { getKnecSharedPreview, storeKnecSharedPreview } from "./db";
 import { searchPastPapersOnline } from "./_core/pastPaperSearch";
 import { detectNotesMetadata, rebrandUploadedNotes, modifyUploadedNotes, truncatePreview, contentQuality, UPLOAD_FEATURES_50, normalizePreviewSettings } from "../shared/uploadedNotes";
@@ -329,7 +329,8 @@ export const appRouter = router({
         if (sharedKey && !force) {
           const cached = await getKnecSharedPreview(sharedKey);
           if (cached?.content) {
-            const gated = await gatePreview(cached.content, { user: ctx.user, documentType: input.docType, grade: input.grade, subject: input.subject, title: `${input.docType} - ${input.grade} - ${input.subject}` });
+            const corrected = enforceKnecYear(cached.content, shared!.year); if (corrected !== cached.content) await storeKnecSharedPreview(sharedKey, corrected, seed);
+            const gated = await gatePreview(corrected, { user: ctx.user, documentType: input.docType, grade: input.grade, subject: input.subject, title: knecPaperTitle(shared!.levelKey, shared!.year, shared!.area, input.docType) });
             return { content: gated.content, preview: gated.preview, documentToken: gated.documentToken, provider: "BRITECH shared KNEC preview cache", model: `seed-${seed}`, generationMode: input.generationMode ?? "default", sharedPreview: { key: sharedKey, cached: true, seed }, quality: { score: 90, passed: 1, total: 1, repaired: false, checks: [{ label: "Shared preview", passed: true, detail: `${shared!.levelKey} ${shared!.year} ${shared!.area} — same preview for all users` }], note: "Reused shared preview for this level, learning area and year." } };
           }
         }
@@ -344,9 +345,9 @@ export const appRouter = router({
               quality: { score: uploaded.qualityScore ?? 90, passed: 1, total: 1, repaired: false, checks: [{ label: "Admin-uploaded notes", passed: true, detail: `${uploaded.grade} ${uploaded.subject} ${uploaded.term || ""} · ${uploaded.mode} mode` }], note: "Admin-uploaded notes matched this grade and learning area." } };
           }
         }
-        const result = await generateQualityTeachingDocument(sharedKey ? { ...input, additionalInstructions: `${input.additionalInstructions ?? ""}\nDeterministic seed ${seed} for ${shared!.levelKey} ${shared!.year} ${shared!.area}: generate the same paper every time for this seed.` } : input);
-        if (sharedKey) await storeKnecSharedPreview(sharedKey, result.content, seed);
-        const gated = await gatePreview(result.content, { user: ctx.user, documentType: input.docType, grade: input.grade, subject: input.subject, title: `${input.docType} - ${input.grade} - ${input.subject}` });
+        const result = await generateQualityTeachingDocument(sharedKey ? { ...input, additionalInstructions: `Academic year: ${shared!.year}. Selected KNEC paper year is ${shared!.year} — use ${shared!.year} in title and header, never the current year.\n${input.additionalInstructions ?? ""}\nDeterministic seed ${seed} for ${shared!.levelKey} ${shared!.year} ${shared!.area}: generate the same paper every time for this seed.` } : input);
+        if (sharedKey) { result.content = enforceKnecYear(result.content, shared!.year); await storeKnecSharedPreview(sharedKey, result.content, seed); }
+        const gated = await gatePreview(result.content, { user: ctx.user, documentType: input.docType, grade: input.grade, subject: input.subject, title: shared ? knecPaperTitle(shared.levelKey, shared.year, shared.area, input.docType) : `${input.docType} - ${input.grade} - ${input.subject}` });
         return { ...result, content: gated.content, preview: gated.preview, documentToken: gated.documentToken, ...(sharedKey ? { sharedPreview: { key: sharedKey, cached: false, seed } } : {}) };
       }),
   }),

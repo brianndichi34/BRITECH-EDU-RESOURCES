@@ -54,3 +54,28 @@ describe("23 KNEC features", () => {
     for (const t of ["Paper 1", "Search papers", "Free only", "Revision checklist", "KNEC past papers FAQ", "Older year"]) expect(ui).toContain(t);
   });
 });
+
+import { preserveYearForLevel, enforceKnecYear, knecPaperTitle } from "../shared/knecPastPapers";
+describe("selected year preserved everywhere", () => {
+  it("switching exam preserves year in range, clamps otherwise, clears search", () => {
+    expect(preserveYearForLevel("KPSEA", "2025")).toBe("2025");
+    expect(preserveYearForLevel("KCSE", "2025")).toBe("2025");
+    expect(preserveYearForLevel("KCPE", "2025")).toBe("2023");
+    expect(preserveYearForLevel("KJSEA", "2010")).toBe("2025");
+    const ui = readFileSync("client/src/components/RealKnecPastPapers.tsx", "utf8");
+    expect(ui).toContain("preserveYearForLevel(t.key, year)");
+    expect(ui).toContain('setPaperQuery(""); setSourceFilter("All sources"); setOnline(null)');
+    expect(ui).not.toContain("setYear(YEARS_BY_LEVEL[t.key][0])");
+  });
+  it("2025 selection never renders 2026 header/title", () => {
+    const bad = "# KJSEA 2026 — BY BRITECH\n### GRADE 9 · TERM 1 2026\nAcademic year: 2026\nQuestion in body " + "x".repeat(5000) + " 2026";
+    const fixed = enforceKnecYear(bad, "2025");
+    expect(fixed.slice(0, 200)).toContain("KJSEA 2025"); expect(fixed.slice(0, 200)).not.toContain("2026");
+    expect(knecPaperTitle("KJSEA", "2025", "Mathematics", "KNEC Past Paper Practice")).toBe("KJSEA 2025 Mathematics - KNEC Past Paper Practice");
+    const home = readFileSync("client/src/pages/Home.tsx", "utf8");
+    expect(home).toContain("displayYear = knecPreviewMode && knecSelection ? knecSelection.year");
+    const r = readFileSync("server/routers.ts", "utf8");
+    expect(r).toContain("enforceKnecYear(cached.content, shared!.year)");
+    expect(r).toContain("Academic year: ${shared!.year}");
+  });
+});
