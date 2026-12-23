@@ -84,3 +84,24 @@ describe("past paper online search", () => {
     expect(routers).toContain("searchOnline");
   });
 });
+
+describe("year mismatch penalty", () => {
+  it("2026 file ranks far below 2025 for a 2025 request and is dropped from links", async () => {
+    const { yearMismatchPenalty } = await import("./_core/pastPaperSearch");
+    expect(yearMismatchPenalty("KJSEA 2026 Mathematics paper", "2025")).toBe(-70);
+    expect(yearMismatchPenalty("KJSEA 2025 Mathematics paper", "2025")).toBe(0);
+    expect(scoreMatch("KJSEA 2026 Mathematics past paper download pdf", { levelKey: "KJSEA", area: "Mathematics", year: "2025" }))
+      .toBeLessThan(scoreMatch("KJSEA 2025 Mathematics past paper", { levelKey: "KJSEA", area: "Mathematics", year: "2025" }) - 50);
+    const html = `<h2>KJSEA 2025 Mathematics</h2><a href="https://arena.co.ke/kjsea-2026-mathematics.pdf">KJSEA 2026 Mathematics Download</a><a href="https://arena.co.ke/kjsea-2025-mathematics.pdf">KJSEA 2025 Mathematics Download</a>`;
+    const links = extractPaperLinks(html, "https://arena.co.ke/papers/", { levelKey: "KJSEA", area: "Mathematics", year: "2025" });
+    expect(links.map(l => l.url)).toEqual(["https://arena.co.ke/kjsea-2025-mathematics.pdf"]);
+  });
+  it("KNEC Generate goes straight to preview, final Generate not disabled by weeks", () => {
+    const home = readFileSync("client/src/pages/Home.tsx", "utf8");
+    expect(home).toContain("setKnecPreviewMode(true)");
+    expect(home).toContain("Preview only — no wizard steps");
+    expect(home).toContain('document.querySelector(".preview-panel")');
+    expect(home).toContain("Generating your preview…");
+    expect(home).not.toContain("|| !Number(weeks)}");
+  });
+});
