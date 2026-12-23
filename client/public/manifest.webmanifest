@@ -8,9 +8,9 @@
   "theme_color": "#102d52",
   "icons": [
     {
-      "src": "/brand/britech-logo.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "/brand/britech-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
       "purpose": "any"
     },
     {

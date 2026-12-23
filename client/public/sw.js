@@ -1,8 +1,8 @@
 // BRITECH PWA service worker: cache app shell so installed app opens fast/offline.
 // Settings themselves live in localStorage + the user's account (user_settings),
 // so they survive app updates and are restored at next login.
-const CACHE = "britech-shell-v1";
-const SHELL = ["/", "/manifest.webmanifest", "/brand/britech-logo.svg"];
+const CACHE = "britech-shell-v2-logo";
+const SHELL = ["/", "/manifest.webmanifest", "/brand/britech-192.png", "/brand/britech-512.png", "/brand/britech-logo.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", e => {
