@@ -82,7 +82,7 @@ export default function RealKnecPastPapers({ mode = "papers", onGeneratePractice
   return (
     <div className={`dashboard-panel knec-real-papers-panel ${answersMode ? "knec-answers-panel" : ""}`}>
       <div><strong>{answersMode ? "Answers & Marking Schemes" : "KNEC Past Papers"}</strong>
-        <p>{answersMode ? "Choose learning area and year only — marking schemes and answer keys for that paper, plus a generated BRITECH marking scheme." : "Choose learning area and year only. Grade, format, marks and duration are set automatically. Real papers open free at their source; BRITECH practice is original generated, not official KNEC papers."}</p></div>
+        <p>{answersMode ? "Choose learning area and year only — marking schemes and answer keys for that paper, plus a generated BRITECH marking scheme." : "Choose learning area and year only. Grade, format, marks and duration are set automatically. Generate finds the OFFICIAL KNEC paper first (exact area + year, KNEC badge on cover) and previews it inside BRITECH; BRITECH practice is fallback only if no official paper is found."}</p></div>
 
       <div className="paper-level-tabs" role="tablist" aria-label="Paper level">
         {PAPER_LEVEL_TABS.map(t => <button key={t.key} role="tab" aria-selected={key === t.key} className={key === t.key ? "active" : ""} onClick={() => { setKey(t.key); setArea(LEARNING_AREAS_BY_LEVEL[t.key].includes(area) ? area : LEARNING_AREAS_BY_LEVEL[t.key][0]); setYear(preserveYearForLevel(t.key, year)); setYearQuery(""); setPaperQuery(""); setSourceFilter("All sources"); setOnline(null); setStatus(""); }}>{t.key}</button>)}
@@ -127,12 +127,12 @@ export default function RealKnecPastPapers({ mode = "papers", onGeneratePractice
 
       {status && <p role="alert">{status}</p>}
       {searchOnline.isPending && <p className="paper-searching" role="status" aria-live="polite">🔎 BRITECH engine + available AIs are searching online resources (Arena, Teacher.co.ke, KJSEA.co.ke, CompetenceBased, ReviseKenya…) for the real {key} {year} {area} {answersMode ? "marking scheme" : "paper"}…</p>}
-      {online && <section className="paper-found-online"><h3>Found online · {key} {year} {area} ({online.found.length})</h3>
+      {online && <section className="paper-found-online"><h3>{online.primaryOfficial ? `🏛️ Official KNEC paper found · ${key} ${year} ${area}` : `Found online · ${key} ${year} ${area} (${online.found.length})`}</h3>
         <p>{online.note}</p><p><small>{online.ai.note} Searched: {online.searchedSources.map((x: any) => `${x.name}${x.ok ? ` ✓ ${x.links}` : " ✗"}`).join(" · ")}</small></p>
         <div className="recent-list">{online.found.map((f: any) => <div className="recent-empty knec-paper-item" key={f.id}><span><strong>{f.title}</strong>
           <small>{f.level} · {f.year} · {f.area} · Source: {f.sourceName} · Match score {f.score}{typeof f.aiScore === "number" ? ` · AI score ${f.aiScore}` : ""}</small><small>{f.note}</small></span>
-          {f.embedUrl && <span className="paper-embed"><iframe title={`Real paper preview: ${f.title}`} src={f.embedUrl} loading="lazy" style={{ width: "100%", height: 520, border: "1px solid #cbd5e1", borderRadius: 8 }} /><small>Real paper preview from source — if blank, the source blocks embedding; use the link below.</small></span>}
-          <a href={f.url} target="_blank" rel="noopener noreferrer">{answersMode ? "Open answers at source ↗" : "Open real paper at source ↗"}</a>
+          {f.embedUrl && <span className="paper-embed"><iframe title={`Real paper preview: ${f.title}`} src={f.embedUrl} loading="lazy" style={{ width: "100%", height: 520, border: "1px solid #cbd5e1", borderRadius: 8 }} /><small>Official KNEC paper preview from source — KNEC badge on cover — if blank, the source blocks embedding; use the link below.</small></span>}
+          <a href={f.url} target="_blank" rel="noopener noreferrer">{answersMode ? "Open answers at source ↗" : "Open official paper at source ↗"}</a>
           {f.markingSchemeUrl && f.markingSchemeUrl !== f.url && <a href={f.markingSchemeUrl} target="_blank" rel="noopener noreferrer">Marking scheme ↗</a>}</div>)}
           {online.found.length === 0 && <p>No real paper found online yet for this selection.</p>}</div>
         <div className="paper-big-actions"><button type="button" className="paper-generate-btn" onClick={() => onGeneratePractice(summary.generatorLevel, summary.grade, summary.subject, answersMode ? "Marking Schemes" : "KNEC Past Paper Practice", false, answersMode, online, { levelKey: key, area, year })}>
