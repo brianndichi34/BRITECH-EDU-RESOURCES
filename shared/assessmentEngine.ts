@@ -35,7 +35,12 @@ export type AssessmentQuestion = {
   figureNumber?: number;
 };
 
+export const KNEC_PAPER_CODES: Record<string,string> = {
+  "English":"901/1","Kiswahili":"902/1","Mathematics":"903/1","Integrated Science":"905/1",
+  "Agriculture & Nutrition":"906/1","Agriculture":"906/1","Pre-Technical Studies":"912/1",
+};
 export type AssessmentPaper = {
+  paperCode: string;
   kind: AssessmentKind;
   title: string;
   formatLabel: string;
@@ -335,7 +340,7 @@ export function buildAssessmentPaper(input: LessonEngineInput, kind: AssessmentK
     : kind === "marking-scheme"
       ? `${input.docType}: ${input.grade} ${input.subject}`
       : `${input.docType}: ${input.grade} ${input.subject} — ${spec.formatLabel}`;
-  return { kind, title, formatLabel: spec.formatLabel, timeLabel: spec.timeLabel, totalMarks, instructions: spec.instructions, questions, formatNote: spec.formatNote };
+  return { paperCode: KNEC_PAPER_CODES[input.subject] ?? "—", kind, title, formatLabel: spec.formatLabel, timeLabel: spec.timeLabel, totalMarks, instructions: spec.instructions, questions, formatNote: spec.formatNote };
 }
 
 function blueprint(paper: AssessmentPaper): string {
@@ -386,7 +391,9 @@ function paperBody(paper: AssessmentPaper): string {
     const items = paper.questions.filter(q => q.section === section).map(q => {
       const options = q.options ? "\n" + q.options.map((option, index) => `   ${"ABCD"[index]}. ${option}`).join("\n") : "";
       const figure = q.figure ? `${q.figure.markdown}\n\n` : "";
-      return `${figure}${q.number}. ${q.prompt}${options}`;
+      const marks = /\(\d+ marks?\)\s*$/.test(q.prompt.trim()) ? "" : ` (${q.marks} mark${q.marks===1?"":"s"})`;
+      const answerLines = q.options ? "" : "\n" + Array.from({length: Math.min(10, Math.max(2, Math.ceil(q.marks/2)))}, () => "________________________________________________________________________").join("\n");
+      return `${figure}${q.number}. ${q.prompt}${marks}${options}${answerLines}`;
     });
     const sectionMarks = paper.questions.filter(q => q.section === section).reduce((sum, q) => sum + q.marks, 0);
     return `## ${section} (${sectionMarks} marks)\n\n${items.join("\n\n")}`;
@@ -404,30 +411,31 @@ export function generateAssessmentDocument(input: LessonEngineInput): string {
   const kind = assessmentKindForDocType(input.docType) ?? "exam";
   const paper = buildAssessmentPaper(input, kind);
   const context = parseLessonContext(input.additionalInstructions || "", input.subject);
+  const examName = /KPSEA/.test(paper.formatLabel) ? "KENYA PRIMARY SCHOOL EDUCATION ASSESSMENT (KPSEA)"
+    : /KJSEA/.test(paper.formatLabel) ? "KENYA JUNIOR SCHOOL EDUCATION ASSESSMENT (KJSEA)"
+    : kind === "cat" ? "CLASS ASSESSMENT TEST (CAT)" : "KNEC-FORMAT EXAMINATION PRACTICE";
   const header = [
-    `# ${kind === "marking-scheme" ? "MARKING SCHEME" : kind === "cat" ? "CAT" : "EXAMINATION"} — BY BRITECH`,
-    `## ${input.grade.toUpperCase()} ${input.subject.toUpperCase()} · ${input.term.toUpperCase()} ${context.academicYear}`,
-    `### ${paper.title}`,
+    `# ${examName} — BY BRITECH`,
+    `## ${paper.paperCode !== "—" ? paper.paperCode + " " : ""}${input.subject.toUpperCase()}`,
+    `### ${input.grade.toUpperCase()} · ${input.term.toUpperCase()} ${context.academicYear}`,
+    `#### ${paper.formatLabel}`,
     "",
     HONESTY_LABEL,
     "",
-    `**School:** ${input.school && !/^your school$/i.test(input.school.trim()) ? input.school : "________________"}  `,
-    `**Teacher:** ${input.teacher && !/^your name$/i.test(input.teacher.trim()) ? input.teacher : "________________"}  `,
-    `**Level / Grade:** ${input.level} · ${input.grade}${input.pathway ? ` · ${input.pathway} pathway` : ""}  `,
-    `**Learning area:** ${input.subject}  `,
-    `**Term:** ${input.term} · **Academic year:** ${context.academicYear}  `,
-    `**Time allowed:** ${paper.timeLabel}  `,
-    `**Total marks:** ${paper.totalMarks}`,
+    `**Candidate's Name:** ________________________________________  **Index No.:** ____________________`,
     "",
-    "## Instructions to learners",
+    `**School:** ${input.school && !/^your school$/i.test(input.school.trim()) ? input.school : "________________________________________"}  **Date:** ____________________`,
+    "",
+    `Paper code: ${paper.paperCode}   Time: ${paper.timeLabel}   Total marks: ${paper.totalMarks}`,
+    "",
+    "## INSTRUCTIONS TO CANDIDATES",
     ...paper.instructions.map((item, index) => `${index + 1}. ${item}`),
+    `${paper.instructions.length + 1}. Write your answers in the spaces provided. The number of marks is given in brackets at the end of each question.`,
+    `${paper.instructions.length + 2}. This paper consists of printed pages. Check that all pages are printed as indicated and that no questions are missing.`,
     "",
     `_${paper.formatNote}_`,
-    "",
-    "## Assessment blueprint (teacher copy)",
-    "",
-    blueprint(paper),
   ].join("\n");
+  const teacherAppendix = ["## Assessment blueprint (teacher copy)", "", blueprint(paper)].join("\n");
 
   if (kind === "marking-scheme") {
     const stems = paper.questions.map(q => [String(q.number), q.section, q.topic, clean(q.prompt).slice(0, 140), String(q.marks)]);
@@ -437,7 +445,7 @@ export function generateAssessmentDocument(input: LessonEngineInput): string {
       "## Questions covered by this marking scheme",
       "",
       table(["No.", "Section", "Topic / sub-strand", "Question (summary)", "Marks"], stems),
-      "",
+      "", teacherAppendix, "",
       markingScheme(paper),
       "",
       "---",
@@ -459,5 +467,5 @@ export function generateAssessmentDocument(input: LessonEngineInput): string {
       ].join("\n")
     : "";
 
-  return [header, "", paperBody(paper), revision, "", "---", "", markingScheme(paper), "", "---", "", "_BY BRITECH · BRITECH EDU RESOURCES_", ""].join("\n");
+  return [header, "", paperBody(paper), "", "**END OF PAPER**", revision, "", "---", "", teacherAppendix, "", markingScheme(paper), "", "---", "", "_BY BRITECH · BRITECH EDU RESOURCES_", ""].join("\n");
 }
