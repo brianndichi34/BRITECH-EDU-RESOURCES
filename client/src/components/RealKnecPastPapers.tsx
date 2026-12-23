@@ -28,15 +28,10 @@ export default function RealKnecPastPapers({ mode = "papers", onGeneratePractice
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null); const timer = useRef<any>(null);
   const listQuery = trpc.knecPapers.list.useQuery(undefined, { staleTime: 60000 });
   const [online, setOnline] = useState<any>(null);
-  const searchOnline = trpc.knecPapers.searchOnline.useMutation({ onSuccess: d => { setOnline(d); setStatus(""); }, onError: e => setStatus(`Online search failed: ${e.message}. You can still generate the BRITECH paper below.`) });
-  // Generate = search online for the official paper first, then preview the
-  // paper on the website (found-online links + BRITECH practice PDF
-  // preview with download locked until payment / admin free).
+  const searchOnline = trpc.knecPapers.searchOnline.useMutation({ onSuccess: d => { setOnline(d); setStatus(""); }, onError: e => setStatus(`Online search failed: ${e.message}. Retry to preview the official paper.`) });
+  // Generate = search online, then official preview only (no practice).
   const generateWithSearch = async (bundle = false) => {
     setOnline(null); setStatus("");
-    // FAST: online search (all sources + all available AIs in parallel,
-    // cached server-side) and BRITECH engine/AI generation start at the
-    // SAME time — neither waits for the other.
     const searchPromise = searchOnline.mutateAsync({ levelKey: key, area, year, mode: answersMode ? "answers" : "papers" })
       .then(found => { setOnline(found); return found; })
       .catch(() => null);
@@ -73,7 +68,7 @@ export default function RealKnecPastPapers({ mode = "papers", onGeneratePractice
         <small>{KNEC_KIND_LABEL[paper.kind]}{paper.note ? ` — ${paper.note}` : ""}</small></span>
       <button type="button" aria-pressed={favourites.includes(paper.id)} onClick={() => toggle(favourites, setFavourites, "britech-paper-favourites", paper.id)}>{favourites.includes(paper.id) ? "★ Favourite" : "☆ Favourite"}</button>
       <button type="button" aria-pressed={offline.includes(paper.id)} onClick={() => toggle(offline, setOffline, "britech-paper-offline", paper.id)}>{offline.includes(paper.id) ? "Saved offline ✓" : "Save for offline list"}</button>
-      <small>Generate to preview inside BRITECH · download after payment (admin free).</small>
+      <small>Preview official paper inside BRITECH · download after payment, copy emailed with receipt (admin free).</small>
       {paper.kind === "admin-upload" && paper.adminId && <button type="button" disabled={prepare.isPending} onClick={() => prepare.mutate({ id: paper.adminId! })}>{prepare.isPending ? "Preparing…" : "Preview / download"}</button>}
       <a href={whatsappShareUrl(`${paper.title} — preview inside BRITECH schemes.briantech.eu.cc`)} target="_blank" rel="noopener noreferrer">WhatsApp share</a>
     </div>);
@@ -81,7 +76,7 @@ export default function RealKnecPastPapers({ mode = "papers", onGeneratePractice
   return (
     <div className={`dashboard-panel knec-real-papers-panel ${answersMode ? "knec-answers-panel" : ""}`}>
       <div><strong>{answersMode ? "Answers & Marking Schemes" : "KNEC Past Papers"}</strong>
-        <p>{answersMode ? "Choose learning area and year only — marking schemes and answer keys for that paper, plus a generated BRITECH marking scheme." : "Choose learning area and year only. Grade, format, marks and duration are set automatically. Generate finds the OFFICIAL KNEC paper first (exact area + year; clean copy preferred — official KNEC crest is the circular lions/MITIHANI mark, often with QR code; a blue-yellow diamond is a source watermark, not KNEC) and previews it inside BRITECH; BRITECH practice is fallback only if no official paper is found."}</p></div>
+        <p>{answersMode ? "Choose learning area and year only — official marking schemes and answer keys for that paper." : "Choose learning area and year only. Grade, format, marks and duration are set automatically. Generate finds the OFFICIAL KNEC paper first (exact area + year; clean copy preferred — official KNEC crest is the circular lions/MITIHANI mark, often with QR code; a blue-yellow diamond is a source watermark, not KNEC) and previews only the official paper inside BRITECH. After M-Pesa payment the full copy is downloaded and sent to your email together with your receipt."}</p></div>
 
       <div className="paper-level-tabs" role="tablist" aria-label="Paper level">
         {PAPER_LEVEL_TABS.map(t => <button key={t.key} role="tab" aria-selected={key === t.key} className={key === t.key ? "active" : ""} onClick={() => { setKey(t.key); setArea(LEARNING_AREAS_BY_LEVEL[t.key].includes(area) ? area : LEARNING_AREAS_BY_LEVEL[t.key][0]); setYear(preserveYearForLevel(t.key, year)); setYearQuery(""); setPaperQuery(""); setSourceFilter("All sources"); setOnline(null); setStatus(""); }}>{t.key}</button>)}
@@ -112,7 +107,7 @@ export default function RealKnecPastPapers({ mode = "papers", onGeneratePractice
       <p className="paper-auto-summary" aria-live="polite">{summary.label} · {paperNo}</p>
       <div className="paper-big-actions">
         <button type="button" className="paper-generate-btn" disabled={searchOnline.isPending} onClick={() => void generateWithSearch()}>
-          {searchOnline.isPending ? `Searching online + generating ${key} ${year} ${area} in parallel…` : answersMode ? `Generate & preview ${key} ${year} ${area} marking scheme` : `Generate & preview ${key} ${year} ${area} paper`}</button>
+          {searchOnline.isPending ? `Searching online for official ${key} ${year} ${area}…` : answersMode ? `Generate & preview ${key} ${year} ${area} marking scheme` : `Generate & preview ${key} ${year} ${area} paper`}</button>
         {!answersMode && <button type="button" disabled={searchOnline.isPending} onClick={() => void generateWithSearch(true)}>Paper + answers bundle</button>}
         <button type="button" onClick={() => window.print()}>Print-ready</button>
         <button type="button" onClick={startTimer}>{secondsLeft === null ? `Timer practice (${summary.durationMinutes} min)` : `Time left ${mmss}`}</button>
@@ -130,11 +125,9 @@ export default function RealKnecPastPapers({ mode = "papers", onGeneratePractice
         <p>{online.note}</p><p><small>{online.ai.note} Searched: {online.searchedSources.map((x: any) => `${x.name}${x.ok ? ` ✓ ${x.links}` : " ✗"}`).join(" · ")}</small></p>
         <div className="recent-list">{online.found.map((f: any) => <div className="recent-empty knec-paper-item" key={f.id}><span><strong>{f.title}</strong>
           <small>{f.level} · {f.year} · {f.area} · Source: {f.sourceName} · Match score {f.score}{typeof f.aiScore === "number" ? ` · AI score ${f.aiScore}` : ""}</small><small>{f.note}</small></span>
-          <small>Generate to preview inside BRITECH · download after payment (admin free).</small></div>)}
+          <small>Preview official paper inside BRITECH · download after payment, copy emailed with receipt (admin free).</small></div>)}
           {online.found.length === 0 && <p>No official paper found online yet for this selection.</p>}</div>
-        <div className="paper-big-actions"><button type="button" className="paper-generate-btn" onClick={() => onGeneratePractice(summary.generatorLevel, summary.grade, summary.subject, answersMode ? "Marking Schemes" : "KNEC Past Paper Practice", false, answersMode, online, { levelKey: key, area, year })}>
-          {answersMode ? `Generate BRITECH marking scheme with all available AIs` : `Generate BRITECH ${key} ${year} ${area} practice paper`}</button></div>
-        {answersMode && <p><small>Marking scheme generation uses BRITECH engine + all available AIs in parallel (best valid wins, engine fallback).</small></p>}
+        
       </section>}
       <div className="paper-year-tools">
         <input aria-label="Search papers" placeholder="Search papers / source…" value={paperQuery} onChange={e => setPaperQuery(e.target.value)} />
@@ -146,7 +139,7 @@ export default function RealKnecPastPapers({ mode = "papers", onGeneratePractice
         <button type="button" onClick={() => navigator.clipboard?.writeText(`${key} ${year} ${area} ${paperNo} past paper & marking scheme — schemes.briantech.eu.cc`)}>Copy share text</button>
       </div>
       <h3>{answersMode ? "Marking schemes" : "KNEC papers"} · {key} {year} {area} ({matched.length} of {matchedAll.length})</h3>
-      <div className="recent-list">{matched.map(item)}{matched.length === 0 && <p>No verified source yet for this selection — generate the BRITECH practice version above.</p>}</div>
+      <div className="recent-list">{matched.map(item)}{matched.length === 0 && <p>No verified official source yet for this selection — try another year or learning area.</p>}</div>
 
       <section className="paper-self-mark"><h3>Self-mark & strand weakness tracker</h3>
         <label>My score <input inputMode="numeric" value={score} onChange={e => setScore(e.target.value)} placeholder={`out of ${summary.marks}`} /></label>
@@ -158,7 +151,7 @@ export default function RealKnecPastPapers({ mode = "papers", onGeneratePractice
       {favourites.length > 0 && <><h3>Favourites</h3><div className="recent-list">{byId(favourites).map(item)}</div></>}
       {offline.length > 0 && <><h3>Offline saved papers</h3><p>Saved list on this device; open the source when online to download the file.</p><div className="recent-list">{byId(offline).map(item)}</div></>}
       <details className="paper-advanced"><summary>KNEC past papers FAQ</summary>
-        <p><strong>Real or practice?</strong> Found-online papers are official KNEC papers and open free at source; BRITECH preview is original KNEC-format practice, same shared preview for all users per year. <strong>Marking scheme?</strong> Match level, area, year and paper number. <strong>Newest year missing?</strong> Sources may still be uploading — search again later. <strong>Download?</strong> BRITECH PDF unlocks after M-Pesa payment; admin free when switched on. Favourites: {favourites.length} · Recent: {recent.length}.</p></details>
+        <p><strong>Official only?</strong> Yes — only the official KNEC paper is previewed inside BRITECH; no BRITECH practice preview in this section. <strong>Marking scheme?</strong> Match level, area, year and paper number. <strong>Newest year missing?</strong> Sources may still be uploading — search again later. <strong>Download?</strong> Full official PDF unlocks after M-Pesa payment and is sent to your email together with your receipt; admin free when switched on. Favourites: {favourites.length} · Recent: {recent.length}.</p></details>
       <p><small>Continue where you left: your last level, learning area and year are restored automatically.</small></p>
     </div>
   );

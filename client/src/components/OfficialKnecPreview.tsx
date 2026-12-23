@@ -37,7 +37,7 @@ export default function OfficialKnecPreview({ levelKey, area, year, mode, title 
       {info && <p role="status" aria-live="polite"><small>{info}</small></p>}
       {error && <div role="alert"><p>Official preview could not load inside BRITECH. {error}</p>
         <button type="button" onClick={() => setAttempt(a => a + 1)}>Retry official preview</button>
-        <p><small>BRITECH practice preview below remains available; download unlocks after payment.</small></p></div>}
+        <p><small>Only the official KNEC paper is previewed here. Retry, or choose another year/learning area.</small></p></div>}
       {pdfBytes && !error && <PdfCanvasPreview bytes={pdfBytes} title={`Official KNEC preview: ${title}`}
         onError={msg => setError(msg)} />}
     </div>
