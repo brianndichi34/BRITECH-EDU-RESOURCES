@@ -11,7 +11,7 @@ export interface FoundPaper {
   sourceName: string; url: string; markingSchemeUrl?: string;
   kind: "catalogue" | "found-link"; score: number; aiScore?: number; note: string; embedUrl?: string;
   /** Official KNEC paper: exact level+area+year, direct PDF/Drive, not sample/prediction/practice. */
-  official: boolean; officialLabel?: string; verified?: boolean; classification: "official" | "sample" | "prediction" | "practice" | "collection" | "other";
+  official: boolean; officialLabel?: string; verified?: boolean; qualityScore?: number; fileSizeBytes?: number; classification: "official" | "sample" | "prediction" | "practice" | "collection" | "other";
   /** What the linked PDF actually is — must match the link, never the mode. */
   documentKind: "question-paper" | "marking-scheme" | "collection" | "unknown";
 }
@@ -38,7 +38,7 @@ export const PAST_PAPER_ALLOWLIST = [
 export function embeddablePaperUrl(url: string): string | undefined {
   try {
     const u = new URL(url);
-    // #page=1 so the preview opens on the cover page (KNEC badge), not mid-paper.
+    // #page=1 so the preview opens on the cover page (official circular KNEC crest/QR), not mid-paper.
     if (/\.pdf($|\?)/i.test(u.pathname + u.search)) return url.split("#")[0] + "#page=1";
     const drive = /drive\.google\.com\/file\/d\/([^/]+)/.exec(url) || /drive\.google\.com\/(?:open|uc)\?[^#]*\bid=([^&]+)/.exec(url);
     if (drive) return `https://drive.google.com/file/d/${drive[1]}/preview#page=1`;
@@ -122,6 +122,46 @@ export function honestSourceName(pageUrl: string, href: string): string {
     return pageHost;
   } catch { return "source"; }
 }
+/** Well-arranged, clear-PDF preference: direct PDF beats Drive scan,
+ *  reputable collections beat unknown mirrors, a clear filename beats an
+ *  opaque id. File size (from HEAD) is added later in verification. */
+const REPUTABLE_HOSTS: Record<string, number> = {
+  "knec.ac.ke": 30, "cba.knec.ac.ke": 28, "earc.knec.ac.ke": 26,
+  "competencebased.com": 22, "arena.co.ke": 20, "teacher.co.ke": 20,
+  "revisekenya.com": 18, "kcserevision.com": 18, "kcberevision.co.ke": 16,
+  "kjsea.co.ke": 14, "easyelimu.com": 14, "elimukenya.co.ke": 12,
+  "educationnewshub.co.ke": 12, "shulefiti.co.ke": 10, "akiliguide.com": 10,
+};
+export function paperQualityScore(url: string, sourceName = ""): number {
+  let score = 0;
+  try {
+    const u = new URL(url); const host = u.hostname.replace(/^www\./, "");
+    score += REPUTABLE_HOSTS[host] ?? 4;
+    if (/\.pdf($|\?)/i.test(u.pathname + u.search)) score += 25; // direct, well-arranged PDF
+    else if (host === "drive.google.com") score += 6; // Drive scans are often rotated/blurry
+    const file = decodeURIComponent(u.pathname).toLowerCase();
+    if (/(kjsea|kpsea|kcpe|kcse|mathematics|english|kiswahili|science|agriculture|paper|903|901|902|905|906|912)/.test(file)) score += 8; // clear filename
+    if (/scan|photo|image|whatsapp|iphone|img_|dsc/.test(file)) score -= 15; // camera-photo scans
+    // Clean-copy preference: the blue-yellow diamond on some copies is a
+    // SOURCE watermark badge, not KNEC (official crest = circular lions /
+    // MITIHANI, often with QR). Penalise watermarked/camera copies, prefer
+    // clean originals without a source badge.
+    if (/watermark|diamond|iphone\d|timestamp|@iphone/.test(file)) score -= 35;
+    if (/clean|original|no[-_ ]?watermark/.test(file)) score += 20;
+  } catch { /* neutral */ }
+  if (/via Google Drive/.test(sourceName)) score -= 4;
+  return score;
+}
+/** Clear-scan size band: tiny files are blurry/compressed, huge ones are
+ *  unprocessed camera dumps. ~0.5–12 MB is the clear, well-arranged band. */
+export function fileSizeQualityScore(bytes: number | undefined): number {
+  if (!bytes || !Number.isFinite(bytes)) return 0;
+  if (bytes < 150_000) return -20;
+  if (bytes < 500_000) return -6;
+  if (bytes <= 12_000_000) return 18;
+  if (bytes <= 25_000_000) return 4;
+  return -12;
+}
 export function scoreMatch(text: string, q: { levelKey: string; area: string; year: string }): number {
   const t = ` ${text.toLowerCase()} `;
   let score = 0;
@@ -175,20 +215,21 @@ export function extractPaperLinks(html: string, pageUrl: string, q: { levelKey: 
     if (!(hasYear && hasArea) && !(isDownload && hasArea && score >= 55)) continue;
     const embedUrl = embeddablePaperUrl(href);
     const official = classification==="official" && !!embedUrl && hasYear && hasArea;
-    if (official) score += 80;
+    const host = honestSourceName(pageUrl, href);
+    const qualityScore = paperQualityScore(href, host);
+    if (official) score += 80 + qualityScore;
     if (score < 55 && !official) continue;
     seen.add(href);
     const documentKind = classifyDocumentKind(anchorText, href, before);
     const isMarking = documentKind === "marking-scheme";
-    const host = honestSourceName(pageUrl, href);
     out.push({
       id: `found-${Buffer.from(href).toString("base64url").slice(0, 24)}`,
       title: official ? `Official KNEC ${q.levelKey} ${q.year} ${q.area} ${isMarking ? "Marking Scheme" : "Question Paper"}` : `${q.levelKey} ${q.year} ${q.area} ${isMarking ? "Marking Scheme / Answers" : documentKind === "collection" ? "Paper & Marking Scheme" : "Question Paper"} — found at ${host}`,
       level: PAPER_LEVEL_TABS.find(t => t.key === q.levelKey)!.level, year: q.year, area: q.area,
       sourceName: host, url: href, ...(isMarking ? { markingSchemeUrl: href } : {}),
-      kind: "found-link", score, embedUrl, official, classification, documentKind,
-      ...(official ? { officialLabel: `Official KNEC ${isMarking ? "marking scheme" : "question paper"} · ${host} · KNEC badge is on the cover` } : {}),
-      note: official ? `Official KNEC ${q.levelKey} ${q.year} ${q.area} ${isMarking ? "marking scheme" : "question paper"} posted at ${host}. Preview embeds the official PDF from source starting at page 1 (KNEC badge on cover); BRITECH does not rehost it.` : isMarking ? "Answer/marking-scheme link found on the source collection page — opens free at source." : "Question-paper link found on the source collection page — opens free at source.",
+      kind: "found-link", score, qualityScore, embedUrl, official, classification, documentKind,
+      ...(official ? { officialLabel: `Official KNEC ${isMarking ? "marking scheme" : "question paper"} · ${host} · official circular KNEC crest (lions/MITIHANI) + QR where present; clean copy preferred, blue-yellow diamond = source watermark, not KNEC` } : {}),
+      note: official ? `Official KNEC ${q.levelKey} ${q.year} ${q.area} ${isMarking ? "marking scheme" : "question paper"} posted at ${host}. Preview embeds the official PDF from source starting at page 1; clean copies without source-watermark badges are preferred (blue-yellow diamond is a source watermark, not KNEC — official crest is circular lions/MITIHANI, often with QR).` : isMarking ? "Answer/marking-scheme link found on the source collection page — opens free at source." : "Question-paper link found on the source collection page — opens free at source.",
     });
   }
   return out;
@@ -215,7 +256,7 @@ async function searchPastPapersOnlineUncached(
     url: p.sourceUrl, ...(p.markingSchemeUrl && p.markingSchemeUrl !== p.sourceUrl ? { markingSchemeUrl: p.markingSchemeUrl } : {}),
     kind: "catalogue" as const, documentKind: classifyDocumentKind(p.title, p.sourceUrl), embedUrl: embeddablePaperUrl(p.markingSchemeUrl && /marking/i.test(p.title) ? p.markingSchemeUrl : p.sourceUrl),
     official: !!(embeddablePaperUrl(p.markingSchemeUrl && /marking/i.test(p.title) ? p.markingSchemeUrl : p.sourceUrl) && p.subject===q.area && p.year===q.year && p.kind==="external-free" && classifyPaperText(p.title)==="official"), classification: (p.kind==="official-sample" ? "sample" : classifyPaperText(p.title)==="official" && embeddablePaperUrl(p.sourceUrl) && p.subject===q.area && p.year===q.year ? "official" : "collection") as FoundPaper["classification"],
-    score: scoreMatch(`${p.title} ${p.subject} ${p.year} ${q.levelKey}`, q) + yearMismatchPenalty(`${p.title} ${p.sourceUrl}`, q.year) + (p.subject === q.area ? 15 : 0) - (p.kind==="official-sample" ? 90 : 0),
+    qualityScore: paperQualityScore(p.sourceUrl, p.sourceName), score: scoreMatch(`${p.title} ${p.subject} ${p.year} ${q.levelKey}`, q) + paperQualityScore(p.sourceUrl, p.sourceName) + yearMismatchPenalty(`${p.title} ${p.sourceUrl}`, q.year) + (p.subject === q.area ? 15 : 0) - (p.kind==="official-sample" ? 90 : 0),
     note: `${p.access}. Opens at source; BRITECH does not rehost paper text.`,
   }));
   // 2) Engine: fetch allowlisted collection pages for this level and extract links
@@ -255,8 +296,10 @@ async function searchPastPapersOnlineUncached(
     } catch { /* engine ranking stands */ }
   }
   // Verify top official candidates (HEAD, fallback GET range) — dead links demoted.
-  await Promise.all(found.filter(f=>f.official).slice(0,5).map(async f=>{
-    try { const r=await fetchFn(f.url,{method:"HEAD",signal:AbortSignal.timeout(5000),redirect:"follow"}); f.verified=r.ok; if(!r.ok) f.score-=60; }
+  await Promise.all(found.filter(f=>f.official).slice(0,8).map(async f=>{
+    try { const r=await fetchFn(f.url,{method:"HEAD",signal:AbortSignal.timeout(5000),redirect:"follow"}); f.verified=r.ok; if(!r.ok) f.score-=60;
+      const len = Number(r.headers?.get?.("content-length")); if (Number.isFinite(len) && len > 0) { f.fileSizeBytes = len; const qs = fileSizeQualityScore(len); f.qualityScore = (f.qualityScore ?? 0) + qs; f.score += qs; }
+      const type = r.headers?.get?.("content-type") ?? ""; if (/application\/pdf/i.test(type)) f.score += 10; else if (type && !/octet-stream/i.test(type)) f.score -= 10; }
     catch { f.verified=false; }
   }));
   const mode = q.mode ?? "papers";
@@ -268,7 +311,7 @@ async function searchPastPapersOnlineUncached(
   if (primaryOfficial) found = [primaryOfficial, ...found.filter(f=>f!==primaryOfficial && f.classification!=="sample" && f.classification!=="prediction" && f.classification!=="practice")];
   const markingSchemes = found.filter(f => f.documentKind === "marking-scheme" || f.documentKind === "collection");
   return { query: { ...q, mode }, found, markingSchemes, primaryOfficial, searchedSources, ai,
-    note: primaryOfficial ? `Official KNEC ${q.levelKey} ${q.year} ${q.area} ${mode === "answers" ? "marking scheme" : "question paper"} found at ${primaryOfficial.sourceName} — preview shows the official ${mode === "answers" ? "marking scheme" : "paper"} from page 1 (KNEC badge on cover), embedded from source.` : found.length ? `No embeddable official ${mode === "answers" ? "marking scheme" : "question paper"} verified yet for ${q.levelKey} ${q.year} ${q.area}; sources below, BRITECH practice is fallback only.` : `No official ${mode === "answers" ? "marking scheme" : "paper"} found online yet for ${q.levelKey} ${q.year} ${q.area} — BRITECH practice fallback below.` };
+    note: primaryOfficial ? `Official KNEC ${q.levelKey} ${q.year} ${q.area} ${mode === "answers" ? "marking scheme" : "question paper"} found at ${primaryOfficial.sourceName} — preview shows the official ${mode === "answers" ? "marking scheme" : "paper"} from page 1; clean copy preferred without source-watermark badge (blue-yellow diamond is not KNEC; official crest is circular lions/MITIHANI + QR where present).` : found.length ? `No embeddable official ${mode === "answers" ? "marking scheme" : "question paper"} verified yet for ${q.levelKey} ${q.year} ${q.area}; sources below, BRITECH practice is fallback only.` : `No official ${mode === "answers" ? "marking scheme" : "paper"} found online yet for ${q.levelKey} ${q.year} ${q.area} — BRITECH practice fallback below.` };
 }
 
 /** Cached (30 min) parallel search: engine sources fetched concurrently,

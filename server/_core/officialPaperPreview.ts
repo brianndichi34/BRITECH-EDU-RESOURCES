@@ -101,7 +101,7 @@ export function sanitizeSearchForClient<T extends PastPaperSearchResult>(result:
     primaryOfficial: clean(result.primaryOfficial),
     searchedSources: result.searchedSources.map(s => ({ name: cleanSource(s.name), ok: s.ok, links: s.links })),
     note: result.primaryOfficial
-      ? `Official KNEC ${result.query.levelKey} ${result.query.year} ${result.query.area} found — preview opens inside BRITECH from page 1 (KNEC badge on cover). No external download before payment.`
+      ? `Official KNEC ${result.query.levelKey} ${result.query.year} ${result.query.area} found — preview opens inside BRITECH from page 1; clean copy preferred without source-watermark badge (blue-yellow diamond is not KNEC; official crest is circular lions/MITIHANI + QR where present). No external download before payment.`
       : result.note.replace(/https?:\/\/\S+/g, "").replace(/embedded from source|opens? (?:free )?at source|link-out/gi, "inside BRITECH"),
   } as unknown as T;
 }
