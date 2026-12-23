@@ -12,9 +12,11 @@ export interface FoundPaper {
   kind: "catalogue" | "found-link"; score: number; aiScore?: number; note: string; embedUrl?: string;
   /** Official KNEC paper: exact level+area+year, direct PDF/Drive, not sample/prediction/practice. */
   official: boolean; officialLabel?: string; verified?: boolean; classification: "official" | "sample" | "prediction" | "practice" | "collection" | "other";
+  /** What the linked PDF actually is — must match the link, never the mode. */
+  documentKind: "question-paper" | "marking-scheme" | "collection" | "unknown";
 }
 export interface PastPaperSearchResult {
-  query: { levelKey: PaperLevelKey; area: string; year: string };
+  query: { levelKey: PaperLevelKey; area: string; year: string; mode: "papers" | "answers" };
   found: FoundPaper[]; markingSchemes: FoundPaper[]; primaryOfficial: FoundPaper | null;
   searchedSources: Array<{ name: string; url: string; ok: boolean; links: number; error?: string }>;
   ai: { available: number; providers: string[]; ranked: boolean; note: string };
@@ -36,9 +38,10 @@ export const PAST_PAPER_ALLOWLIST = [
 export function embeddablePaperUrl(url: string): string | undefined {
   try {
     const u = new URL(url);
-    if (/\.pdf($|\?)/i.test(u.pathname + u.search)) return url;
+    // #page=1 so the preview opens on the cover page (KNEC badge), not mid-paper.
+    if (/\.pdf($|\?)/i.test(u.pathname + u.search)) return url.split("#")[0] + "#page=1";
     const drive = /drive\.google\.com\/file\/d\/([^/]+)/.exec(url) || /drive\.google\.com\/(?:open|uc)\?[^#]*\bid=([^&]+)/.exec(url);
-    if (drive) return `https://drive.google.com/file/d/${drive[1]}/preview`;
+    if (drive) return `https://drive.google.com/file/d/${drive[1]}/preview#page=1`;
   } catch { /* not embeddable */ }
   return undefined;
 }
@@ -90,6 +93,35 @@ export function classifyPaperText(text: string): FoundPaper["classification"] {
   if (/official|knec.*(?:past|exam|assessment) paper|past paper|exam paper|assessment paper|question paper/.test(t)) return "official";
   return "other";
 }
+const MARKING_RE = /marking[\s_-]*scheme|answer[\s_-]*key|answers?\b|\bms\b|[_\-\s]ms(?=[_\-\.\s]|$)|scheme(?=[_\-\.\s]|$)/i;
+const QUESTION_RE = /question[\s_-]*paper|exam(?:ination)?[\s_-]*paper|assessment[\s_-]*paper|past[\s_-]*paper|\bqp\b|[_\-\s]qp(?=[_\-\.\s]|$)|\bpaper\b/i;
+/** Classify what a link IS from its own anchor text + filename first.
+ *  Only when both are neutral (e.g. "Download" to a Drive id) fall back to
+ *  the NEAREST preceding label, so a "Marking Scheme" heading elsewhere on
+ *  the page can never relabel a question paper as a scheme (or vice versa). */
+export function classifyDocumentKind(anchorText: string, href: string, beforeContext = ""): FoundPaper["documentKind"] {
+  let file = href; try { file = decodeURIComponent(new URL(href).pathname); } catch { /* keep raw */ }
+  const own = `${anchorText} ${file}`;
+  const marking = MARKING_RE.test(own), question = QUESTION_RE.test(own);
+  if (marking && question) return "collection";
+  if (marking) return "marking-scheme";
+  if (question) return "question-paper";
+  const before = beforeContext.toLowerCase();
+  const lastMarking = Math.max(before.lastIndexOf("marking scheme"), before.lastIndexOf("answer key")); // bare "answers" in a collection heading is too weak
+  const lastQuestion = Math.max(before.lastIndexOf("question paper"), before.lastIndexOf("exam paper"), before.lastIndexOf("assessment paper"), before.lastIndexOf("past paper"));
+  if (lastMarking < 0 && lastQuestion < 0) return "unknown";
+  return lastMarking > lastQuestion ? "marking-scheme" : "question-paper";
+}
+/** Honest source label: Arena page linking a Drive file is "arena.co.ke via Google Drive". */
+export function honestSourceName(pageUrl: string, href: string): string {
+  try {
+    const pageHost = new URL(pageUrl).hostname.replace(/^www\./, "");
+    const hrefHost = new URL(href).hostname.replace(/^www\./, "");
+    if (hrefHost === "drive.google.com" && pageHost !== hrefHost) return `${pageHost} via Google Drive`;
+    if (hrefHost !== pageHost) return `${pageHost} → ${hrefHost}`;
+    return pageHost;
+  } catch { return "source"; }
+}
 export function scoreMatch(text: string, q: { levelKey: string; area: string; year: string }): number {
   const t = ` ${text.toLowerCase()} `;
   let score = 0;
@@ -112,6 +144,9 @@ export function scoreMatch(text: string, q: { levelKey: string; area: string; ye
 /** Extract candidate links from a collection page, with nearby heading context. */
 export function extractPaperLinks(html: string, pageUrl: string, q: { levelKey: PaperLevelKey; area: string; year: string }): FoundPaper[] {
   const out: FoundPaper[] = []; const seen = new Set<string>();
+  // Page-level official signal (collection heading) applies to its links,
+  // whose own nearby label may only say "Marking Scheme".
+  const pageOfficial = /official|knec[^<]{0,60}(?:assessment|exam|past) papers/i.test(stripTags(html.slice(0, 6000)));
   const anchorRe = /<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
   let m: RegExpExecArray | null;
   while ((m = anchorRe.exec(html))) {
@@ -128,7 +163,8 @@ export function extractPaperLinks(html: string, pageUrl: string, q: { levelKey: 
     // surrounding heading says — drop it instead of relabelling it 2025.
     const specificYears = yearsIn(`${anchorText} ${decodeURIComponent(href)}`);
     if (specificYears.length && !specificYears.includes(q.year)) continue;
-    const classification = classifyPaperText(context);
+    const rawClassification = classifyPaperText(context);
+    const classification = rawClassification === "other" && pageOfficial ? "official" : rawClassification;
     if (classification==="prediction") continue;
     let score = scoreMatch(context, q);
     const isDownload = /\.pdf($|\?)/i.test(href) || href.includes("drive.google.com");
@@ -142,16 +178,17 @@ export function extractPaperLinks(html: string, pageUrl: string, q: { levelKey: 
     if (official) score += 80;
     if (score < 55 && !official) continue;
     seen.add(href);
-    const isMarking = /marking scheme|answers|answer key/i.test(context);
-    const host = new URL(pageUrl).hostname.replace(/^www\./, "");
+    const documentKind = classifyDocumentKind(anchorText, href, before);
+    const isMarking = documentKind === "marking-scheme";
+    const host = honestSourceName(pageUrl, href);
     out.push({
       id: `found-${Buffer.from(href).toString("base64url").slice(0, 24)}`,
-      title: official ? `Official KNEC ${q.levelKey} ${q.year} ${q.area} ${isMarking ? "Marking Scheme" : "Paper"}` : `${q.levelKey} ${q.year} ${q.area} ${isMarking ? "Marking Scheme / Answers" : "Paper"} — found at ${host}`,
+      title: official ? `Official KNEC ${q.levelKey} ${q.year} ${q.area} ${isMarking ? "Marking Scheme" : "Question Paper"}` : `${q.levelKey} ${q.year} ${q.area} ${isMarking ? "Marking Scheme / Answers" : documentKind === "collection" ? "Paper & Marking Scheme" : "Question Paper"} — found at ${host}`,
       level: PAPER_LEVEL_TABS.find(t => t.key === q.levelKey)!.level, year: q.year, area: q.area,
       sourceName: host, url: href, ...(isMarking ? { markingSchemeUrl: href } : {}),
-      kind: "found-link", score, embedUrl, official, classification,
-      ...(official ? { officialLabel: `Official KNEC paper · ${host} · KNEC badge is on the paper cover` } : {}),
-      note: official ? `Official KNEC ${q.levelKey} ${q.year} ${q.area} paper posted at ${host}. Preview embeds the official PDF from source (KNEC badge on cover); BRITECH does not rehost it.` : isMarking ? "Answer/marking-scheme link found on the source collection page — opens free at source." : "Paper link found on the source collection page — opens free at source.",
+      kind: "found-link", score, embedUrl, official, classification, documentKind,
+      ...(official ? { officialLabel: `Official KNEC ${isMarking ? "marking scheme" : "question paper"} · ${host} · KNEC badge is on the cover` } : {}),
+      note: official ? `Official KNEC ${q.levelKey} ${q.year} ${q.area} ${isMarking ? "marking scheme" : "question paper"} posted at ${host}. Preview embeds the official PDF from source starting at page 1 (KNEC badge on cover); BRITECH does not rehost it.` : isMarking ? "Answer/marking-scheme link found on the source collection page — opens free at source." : "Question-paper link found on the source collection page — opens free at source.",
     });
   }
   return out;
@@ -167,7 +204,7 @@ async function fetchPage(url: string, fetchFn: typeof fetch, timeoutMs = 6000, m
 }
 
 async function searchPastPapersOnlineUncached(
-  q: { levelKey: PaperLevelKey; area: string; year: string },
+  q: { levelKey: PaperLevelKey; area: string; year: string; mode?: "papers" | "answers" },
   opts: { fetchFn?: typeof fetch; catalogue?: KnecPastPaper[]; useAi?: boolean; maxSources?: number } = {},
 ): Promise<PastPaperSearchResult> {
   const fetchFn = opts.fetchFn ?? fetch;
@@ -175,8 +212,8 @@ async function searchPastPapersOnlineUncached(
   // 1) Engine: verified catalogue matches first
   const catalogueFound: FoundPaper[] = matchingPapers(catalogue, q.levelKey, q.area, q.year).map(p => ({
     id: p.id, title: p.title, level: p.level, year: p.year, area: p.subject, sourceName: p.sourceName,
-    url: p.sourceUrl, ...(p.markingSchemeUrl ? { markingSchemeUrl: p.markingSchemeUrl } : {}),
-    kind: "catalogue" as const, embedUrl: embeddablePaperUrl(p.markingSchemeUrl && /marking/i.test(p.title) ? p.markingSchemeUrl : p.sourceUrl),
+    url: p.sourceUrl, ...(p.markingSchemeUrl && p.markingSchemeUrl !== p.sourceUrl ? { markingSchemeUrl: p.markingSchemeUrl } : {}),
+    kind: "catalogue" as const, documentKind: classifyDocumentKind(p.title, p.sourceUrl), embedUrl: embeddablePaperUrl(p.markingSchemeUrl && /marking/i.test(p.title) ? p.markingSchemeUrl : p.sourceUrl),
     official: !!(embeddablePaperUrl(p.markingSchemeUrl && /marking/i.test(p.title) ? p.markingSchemeUrl : p.sourceUrl) && p.subject===q.area && p.year===q.year && p.kind==="external-free" && classifyPaperText(p.title)==="official"), classification: (p.kind==="official-sample" ? "sample" : classifyPaperText(p.title)==="official" && embeddablePaperUrl(p.sourceUrl) && p.subject===q.area && p.year===q.year ? "official" : "collection") as FoundPaper["classification"],
     score: scoreMatch(`${p.title} ${p.subject} ${p.year} ${q.levelKey}`, q) + yearMismatchPenalty(`${p.title} ${p.sourceUrl}`, q.year) + (p.subject === q.area ? 15 : 0) - (p.kind==="official-sample" ? 90 : 0),
     note: `${p.access}. Opens at source; BRITECH does not rehost paper text.`,
@@ -222,21 +259,25 @@ async function searchPastPapersOnlineUncached(
     try { const r=await fetchFn(f.url,{method:"HEAD",signal:AbortSignal.timeout(5000),redirect:"follow"}); f.verified=r.ok; if(!r.ok) f.score-=60; }
     catch { f.verified=false; }
   }));
-  found.sort((a,b)=>Number(b.official)-Number(a.official) || b.score-a.score);
-  const primaryOfficial = found.find(f=>f.official && f.embedUrl && f.verified!==false) ?? null;
+  const mode = q.mode ?? "papers";
+  const wantedKind = mode === "answers" ? "marking-scheme" : "question-paper";
+  // Answers mode primary must BE a marking scheme; papers mode primary must
+  // BE a question paper. A paper is never presented as the scheme.
+  found.sort((a,b)=>Number(b.official && b.documentKind===wantedKind)-Number(a.official && a.documentKind===wantedKind) || Number(b.documentKind===wantedKind)-Number(a.documentKind===wantedKind) || b.score-a.score);
+  const primaryOfficial = found.find(f=>f.official && f.documentKind===wantedKind && f.embedUrl && f.verified!==false) ?? null;
   if (primaryOfficial) found = [primaryOfficial, ...found.filter(f=>f!==primaryOfficial && f.classification!=="sample" && f.classification!=="prediction" && f.classification!=="practice")];
-  const markingSchemes = found.filter(f => f.markingSchemeUrl || /marking scheme|answers/i.test(f.title));
-  return { query: q, found, markingSchemes, primaryOfficial, searchedSources, ai,
-    note: primaryOfficial ? `Official KNEC ${q.levelKey} ${q.year} ${q.area} paper found at ${primaryOfficial.sourceName} — preview shows the official paper (KNEC badge on cover), embedded from source.` : found.length ? `No embeddable official paper verified yet for ${q.levelKey} ${q.year} ${q.area}; sources below, BRITECH practice is fallback only.` : `No official paper found online yet for ${q.levelKey} ${q.year} ${q.area} — BRITECH practice fallback below.` };
+  const markingSchemes = found.filter(f => f.documentKind === "marking-scheme" || f.documentKind === "collection");
+  return { query: { ...q, mode }, found, markingSchemes, primaryOfficial, searchedSources, ai,
+    note: primaryOfficial ? `Official KNEC ${q.levelKey} ${q.year} ${q.area} ${mode === "answers" ? "marking scheme" : "question paper"} found at ${primaryOfficial.sourceName} — preview shows the official ${mode === "answers" ? "marking scheme" : "paper"} from page 1 (KNEC badge on cover), embedded from source.` : found.length ? `No embeddable official ${mode === "answers" ? "marking scheme" : "question paper"} verified yet for ${q.levelKey} ${q.year} ${q.area}; sources below, BRITECH practice is fallback only.` : `No official ${mode === "answers" ? "marking scheme" : "paper"} found online yet for ${q.levelKey} ${q.year} ${q.area} — BRITECH practice fallback below.` };
 }
 
 /** Cached (30 min) parallel search: engine sources fetched concurrently,
  *  then all available AIs rank concurrently. Repeat clicks are instant. */
 export async function searchPastPapersOnline(
-  q: { levelKey: PaperLevelKey; area: string; year: string },
+  q: { levelKey: PaperLevelKey; area: string; year: string; mode?: "papers" | "answers" },
   opts: { fetchFn?: typeof fetch; catalogue?: KnecPastPaper[]; useAi?: boolean; maxSources?: number } = {},
 ): Promise<PastPaperSearchResult & { cached?: boolean; durationMs?: number }> {
-  const key = `${q.levelKey}|${q.area}|${q.year}`;
+  const key = `${q.levelKey}|${q.area}|${q.year}|${q.mode ?? "papers"}`;
   const hit = searchCache.get(key);
   if (!opts.fetchFn && hit && Date.now() - hit.at < PAST_PAPER_CACHE_TTL_MS)
     return { ...hit.result, cached: true, durationMs: 0, note: hit.result.note + " (cached search — instant)" };
