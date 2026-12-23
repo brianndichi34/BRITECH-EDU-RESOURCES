@@ -183,6 +183,7 @@ function paperSpec(input: LessonEngineInput, kind: AssessmentKind): PaperSpec {
   };
 }
 
+export function examFormatSummary(input:{level:string;grade:string;subject:string;docType:string}){const kind=assessmentKindForDocType(input.docType)??"exam";const spec=paperSpec(input as LessonEngineInput,kind);const totalMarks=spec.sections.reduce((sum,sec)=>sum+sec.count*(sec.marksEach??0),0);return{formatLabel:spec.formatLabel,timeLabel:spec.timeLabel,totalMarks,sections:spec.sections.map(sec=>`${sec.name}: ${sec.count* (sec.marksEach??0)} marks`).join(" + ")}}
 const SKILLS = ["Knowledge and understanding", "Application", "Reasoning and problem solving", "Communication and evidence"] as const;
 
 function objectiveQuestion(topic: string, subject: string, index: number, misconception: string): { prompt: string; options: string[]; expected: string } {
