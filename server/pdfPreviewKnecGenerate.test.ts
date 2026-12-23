@@ -41,16 +41,17 @@ describe("PDF-format preview for any document", () => {
     expect(t.content).not.toContain("secret39");
   });
 
-  it("client embeds PDF iframe blob with HTML fallback for all previews", () => {
+  it("client renders PDF on canvas in-page (no blob iframe) with HTML fallback for all previews", () => {
     const comp = read("client/src/components/PdfDocumentPreview.tsx");
     expect(comp).toContain("trpc.documents.previewPdf");
-    expect(comp).toContain('type: "application/pdf"');
-    expect(comp).toContain("<iframe");
+    expect(comp).toContain("PdfCanvasPreview");
+    expect(comp).not.toContain("<iframe");
+    expect(comp).not.toContain("createObjectURL");
     expect(comp).toContain("fallback");
     const home = read("client/src/pages/Home.tsx");
     expect(home).toContain("<PdfDocumentPreview content={generatedContent}");
     expect(home).toContain("fallback={isSchemeDocument");
-    expect(read("client/src/index.css")).toContain(".pdf-preview-frame");
+    expect(read("client/src/index.css")).toContain(".pdf-canvas-scroll");
   });
 });
 

@@ -42,6 +42,8 @@ describe("official KNEC preview proxy (no Drive download leak)", () => {
       expect(src, f).not.toContain("Open official question"); expect(src, f).not.toContain("Open official marking");
       expect(src, f).not.toContain("embedUrl");
     }
-    expect(readFileSync("client/src/components/OfficialKnecPreview.tsx","utf8")).toContain("toolbar=0");
+    const official = readFileSync("client/src/components/OfficialKnecPreview.tsx","utf8");
+    expect(official).toContain("PdfCanvasPreview"); // canvas in-page, no iframe toolbar/download
+    expect(official).not.toContain("<iframe"); expect(official).not.toContain("createObjectURL");
   });
 });

@@ -35,7 +35,7 @@ describe("official KNEC label classification", () => {
     for (const f of ["client/src/pages/Home.tsx", "client/src/components/RealKnecPastPapers.tsx", "client/src/components/AdminKnecPapers.tsx"])
       expect(readFileSync(f, "utf8")).not.toMatch(/Real papers|Real paper|real papers|real paper/);
     expect(readFileSync("client/src/pages/Home.tsx", "utf8")).toContain("practice-fallback-collapsed");
-    expect(readFileSync("client/src/index.css", "utf8")).toContain(".practice-fallback-collapsed .pdf-preview-frame{height:300px}");
+    expect(readFileSync("client/src/index.css", "utf8")).toContain(".practice-fallback-collapsed .pdf-canvas-scroll{max-height:300px}");
     expect(readFileSync("client/src/components/RealKnecPastPapers.tsx", "utf8")).toContain('mode: answersMode ? "answers" : "papers"');
   });
 });
