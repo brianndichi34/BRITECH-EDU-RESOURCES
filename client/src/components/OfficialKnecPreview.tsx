@@ -25,8 +25,8 @@ export default function OfficialKnecPreview({ levelKey, area, year, mode, title 
         if (cancelled) return;
         setPdfBytes(base64ToBytes(file.contentBase64));
         setInfo(file.preview.isPreview
-          ? `Preview: ${file.preview.shownPages} of ${file.preview.totalPages} pages inside BRITECH. Use Prev/Next and zoom. Full paper unlocks in the Download tab after payment (admin free).`
-          : "Full official paper preview inside BRITECH (admin). Use Prev/Next and zoom.");
+          ? `${file.preview.percent}% preview: pages 1–${file.preview.shownPages} of ${file.preview.totalPages} (${file.preview.shownPages} of ${file.preview.totalPages} pages), starting at the cover (page 1), inside BRITECH. Use Prev/Next and zoom. The full ${mode === "answers" ? "marking scheme" : "question paper"} unlocks in the Download tab after payment (admin free).`
+          : `Full official ${mode === "answers" ? "marking scheme" : "question paper"} preview inside BRITECH (admin), starting at the cover (page 1). Use Prev/Next and zoom.`);
       })
       .catch(e => { if (!cancelled) { setError(e instanceof Error ? e.message : "Official preview could not load."); setInfo(""); } });
     return () => { cancelled = true; };
@@ -38,7 +38,7 @@ export default function OfficialKnecPreview({ levelKey, area, year, mode, title 
       {error && <div role="alert"><p>Official preview could not load inside BRITECH. {error}</p>
         <button type="button" onClick={() => setAttempt(a => a + 1)}>Retry official preview</button>
         <p><small>Only the official KNEC paper is previewed here. Retry, or choose another year/learning area.</small></p></div>}
-      {pdfBytes && !error && <PdfCanvasPreview bytes={pdfBytes} title={`Official KNEC preview: ${title}`}
+      {pdfBytes && !error && <PdfCanvasPreview key={`${levelKey}-${area}-${year}-${mode}`} bytes={pdfBytes} title={`Official KNEC preview: ${title}`}
         onError={msg => setError(msg)} />}
     </div>
   );
