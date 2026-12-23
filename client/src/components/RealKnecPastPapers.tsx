@@ -73,10 +73,9 @@ export default function RealKnecPastPapers({ mode = "papers", onGeneratePractice
         <small>{KNEC_KIND_LABEL[paper.kind]}{paper.note ? ` — ${paper.note}` : ""}</small></span>
       <button type="button" aria-pressed={favourites.includes(paper.id)} onClick={() => toggle(favourites, setFavourites, "britech-paper-favourites", paper.id)}>{favourites.includes(paper.id) ? "★ Favourite" : "☆ Favourite"}</button>
       <button type="button" aria-pressed={offline.includes(paper.id)} onClick={() => toggle(offline, setOffline, "britech-paper-offline", paper.id)}>{offline.includes(paper.id) ? "Saved offline ✓" : "Save for offline list"}</button>
-      {paper.sourceUrl && <a href={paper.sourceUrl} target="_blank" rel="noopener noreferrer" onClick={() => touch(paper.id)}>{answersMode ? "Open answers at source ↗" : "Open free source ↗"}</a>}
-      {paper.markingSchemeUrl && <a href={paper.markingSchemeUrl} target="_blank" rel="noopener noreferrer" onClick={() => touch(paper.id)}>Marking scheme ↗</a>}
+      <small>Generate to preview inside BRITECH · download after payment (admin free).</small>
       {paper.kind === "admin-upload" && paper.adminId && <button type="button" disabled={prepare.isPending} onClick={() => prepare.mutate({ id: paper.adminId! })}>{prepare.isPending ? "Preparing…" : "Preview / download"}</button>}
-      <a href={whatsappShareUrl(`${paper.title} — ${paper.sourceUrl} (via BRITECH schemes.briantech.eu.cc)`)} target="_blank" rel="noopener noreferrer">WhatsApp share</a>
+      <a href={whatsappShareUrl(`${paper.title} — preview inside BRITECH schemes.briantech.eu.cc`)} target="_blank" rel="noopener noreferrer">WhatsApp share</a>
     </div>);
 
   return (
@@ -122,7 +121,7 @@ export default function RealKnecPastPapers({ mode = "papers", onGeneratePractice
       </div>
 
       <details className="paper-advanced"><summary>Advanced (optional)</summary>
-        <p>Auto settings: {summary.grade}, {summary.format}, {summary.marks} marks, {summary.durationMinutes} minutes. Sources below are external and free at source unless labelled; independent sites are not KNEC affiliated, and revision/prediction papers are not official KNEC papers. Admin-uploaded papers preview at 75%, full after payment or admin-free.</p>
+        <p>Auto settings: {summary.grade}, {summary.format}, {summary.marks} marks, {summary.durationMinutes} minutes. Preview opens inside BRITECH only; full download after payment (admin free); independent sites are not KNEC affiliated, and revision/prediction papers are not official KNEC papers. Admin-uploaded papers preview at 75%, full after payment or admin-free.</p>
       </details>
 
       {status && <p role="alert">{status}</p>}
@@ -131,9 +130,7 @@ export default function RealKnecPastPapers({ mode = "papers", onGeneratePractice
         <p>{online.note}</p><p><small>{online.ai.note} Searched: {online.searchedSources.map((x: any) => `${x.name}${x.ok ? ` ✓ ${x.links}` : " ✗"}`).join(" · ")}</small></p>
         <div className="recent-list">{online.found.map((f: any) => <div className="recent-empty knec-paper-item" key={f.id}><span><strong>{f.title}</strong>
           <small>{f.level} · {f.year} · {f.area} · Source: {f.sourceName} · Match score {f.score}{typeof f.aiScore === "number" ? ` · AI score ${f.aiScore}` : ""}</small><small>{f.note}</small></span>
-          {f.embedUrl && <span className="paper-embed"><iframe title={`Official KNEC ${f.documentKind === "marking-scheme" ? "marking scheme" : "question paper"} preview: ${f.title}`} src={f.embedUrl} loading="lazy" style={{ width: "100%", height: 520, border: "1px solid #cbd5e1", borderRadius: 8 }} /><small>Official KNEC {f.documentKind === "marking-scheme" ? "marking scheme" : "question paper"} preview from source, page 1 — KNEC badge on cover — if blank, the source blocks embedding; use the link below.</small></span>}
-          <a href={f.url} target="_blank" rel="noopener noreferrer">{f.documentKind === "marking-scheme" ? "Open marking scheme at source ↗" : "Open official question paper at source ↗"}</a>
-          {f.markingSchemeUrl && f.markingSchemeUrl !== f.url && <a href={f.markingSchemeUrl} target="_blank" rel="noopener noreferrer">Marking scheme ↗</a>}</div>)}
+          <small>Generate to preview inside BRITECH · download after payment (admin free).</small></div>)}
           {online.found.length === 0 && <p>No official paper found online yet for this selection.</p>}</div>
         <div className="paper-big-actions"><button type="button" className="paper-generate-btn" onClick={() => onGeneratePractice(summary.generatorLevel, summary.grade, summary.subject, answersMode ? "Marking Schemes" : "KNEC Past Paper Practice", false, answersMode, online, { levelKey: key, area, year })}>
           {answersMode ? `Generate BRITECH marking scheme with all available AIs` : `Generate BRITECH ${key} ${year} ${area} practice paper`}</button></div>
