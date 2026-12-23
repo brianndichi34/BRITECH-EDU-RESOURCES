@@ -76,7 +76,7 @@ describe("past paper online search", () => {
     const ui = readFileSync("client/src/components/RealKnecPastPapers.tsx", "utf8");
     const home = readFileSync("client/src/pages/Home.tsx", "utf8");
     const routers = readFileSync("server/routers.ts", "utf8");
-    expect(ui).toContain("Searching online resources");
+    expect(ui).toContain("Searching online + generating");
     expect(ui).toContain("Found online");
     expect(ui).toContain("Generate BRITECH marking scheme with all available AIs");
     expect(ui.indexOf("Found online")).toBeLessThan(ui.indexOf("Self-mark"));

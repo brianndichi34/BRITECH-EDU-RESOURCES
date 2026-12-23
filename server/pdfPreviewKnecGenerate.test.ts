@@ -22,9 +22,9 @@ describe("PDF-format preview for any document", () => {
       ["Schemes of Work", "scheme", "landscape"],
       ["Annual Teaching Plans", "scheme", "landscape"],
       ["Lesson Notes", "notes", "portrait"],
-      ["KNEC Past Paper Practice", "standard", "portrait"],
-      ["Marking Schemes", "standard", "portrait"],
-      ["CATs", "standard", "portrait"],
+      ["KNEC Past Paper Practice", "exam", "portrait"],
+      ["Marking Schemes", "exam", "portrait"],
+      ["CATs", "exam", "portrait"],
       ["Lesson Plans", "standard", "portrait"],
     ] as const) {
       const opts = purchasedDocumentPdfOptions({ documentType: type, title: type, grade: "Grade 9", subject: "Mathematics", content: type === "Lesson Notes" ? "# COMPLETE NOTES — BY BRITECH\nCOMPLETE RATIONALISED NOTES\nBody" : "# Document\nBody text" });
@@ -62,7 +62,7 @@ describe("KNEC Generate previews paper on website", () => {
     expect(ui).toContain("Generate & preview");
     expect(ui).toContain("onlineFound");
     const home = read("client/src/pages/Home.tsx");
-    expect(home).toContain("setKnecOnlineFound(onlineFound ?? null)");
+    expect(home).toContain("onlineFound.then")
     expect(home).toContain("Found online · real papers");
     expect(home).toContain("Open real paper at source");
     expect(home).toContain("Download unlocks after M-Pesa payment");

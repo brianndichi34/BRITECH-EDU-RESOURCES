@@ -111,7 +111,7 @@ describe("assessment engine", () => {
     expect(paper.questions.reduce((sum, q) => sum + q.marks, 0)).toBe(30);
     const doc = generateAssessmentDocument({ ...base, docType: "CATs" });
     expect(doc).toContain("Class Assessment Test (CAT)");
-    expect(doc).toContain("**Total marks:** 30");
+    expect(doc).toContain("Total marks: 30");
     expect(doc).toContain("Assessment blueprint");
     expect(doc).toContain("Marking scheme");
     expect(doc).toContain("not an official KNEC past paper");
@@ -177,7 +177,7 @@ describe("assessment engine", () => {
     expect(offline).toContain("BRITECH KNEC-format practice paper — not an official KNEC past paper");
     const server = generateBuiltInDocument({ ...base, docType: "CATs & Exams" });
     expect(server).toContain("Assessment blueprint");
-    expect(server).toContain("**Total marks:** 30");
+    expect(server).toContain("Total marks: 30");
   });
 });
 

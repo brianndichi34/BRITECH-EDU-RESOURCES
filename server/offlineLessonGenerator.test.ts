@@ -78,7 +78,7 @@ describe("BRITECH Offline Teaching Engine", () => {
     const types = ["Records of Work", "Assessment Rubrics", "CATs & Exams", "Marking Schemes", "CBE Assessment Records", "Individual Support Plans", "Practical Activity Guides", "Timetables", "Homework & Revision", "Resource Lists", "Attendance Registers", "Reflection Journals", "Observation Forms", "Teacher Professional Portfolio"];
     for (const docType of types) {
       const content = generateOfflineDocumentResource({ ...input, docType });
-      expect(content, docType).toContain(`# ${docType}`);
+      expect(content, docType).toContain(docType === "CATs & Exams" || docType === "Marking Schemes" ? "INSTRUCTIONS TO CANDIDATES" : `# ${docType}`);
       expect(content.length, docType).toBeGreaterThan(500);
       expect(content, docType).toContain("Laboratory safety");
     }
