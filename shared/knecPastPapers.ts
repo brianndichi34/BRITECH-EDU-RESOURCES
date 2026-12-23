@@ -284,3 +284,23 @@ export function gradeBand(percent: number): string {
 export function decadeYears(key: PaperLevelKey, decade: number): string[] {
   return YEARS_BY_LEVEL[key].filter(y => Math.floor(Number(y) / 10) * 10 === decade);
 }
+
+/* Official-only KNEC flow: purchase draft stores this reference (never a
+   BRITECH practice paper); server fetches the full official PDF for the
+   paid download and the email copy after M-Pesa verification. */
+export interface OfficialKnecSelection { levelKey: string; area: string; year: string; mode: "papers" | "answers"; bundle?: boolean }
+export const OFFICIAL_KNEC_MARKER = "BRITECH_OFFICIAL_KNEC::";
+export function encodeOfficialKnecSelection(sel: OfficialKnecSelection): string {
+  return OFFICIAL_KNEC_MARKER + JSON.stringify({ levelKey: sel.levelKey, area: sel.area, year: sel.year, mode: sel.mode, bundle: Boolean(sel.bundle) });
+}
+export function parseOfficialKnecSelection(content: string): OfficialKnecSelection | null {
+  if (!content?.startsWith(OFFICIAL_KNEC_MARKER)) return null;
+  try {
+    const v = JSON.parse(content.slice(OFFICIAL_KNEC_MARKER.length));
+    if (!["KJSEA","KPSEA","KCPE","KCSE"].includes(v.levelKey) || !v.area || !/^\d{4}$/.test(String(v.year))) return null;
+    return { levelKey: v.levelKey, area: String(v.area), year: String(v.year), mode: v.mode === "answers" ? "answers" : "papers", bundle: Boolean(v.bundle) };
+  } catch { return null; }
+}
+export function officialKnecTitle(sel: OfficialKnecSelection): string {
+  return `Official KNEC ${sel.levelKey} ${sel.year} ${sel.area} ${sel.mode === "answers" ? "Marking Scheme" : "Question Paper"}${sel.bundle ? " + Marking Scheme" : ""}`;
+}
