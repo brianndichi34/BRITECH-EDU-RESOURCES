@@ -24,8 +24,12 @@ export function jpegDimensions(data: Buffer): { width: number; height: number } 
  * only) so they can be embedded as real camera photos in the PDF.
  * Failures are skipped — the coloured photo box remains as fallback.
  */
+export const BRITECH_LOGO_IMAGE_URL = "https://schemes.briantech.eu.cc/brand/britech-icon.jpg";
+
 export async function fetchPdfPhotoImages(content: string, fetchFn: typeof fetch = fetch): Promise<Record<string, PdfPhotoImage>> {
   const urls = [...new Set([...content.matchAll(/https:\/\/commons\.wikimedia\.org\/[^)\s]+/g)].map(m => m[0]))].slice(0, 14);
+  // New BRITECH logo for the notes-cover badge (own site only).
+  if (/britech-logo\.(?:png|svg)|COMPLETE RATIONALISED NOTES/.test(content)) urls.push(BRITECH_LOGO_IMAGE_URL);
   const images: Record<string, PdfPhotoImage> = {};
   await Promise.all(urls.map(async url => {
     try {
@@ -520,10 +524,12 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
         drawText("PHOTO", fx + fw / 2, fy + 9, 8, true, "0.08 0.50 0.24", "center");
       }
     });
-    // BRITECH badge: gold-ringed navy book + cap, drawn as vectors.
+    // BRITECH badge: new logo image when fetched, vector fallback otherwise.
     const bx = cx - 42, by = collageY - 184;
     commands.push("1 1 1 rg", bx + " " + by + " 84 184 re f");
-    commands.push("0.95 0.71 0.09 RG", "3 w", bx + " " + by + " 84 184 re S");
+    commands.push("0.05 0.60 0.65 RG", "3 w", bx + " " + by + " 84 184 re S");
+    const logoDrawn = drawPhoto(BRITECH_LOGO_IMAGE_URL, bx + 4, by + 96, 76, 76);
+    if (!logoDrawn) {
     commands.push("0.98 0.75 0.14 rg", cx + " " + (by + 164) + " m " + (cx + 14) + " " + (by + 164) + " " + (cx + 16) + " " + (by + 150) + " " + cx + " " + (by + 136) + " c " + (cx - 16) + " " + (by + 150) + " " + (cx - 14) + " " + (by + 164) + " " + cx + " " + (by + 164) + " c f");
     commands.push("0.07 0.24 0.48 rg", cx + " " + (by + 138) + " m " + (cx - 34) + " " + (by + 120) + " l " + (cx + 34) + " " + (by + 120) + " l h f");
     commands.push("0.95 0.71 0.09 rg", (cx - 31) + " " + (by + 62) + " 62 44 re f");
@@ -534,9 +540,10 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
       (cx + 8) + " " + (by + 90) + " m " + (cx + 21) + " " + (by + 90) + " l S",
       (cx + 8) + " " + (by + 81) + " m " + (cx + 21) + " " + (by + 81) + " l S");
     commands.push("0.07 0.24 0.48 rg", (cx - 1.5) + " " + (by + 62) + " 3 44 re f");
-    drawText("BRITECH", cx, by + 38, 13, true, "0.04 0.16 0.32", "center");
-    drawText("EDU RESOURCES", cx, by + 22, 7, true, "0.71 0.42 0.04", "center");
-    drawText("BY BRITECH", cx, by + 9, 7.5, true, "0.71 0.42 0.04", "center");
+    }
+    drawText("BRITECH", cx, by + (logoDrawn ? 72 : 38), 13, true, "0.04 0.16 0.32", "center");
+    drawText("EDU RESOURCES", cx, by + (logoDrawn ? 54 : 22), 7, true, "0.05 0.45 0.50", "center");
+    drawText("BY BRITECH", cx, by + (logoDrawn ? 36 : 9), 7.5, true, "0.05 0.45 0.50", "center");
     drawText("BRITECH EDU RESOURCES", cx, collageY - 208, 14, true, "0.04 0.16 0.32", "center");
     drawText("BY BRITECH", cx, collageY - 228, 12, true, "0.71 0.42 0.04", "center");
     // Strand names centred on yellow highlight.
