@@ -81,7 +81,7 @@ export default function RealKnecPastPapers({ mode = "papers", onGeneratePractice
 
   return (
     <div className={`dashboard-panel knec-real-papers-panel ${answersMode ? "knec-answers-panel" : ""}`}>
-      <div><strong>{answersMode ? "Answers & Marking Schemes" : "Real KNEC Past Papers"}</strong>
+      <div><strong>{answersMode ? "Answers & Marking Schemes" : "KNEC Past Papers"}</strong>
         <p>{answersMode ? "Choose learning area and year only — marking schemes and answer keys for that paper, plus a generated BRITECH marking scheme." : "Choose learning area and year only. Grade, format, marks and duration are set automatically. Real papers open free at their source; BRITECH practice is original generated, not official KNEC papers."}</p></div>
 
       <div className="paper-level-tabs" role="tablist" aria-label="Paper level">

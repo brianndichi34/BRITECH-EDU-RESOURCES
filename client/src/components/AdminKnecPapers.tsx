@@ -41,8 +41,8 @@ export default function AdminKnecPapers() {
   };
 
   return (
-    <section className="admin-card admin-knec-papers" aria-label="Real KNEC past papers admin">
-      <div className="admin-card-heading"><span><strong>Real KNEC Past Papers</strong><small>Add free paper links or upload real papers you have rights to. External papers link out free at source; uploaded papers preview 75%, full after payment or admin-free.</small></span></div>
+    <section className="admin-card admin-knec-papers" aria-label="KNEC past papers admin">
+      <div className="admin-card-heading"><span><strong>KNEC Past Papers</strong><small>Add free paper links or upload real papers you have rights to. External papers link out free at source; uploaded papers preview 75%, full after payment or admin-free.</small></span></div>
       {message && <p role="status">{message}</p>}
 
       <h3>{editingId ? "Edit paper link" : "Add paper link"}</h3>
