@@ -16,7 +16,8 @@ import { storagePutPublic } from "./storage";
 import { listUploadedNotes, createUploadedNote, updateUploadedNote, deleteUploadedNote, getUploadedNote, findUploadedNotesForGeneration, getPreviewSettings, savePreviewSettings, storeGeneratedDocumentToken, getGeneratedDocumentByToken, getAiPolishSettings, saveAiPolishSettings } from "./db";
 import { extractUploadedNotesText } from "./_core/uploadedNotesExtract";
 import { listKnecPastPapers, listAdminKnecPapers, createKnecPaper, updateKnecPaper, deleteKnecPaper, getKnecPaper } from "./db";
-import { KNEC_PAPER_LEVELS, isValidPaperUrl } from "../shared/knecPastPapers";
+import { KNEC_PAPER_LEVELS, isValidPaperUrl, knecSharedPreviewKey, knecDeterministicSeed, KNEC_FEATURES_23 } from "../shared/knecPastPapers";
+import { getKnecSharedPreview, storeKnecSharedPreview } from "./db";
 import { searchPastPapersOnline } from "./_core/pastPaperSearch";
 import { detectNotesMetadata, rebrandUploadedNotes, modifyUploadedNotes, truncatePreview, contentQuality, UPLOAD_FEATURES_50, normalizePreviewSettings } from "../shared/uploadedNotes";
 
@@ -105,7 +106,7 @@ export const appRouter = router({
 
   adminNotes: router({
     list: adminProcedure.query(() => listUploadedNotes()),
-    features: adminProcedure.query(() => UPLOAD_FEATURES_50),
+    features: adminProcedure.query(() => [...UPLOAD_FEATURES_50, ...KNEC_FEATURES_23]),
     settings: adminProcedure.query(() => getPreviewSettings()),
     updateSettings: adminProcedure.input(z.object({
       previewPercent: z.number().min(10).max(100),
@@ -317,8 +318,21 @@ export const appRouter = router({
         school: z.string().max(160).optional(),
         additionalInstructions: z.string().max(20000).optional(),
         generationMode: z.enum(["default", "ai-only", "engines-only", "both"]).optional(),
+        knecShared: z.object({ levelKey: z.string().max(20), area: z.string().max(120), year: z.string().regex(/^(19|20)\d{2}$/), forceRegenerate: z.boolean().optional() }).optional(),
       }))
       .mutation(async ({ input, ctx }) => {
+        // Shared KNEC preview: same paper for everyone per level+area+year.
+        const shared = input.knecShared && /knec|marking scheme/i.test(input.docType) ? input.knecShared : null;
+        const sharedKey = shared ? knecSharedPreviewKey(shared.levelKey, shared.area, shared.year, input.docType) : null;
+        const seed = sharedKey ? knecDeterministicSeed(sharedKey) : 0;
+        const force = Boolean(shared?.forceRegenerate && ctx.user?.role === "admin"); // regenerate only admin/force
+        if (sharedKey && !force) {
+          const cached = await getKnecSharedPreview(sharedKey);
+          if (cached?.content) {
+            const gated = await gatePreview(cached.content, { user: ctx.user, documentType: input.docType, grade: input.grade, subject: input.subject, title: `${input.docType} - ${input.grade} - ${input.subject}` });
+            return { content: gated.content, preview: gated.preview, documentToken: gated.documentToken, provider: "BRITECH shared KNEC preview cache", model: `seed-${seed}`, generationMode: input.generationMode ?? "default", sharedPreview: { key: sharedKey, cached: true, seed }, quality: { score: 90, passed: 1, total: 1, repaired: false, checks: [{ label: "Shared preview", passed: true, detail: `${shared!.levelKey} ${shared!.year} ${shared!.area} — same preview for all users` }], note: "Reused shared preview for this level, learning area and year." } };
+          }
+        }
         if (/lesson notes/i.test(input.docType)) {
           const uploaded = await findUploadedNotesForGeneration(input.grade, input.subject, input.term);
           if (uploaded) {
@@ -330,9 +344,10 @@ export const appRouter = router({
               quality: { score: uploaded.qualityScore ?? 90, passed: 1, total: 1, repaired: false, checks: [{ label: "Admin-uploaded notes", passed: true, detail: `${uploaded.grade} ${uploaded.subject} ${uploaded.term || ""} · ${uploaded.mode} mode` }], note: "Admin-uploaded notes matched this grade and learning area." } };
           }
         }
-        const result = await generateQualityTeachingDocument(input);
+        const result = await generateQualityTeachingDocument(sharedKey ? { ...input, additionalInstructions: `${input.additionalInstructions ?? ""}\nDeterministic seed ${seed} for ${shared!.levelKey} ${shared!.year} ${shared!.area}: generate the same paper every time for this seed.` } : input);
+        if (sharedKey) await storeKnecSharedPreview(sharedKey, result.content, seed);
         const gated = await gatePreview(result.content, { user: ctx.user, documentType: input.docType, grade: input.grade, subject: input.subject, title: `${input.docType} - ${input.grade} - ${input.subject}` });
-        return { ...result, content: gated.content, preview: gated.preview, documentToken: gated.documentToken };
+        return { ...result, content: gated.content, preview: gated.preview, documentToken: gated.documentToken, ...(sharedKey ? { sharedPreview: { key: sharedKey, cached: false, seed } } : {}) };
       }),
   }),
 

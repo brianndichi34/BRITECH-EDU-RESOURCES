@@ -17,7 +17,7 @@ describe("admin uploaded notes + preview gate wiring", () => {
     expect(routers).toContain("findUploadedNotesForGeneration");
     expect(routers).toContain("rebrandUploadedNotes");
     expect(routers).toContain("modifyUploadedNotes");
-    expect(routers).toContain("generateQualityTeachingDocument(input)");
+    expect(routers).toContain("generateQualityTeachingDocument(sharedKey ?");
   });
   it("preview is truncated server-side and full content is token-held", () => {
     expect(routers).toContain("gatePreview");

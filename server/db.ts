@@ -990,6 +990,30 @@ export async function getGeneratedDocumentByToken(token: string) {
   } catch { return null; }
 }
 
+/* Shared KNEC preview cache: one preview per level+area+year+docType for
+   all users. DB table when available, in-memory fallback otherwise. */
+const knecSharedMemory = new Map<string, { content: string; seed: number }>();
+export async function getKnecSharedPreview(key: string) {
+  const mem = knecSharedMemory.get(key); if (mem) return mem;
+  try {
+    await ensureUploadedNotesSchema();
+    const activePool = getPool(); if (!activePool) return null;
+    await activePool.query(`CREATE TABLE IF NOT EXISTS "knec_shared_previews" ("cacheKey" VARCHAR(255) PRIMARY KEY, "content" TEXT NOT NULL, "seed" INTEGER NOT NULL DEFAULT 0, "createdAt" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)`);
+    const r = await activePool.query(`SELECT "content","seed" FROM "knec_shared_previews" WHERE "cacheKey"=$1 LIMIT 1`, [key]);
+    if (r.rows[0]) { knecSharedMemory.set(key, r.rows[0]); return r.rows[0]; }
+  } catch {}
+  return null;
+}
+export async function storeKnecSharedPreview(key: string, content: string, seed: number) {
+  knecSharedMemory.set(key, { content, seed });
+  try {
+    await ensureUploadedNotesSchema();
+    const activePool = getPool(); if (!activePool) return;
+    await activePool.query(`CREATE TABLE IF NOT EXISTS "knec_shared_previews" ("cacheKey" VARCHAR(255) PRIMARY KEY, "content" TEXT NOT NULL, "seed" INTEGER NOT NULL DEFAULT 0, "createdAt" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)`);
+    await activePool.query(`INSERT INTO "knec_shared_previews" ("cacheKey","content","seed") VALUES ($1,$2,$3) ON CONFLICT ("cacheKey") DO UPDATE SET "content"=EXCLUDED."content","seed"=EXCLUDED."seed","updatedAt"=CURRENT_TIMESTAMP`, [key, content, seed]);
+  } catch {}
+}
+
 import { normalizeAiPolishSettings, type AiPolishSettings } from "../shared/aiPolish";
 export async function getAiPolishSettings(): Promise<AiPolishSettings> {
   const activePool = getPool();
