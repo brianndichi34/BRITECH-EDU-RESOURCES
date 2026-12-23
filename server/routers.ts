@@ -337,6 +337,33 @@ export const appRouter = router({
   }),
 
   documents: router({
+    // PDF-format preview for ANY document type: renders the actual PDF
+    // (same layout as the paid download) so previews never show abnormal
+    // HTML arrangements. With a documentToken the full text stays
+    // server-side and the 75% gate is re-applied here (admin full preview
+    // per settings); without a token only the already-gated preview
+    // content the client holds is rendered. This never unlocks download.
+    previewPdf: publicProcedure.input(z.object({
+      documentType: z.string().min(1).max(100),
+      title: z.string().min(1).max(255),
+      grade: z.string().max(30).optional(),
+      subject: z.string().max(120).optional(),
+      content: z.string().min(1).max(400000),
+      documentToken: z.string().max(200).optional(),
+    })).mutation(async ({ input, ctx }) => {
+      let previewContent = input.content;
+      let preview: { isPreview: boolean; percent: number } = { isPreview: false, percent: 100 };
+      if (input.documentToken) {
+        const stored = await getGeneratedDocumentByToken(input.documentToken);
+        if (stored?.content) {
+          const settings = await getPreviewSettings();
+          if (ctx.user?.role === "admin" && settings.adminFullPreview) { previewContent = stored.content; }
+          else { const t = truncatePreview(stored.content, settings.previewPercent, settings.lockMessage); previewContent = t.content; preview = { isPreview: t.isPreview, percent: t.percent }; }
+        }
+      }
+      const pdf = await createPdfBufferWithPhotos(purchasedDocumentPdfOptions({ documentType: input.documentType, title: input.title, grade: input.grade, subject: input.subject, content: previewContent }));
+      return { fileName: safePdfFileName(input.title), contentBase64: pdf.toString("base64"), mimeType: "application/pdf" as const, preview };
+    }),
     list: protectedProcedure.query(({ ctx }) => listTeacherDocumentDrafts(ctx.user.id)),
     save: protectedProcedure.input(z.object({
       documentType: z.string().min(1).max(100),

@@ -80,7 +80,7 @@ describe("past paper online search", () => {
     expect(ui).toContain("Found online");
     expect(ui).toContain("Generate BRITECH marking scheme with all available AIs");
     expect(ui.indexOf("Found online")).toBeLessThan(ui.indexOf("Self-mark"));
-    expect(home).toContain('setGenerationModeChoice("both")');
+    expect(home).toContain('forceAllAi ? "both"');
     expect(routers).toContain("searchOnline");
   });
 });
