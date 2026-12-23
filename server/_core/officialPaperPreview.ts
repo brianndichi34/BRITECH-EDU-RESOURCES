@@ -68,7 +68,7 @@ export function truncatePdfPages(pdf: Buffer, percent = 75): { pdf: Buffer; tota
     };
   }
   if (!best) return null;
-  const shown = Math.max(1, Math.min(best.total, Math.ceil(best.total * percent / 100)));
+  const shown = Math.max(1, Math.min(best.total, Math.floor(best.total * percent / 100))); // 75% of 16 = 12, never round up past the gate
   if (shown >= best.total && percent >= 100) return { pdf, totalPages: best.total, shownPages: best.total };
   const kept = best.kids.slice(0, Math.min(shown, best.kids.length));
   if (!kept.length) return null;
