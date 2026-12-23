@@ -232,7 +232,7 @@ describe("publisher branding removal and rebranding", () => {
     expect(out).toContain("JUNIOR SECONDARY GRADE 7");
     expect(out).toContain("### AGRICULTURE");
     expect(out).toContain("### COMPLETE RATIONALISED NOTES");
-    expect(out).toContain("![BRITECH badge](/brand/britech-logo.svg)");
+    expect(out).toContain("![BRITECH badge](/brand/britech-logo.png)");
     expect(out).toContain("**BY BRITECH**");
     expect(out).toContain("Photosynthesis is the process");
     expect(out).not.toContain("==");

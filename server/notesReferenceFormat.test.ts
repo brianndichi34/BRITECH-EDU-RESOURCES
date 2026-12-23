@@ -27,7 +27,7 @@ describe("reference-format student notes (BRITECH branding)", () => {
       "### JUNIOR SECONDARY GRADE 9",
       "### AGRICULTURE & NUTRITION",
       "### COMPLETE RATIONALISED NOTES",
-      "![BRITECH badge](/brand/britech-logo.svg)",
+      "![BRITECH badge](/brand/britech-logo.png)",
       "**BRITECH EDU RESOURCES**",
       "**BY BRITECH**",
       "Conservation of Resources.\nFood Production Processes.",
@@ -143,7 +143,7 @@ describe("reference-format student notes (BRITECH branding)", () => {
     const css = readFileSync(new URL("../client/src/index.css", import.meta.url), "utf8");
     for (const text of [
       "function StudentNotesPreview", "britech-notes-cover", "britech-notes-cbc",
-      "/brand/britech-logo.svg", "BRITECH badge", "britech-notes-cover-strands",
+      "/brand/britech-logo.png", "BRITECH badge", "britech-notes-cover-strands",
       "britech-notes-cover-left", "britech-notes-cover-right", "NotesInner",
       "britech-notes-strand", "britech-notes-substrand", "britech-notes-lettered",
       "britech-notes-footer", "Page | {page}",
@@ -156,7 +156,7 @@ describe("reference-format student notes (BRITECH branding)", () => {
       ".britech-notes-cover-right{background:#dcfce7",
       ".britech-notes-inner::before",
       ".britech-notes-inner::after",
-      "background:url('/brand/britech-logo.svg')",
+      "background:url('/brand/britech-logo.png')",
       ".britech-notes-substrand{",
       "background:#ffedd5",
       ".britech-notes-lettered{",
