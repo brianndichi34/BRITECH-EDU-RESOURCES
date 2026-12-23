@@ -892,3 +892,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .practice-fallback-collapsed .paper{max-height:560px;overflow:hidden}
 .practice-fallback-note{margin:8px 0;color:#40586d}
 .official-knec-primary iframe{background:#fff}
+
+.official-knec-heading{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.official-heading-badge{width:42px;height:42px;object-fit:contain;border-radius:10px;background:#fff;padding:2px;box-shadow:0 2px 8px rgba(15,118,110,.25)}
