@@ -710,7 +710,7 @@ function wrapBritech(body: string, meta: ResolvedMeta): string {
   if (subtitle) lines.push(`## ${subtitle.toUpperCase()}`);
   lines.push(
     "",
-    "![BRITECH badge](/brand/britech-logo.svg)",
+    "![BRITECH badge](/brand/britech-logo.png)",
     "",
     "**BY BRITECH**"
   );
@@ -1201,7 +1201,7 @@ export function contentQuality(content: string): ContentQuality {
   );
   const subStrands = (text.match(/sub[-\s]?strand/gi) ?? []).length;
   const images = [...text.matchAll(/!\[([^\]]*)\]\(([^)]*)\)/g)].filter(
-    match => !match[2].includes("/brand/britech-logo.svg")
+    match => !/\/brand\/britech-logo\.(?:png|svg)/.test(match[2])
   );
   const diagrams = images.filter(
     match => match[2].startsWith("data:image/svg") || /diagram/i.test(match[1])

@@ -1194,7 +1194,7 @@ ${assignment.map((task, index) => `${index + 1}. ${task}`).join("\n")}`;
 ### COMPLETE RATIONALISED NOTES
 ## ${input.grade.toUpperCase()} ${input.subject.toUpperCase()} · ${input.term.toUpperCase()} ${context.academicYear}${input.pathway ? ` · ${input.pathway.toUpperCase()} PATHWAY` : ""}
 
-![BRITECH badge](/brand/britech-logo.svg)
+![BRITECH badge](/brand/britech-logo.png)
 
 **BRITECH EDU RESOURCES**  
 **BY BRITECH**
