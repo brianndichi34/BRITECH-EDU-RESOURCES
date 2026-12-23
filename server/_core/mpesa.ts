@@ -133,6 +133,14 @@ export async function handleMpesaCallback(payload: unknown) {
         if (!details?.customerEmail) throw new Error("No account email is available for this purchase.");
         const documentContent = (details.documentContent as { markdown?: string } | string | null);
         const markdown = typeof documentContent === "string" ? documentContent : documentContent?.markdown ?? "";
+        const { parseOfficialKnecSelection } = await import("../../shared/knecPastPapers");
+        const officialSel = parseOfficialKnecSelection(markdown);
+        let documentPdfs: Array<{ filename: string; contentBase64: string }> | undefined;
+        if (officialSel) {
+          const { fetchOfficialKnecPdfs } = await import("./officialPaperPreview");
+          const files = await fetchOfficialKnecPdfs(officialSel);
+          documentPdfs = files.map(f => ({ filename: f.fileName, contentBase64: f.pdf.toString("base64") }));
+        }
         const { sendPurchaseReceiptEmail } = await import("./emailAuth");
         await sendPurchaseReceiptEmail({
           to: String(details.customerEmail),
@@ -146,9 +154,10 @@ export async function handleMpesaCallback(payload: unknown) {
           grade: String(details.grade),
           subject: String(details.subject),
           documentContent: markdown,
-          attachDocument: preferences.autoSendDocument,
+          attachDocument: officialSel ? true : preferences.autoSendDocument,
+          documentPdfs,
         });
-        await markPurchaseEmailResult(Number(details.id), { receiptSent: true, documentSent: preferences.autoSendDocument });
+        await markPurchaseEmailResult(Number(details.id), { receiptSent: true, documentSent: officialSel ? true : preferences.autoSendDocument });
       } catch (emailError) {
         const message = emailError instanceof Error ? emailError.message : "Email delivery failed.";
         await markPurchaseEmailResult(Number(updatedPurchase.id), { error: message }).catch(() => undefined);

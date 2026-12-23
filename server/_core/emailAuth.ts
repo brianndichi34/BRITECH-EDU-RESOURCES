@@ -93,6 +93,7 @@ export async function sendPurchaseReceiptEmail(input: {
   mpesaReceipt: string; phoneNumber: string; verifiedAt?: Date | string | null;
   documentTitle: string; grade: string; subject: string; documentContent: string;
   attachDocument: boolean;
+  documentPdfs?: Array<{ filename: string; contentBase64: string }>;
 }) {
   const email = normalizeEmail(input.to);
   if (!EMAIL_RE.test(email)) throw new Error("The account does not have a valid email address.");
@@ -104,7 +105,10 @@ export async function sendPurchaseReceiptEmail(input: {
     content: createPdfBuffer({ title: "BRITECH Payment Receipt", subtitle: "Official verified payment record · BR-" + input.purchaseId, content: receiptText, orientation: "portrait", variant: "receipt" }).toString("base64"),
     content_type: "application/pdf",
   }];
-  if (input.attachDocument) {
+  if (input.attachDocument && input.documentPdfs?.length) {
+    // Official KNEC paper copy (full PDF fetched server-side) + receipt.
+    for (const f of input.documentPdfs) attachments.push({ filename: f.filename, content: f.contentBase64, content_type: "application/pdf" });
+  } else if (input.attachDocument) {
     attachments.push({
       filename: safePdfFileName(input.documentTitle),
       content: createPdfBuffer(purchasedDocumentPdfOptions({ title: input.documentTitle, documentType: input.documentTitle, grade: input.grade, subject: input.subject, content: input.documentContent })).toString("base64"),
@@ -115,7 +119,7 @@ export async function sendPurchaseReceiptEmail(input: {
     to: email,
     subject: `BRITECH receipt for purchase #${input.purchaseId}`,
     category: "purchase-receipt",
-    text: `Your M-Pesa payment of KSh ${input.amountKes} was verified. M-Pesa receipt: ${input.mpesaReceipt}. Document: ${input.documentTitle}. ${input.attachDocument ? "Your purchased document is attached." : "Your document is available in your BRITECH account."}`,
+    text: `Your M-Pesa payment of KSh ${input.amountKes} was verified. M-Pesa receipt: ${input.mpesaReceipt}. Document: ${input.documentTitle}. ${input.attachDocument ? "Your purchased document copy is attached together with your receipt." : "Your document is available in your BRITECH account."}`,
     html: `<div style="margin:0;background:#eaf2f8;padding:32px 12px;font-family:Arial,Helvetica,sans-serif;color:#17324d"><div style="max-width:640px;margin:auto;background:#ffffff;border:2px solid #123c66;border-radius:22px;overflow:hidden;box-shadow:0 14px 40px rgba(16,55,91,.16)"><div style="height:8px;background:linear-gradient(90deg,#123c66 0%,#087e9b 42%,#13a77a 72%,#f3b33d 100%)"></div><div style="padding:26px 28px 24px;border:6px solid #eef5fa;margin:10px;border-radius:15px"><div style="display:flex;align-items:center;gap:12px;border-bottom:1px solid #dce8f1;padding-bottom:18px"><div style="width:48px;height:48px;border-radius:14px;background:linear-gradient(135deg,#123c66,#087e9b);color:#fff;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:900;letter-spacing:-2px">B<span style="font-size:15px;margin-left:1px">R</span></div><div><div style="font-size:19px;font-weight:900;letter-spacing:.8px;color:#123c66">BRITECH EDU RESOURCES</div><div style="font-size:10px;letter-spacing:1.4px;color:#73869a;margin-top:5px">BRIAN TECH EDUCATION · OFFICIAL PAYMENT RECEIPT</div></div></div><div style="margin:20px 0 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><span style="padding:9px 12px;border:1px solid #9bd9b8;border-radius:24px;background:#e4f8ee;color:#087747;font-weight:900;font-size:11px">✓ PAYMENT SUCCESSFUL · VERIFIED</span><span style="font-size:10px;color:#637b93;font-weight:700">RECEIPT ID: BR-${esc(input.purchaseId)}</span></div><div style="padding:21px 22px;border-radius:15px;background:linear-gradient(120deg,#103d68,#126da0 62%,#138a83);color:#fff;box-shadow:0 8px 18px rgba(16,61,104,.18)"><div style="font-size:10px;letter-spacing:1.5px;opacity:.86;text-transform:uppercase">Total amount received</div><div style="font-size:36px;font-weight:900;margin-top:5px">KSh ${esc(Number(input.amountKes).toLocaleString("en-KE"))}</div><div style="font-size:10px;opacity:.88;margin-top:5px">One-time payment · Safaricom M-Pesa STK Push</div></div><h3 style="font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:#0d5485;margin:23px 0 9px">Transaction details</h3><div style="border:1px solid #d6e4ee;border-radius:13px;overflow:hidden"><div style="padding:12px 14px;background:#f4f8fb"><span style="color:#6b7f93;font-size:11px">Customer</span><strong style="float:right;color:#1c3550;font-size:11px;text-align:right">${esc(input.customerName || "Teacher")}</strong></div><div style="padding:12px 14px"><span style="color:#6b7f93;font-size:11px">Purchased resource</span><strong style="float:right;color:#1c3550;font-size:11px;text-align:right">${esc(input.documentTitle)} · ${esc(input.grade)} · ${esc(input.subject)}</strong></div><div style="padding:12px 14px;background:#f4f8fb"><span style="color:#6b7f93;font-size:11px">M-Pesa receipt code</span><strong style="float:right;color:#1c3550;font-size:11px">${esc(input.mpesaReceipt)}</strong></div><div style="padding:12px 14px"><span style="color:#6b7f93;font-size:11px">Payment phone</span><strong style="float:right;color:#1c3550;font-size:11px">${esc(input.phoneNumber)}</strong></div><div style="padding:12px 14px;background:#f4f8fb"><span style="color:#6b7f93;font-size:11px">Payment date</span><strong style="float:right;color:#1c3550;font-size:11px">${esc(paidAt)} (EAT)</strong></div><div style="padding:12px 14px"><span style="color:#6b7f93;font-size:11px">Payment status</span><strong style="float:right;color:#087747;font-size:11px">VERIFIED AND COMPLETED</strong></div></div><div style="margin-top:18px;padding:15px;border:1px solid #b8e1ce;border-left:5px solid #13a77a;border-radius:12px;background:#effaf4;color:#087747;font-size:11px;line-height:1.55"><strong>VERIFIED PAYMENT RECORD</strong><br><span style="color:#567466">This receipt was generated after successful server-side payment verification. ${input.attachDocument ? "Your purchased document is attached as a PDF." : "Your document remains available in your BRITECH account."}</span></div><div style="margin-top:18px;padding:13px 14px;border-radius:10px;background:#fff8e8;color:#765614;font-size:10px;line-height:1.55"><strong>Keep this receipt</strong><br>Use receipt ID BR-${esc(input.purchaseId)} or the M-Pesa receipt code when contacting BRITECH support.</div><p style="text-align:center;color:#73869a;font-size:10px;line-height:1.7;margin:22px 0 0;padding-top:16px;border-top:1px solid #e1ebf2"><strong style="color:#1a557d">Thank you for choosing BRITECH EDU RESOURCES.</strong><br>Supporting teachers with quality CBE resources.<br>Official digital receipt · East Africa Time (EAT)</p></div></div></div>`,
     attachments,
   });
@@ -334,4 +338,16 @@ export async function loginWithTemporaryPassword(req: Request, res: Response, em
   const token = await sdk.createSessionToken(user.openId, { name: user.name ?? email });
   res.cookie(COOKIE_NAME, token, getSessionCookieOptions(req));
   return res.json({ ok: true, mustChangePassword: Boolean(user.mustChangePassword), role: user.role });
+}
+
+/** Admin-free official KNEC copy by email (no payment, no receipt). */
+export async function sendOfficialKnecCopyEmail(input: { to: string; title: string; pdfs: Array<{ filename: string; contentBase64: string }> }) {
+  const email = normalizeEmail(input.to);
+  if (!EMAIL_RE.test(email)) throw new Error("The account does not have a valid email address.");
+  await sendTransactionalEmail({
+    to: email, subject: `${input.title} — BRITECH copy`, category: "purchase-receipt",
+    text: `Your official KNEC paper copy is attached: ${input.title}. Sent from your BRITECH admin free download.`,
+    html: `<div style="font-family:Arial,Helvetica,sans-serif;color:#17324d"><h2 style="color:#123c66">BRITECH EDU RESOURCES</h2><p>Your official KNEC paper copy is attached as PDF: <strong>${input.title.replace(/</g,"&lt;")}</strong>.</p><p>Admin free download — no payment was taken.</p></div>`,
+    attachments: input.pdfs.map(f => ({ filename: f.filename, content: f.contentBase64, content_type: "application/pdf" })),
+  });
 }

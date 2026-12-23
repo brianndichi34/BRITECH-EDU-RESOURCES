@@ -2,7 +2,8 @@
    allowlisted source and returned as a page-limited preview inside
    BRITECH. Source/Drive URLs never reach the browser, so there is no
    external download pointer before payment. */
-import { isAllowlisted, type FoundPaper, type PastPaperSearchResult } from "./pastPaperSearch";
+import { isAllowlisted, searchPastPapersOnline, type FoundPaper, type PastPaperSearchResult } from "./pastPaperSearch";
+import { officialKnecTitle, type OfficialKnecSelection } from "../../shared/knecPastPapers";
 
 const EXTRA_REDIRECT_HOSTS = ["drive.usercontent.google.com", "docs.google.com"];
 const MAX_PDF_BYTES = 25 * 1024 * 1024;
@@ -104,4 +105,19 @@ export function sanitizeSearchForClient<T extends PastPaperSearchResult>(result:
       ? `Official KNEC ${result.query.levelKey} ${result.query.year} ${result.query.area} found — preview opens inside BRITECH from page 1; clean copy preferred without source-watermark badge (blue-yellow diamond is not KNEC; official crest is circular lions/MITIHANI + QR where present). No external download before payment.`
       : result.note.replace(/https?:\/\/\S+/g, "").replace(/embedded from source|opens? (?:free )?at source|link-out/gi, "inside BRITECH"),
   } as unknown as T;
+}
+
+/** Full official PDF(s) for paid download / email copy. Bundle adds the
+ *  matching official marking scheme. Throws if no official paper verified. */
+export async function fetchOfficialKnecPdfs(sel: OfficialKnecSelection): Promise<Array<{ fileName: string; pdf: Buffer }>> {
+  const one = async (mode: "papers" | "answers") => {
+    const result = await searchPastPapersOnline({ levelKey: sel.levelKey as any, area: sel.area, year: sel.year, mode });
+    if (!result.primaryOfficial) throw new Error(`No official KNEC ${mode === "answers" ? "marking scheme" : "paper"} verified yet for ${sel.levelKey} ${sel.year} ${sel.area}.`);
+    const pdf = await fetchOfficialPdf(result.primaryOfficial.url);
+    const name = officialKnecTitle({ ...sel, mode, bundle: false }).replace(/[^a-zA-Z0-9]+/g, "-") + ".pdf";
+    return { fileName: name, pdf };
+  };
+  const files = [await one(sel.mode)];
+  if (sel.bundle && sel.mode === "papers") { try { files.push(await one("answers")); } catch { /* paper still delivered */ } }
+  return files;
 }
