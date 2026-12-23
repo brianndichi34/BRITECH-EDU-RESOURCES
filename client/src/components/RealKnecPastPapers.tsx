@@ -30,10 +30,14 @@ export default function RealKnecPastPapers({ mode = "papers", onGeneratePractice
   // preview with download locked until payment / admin free).
   const generateWithSearch = async (bundle = false) => {
     setOnline(null); setStatus("");
-    let found: any = null;
-    try { found = await searchOnline.mutateAsync({ levelKey: key, area, year }); setOnline(found); }
-    catch { /* status set by onError; still preview BRITECH practice */ }
-    onGeneratePractice(summary.generatorLevel, summary.grade, summary.subject, answersMode ? "Marking Schemes" : "KNEC Past Paper Practice", bundle, answersMode, found);
+    // FAST: online search (all sources + all available AIs in parallel,
+    // cached server-side) and BRITECH engine/AI generation start at the
+    // SAME time — neither waits for the other.
+    const searchPromise = searchOnline.mutateAsync({ levelKey: key, area, year })
+      .then(found => { setOnline(found); return found; })
+      .catch(() => null);
+    onGeneratePractice(summary.generatorLevel, summary.grade, summary.subject, answersMode ? "Marking Schemes" : "KNEC Past Paper Practice", bundle, answersMode, searchPromise);
+    await searchPromise;
   };
   const prepare = trpc.knecPapers.prepareDownload.useMutation({ onSuccess: d => { setStatus(""); onPrepareUploaded(d as PreparedPaper); }, onError: e => setStatus(e.message) });
   const papers: KnecPastPaper[] = (listQuery.data as KnecPastPaper[] | undefined) ?? VERIFIED_KNEC_PAST_PAPERS;
@@ -81,7 +85,7 @@ export default function RealKnecPastPapers({ mode = "papers", onGeneratePractice
       <p className="paper-auto-summary" aria-live="polite">{summary.label}</p>
       <div className="paper-big-actions">
         <button type="button" className="paper-generate-btn" disabled={searchOnline.isPending} onClick={() => void generateWithSearch()}>
-          {searchOnline.isPending ? `Searching online resources for ${key} ${year} ${area}…` : answersMode ? `Generate & preview ${key} ${year} ${area} marking scheme` : `Generate & preview ${key} ${year} ${area} paper`}</button>
+          {searchOnline.isPending ? `Searching online + generating ${key} ${year} ${area} in parallel…` : answersMode ? `Generate & preview ${key} ${year} ${area} marking scheme` : `Generate & preview ${key} ${year} ${area} paper`}</button>
         {!answersMode && <button type="button" disabled={searchOnline.isPending} onClick={() => void generateWithSearch(true)}>Paper + answers bundle</button>}
         <button type="button" onClick={() => window.print()}>Print-ready</button>
         <button type="button" onClick={startTimer}>{secondsLeft === null ? `Timer practice (${summary.durationMinutes} min)` : `Time left ${mmss}`}</button>
@@ -98,6 +102,7 @@ export default function RealKnecPastPapers({ mode = "papers", onGeneratePractice
         <p>{online.note}</p><p><small>{online.ai.note} Searched: {online.searchedSources.map((x: any) => `${x.name}${x.ok ? ` ✓ ${x.links}` : " ✗"}`).join(" · ")}</small></p>
         <div className="recent-list">{online.found.map((f: any) => <div className="recent-empty knec-paper-item" key={f.id}><span><strong>{f.title}</strong>
           <small>{f.level} · {f.year} · {f.area} · Source: {f.sourceName} · Match score {f.score}{typeof f.aiScore === "number" ? ` · AI score ${f.aiScore}` : ""}</small><small>{f.note}</small></span>
+          {f.embedUrl && <span className="paper-embed"><iframe title={`Real paper preview: ${f.title}`} src={f.embedUrl} loading="lazy" style={{ width: "100%", height: 520, border: "1px solid #cbd5e1", borderRadius: 8 }} /><small>Real paper preview from source — if blank, the source blocks embedding; use the link below.</small></span>}
           <a href={f.url} target="_blank" rel="noopener noreferrer">{answersMode ? "Open answers at source ↗" : "Open real paper at source ↗"}</a>
           {f.markingSchemeUrl && f.markingSchemeUrl !== f.url && <a href={f.markingSchemeUrl} target="_blank" rel="noopener noreferrer">Marking scheme ↗</a>}</div>)}
           {online.found.length === 0 && <p>No real paper found online yet for this selection.</p>}</div>
