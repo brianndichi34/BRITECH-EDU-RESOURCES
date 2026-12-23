@@ -8,7 +8,7 @@ const save = (k: string, v: any) => { try { localStorage.setItem(k, JSON.stringi
 
 export default function RealKnecPastPapers({ mode = "papers", onGeneratePractice, onPrepareUploaded }: {
   mode?: "papers" | "answers";
-  onGeneratePractice: (level: string, grade: string, subject: string, docType?: string, bundle?: boolean, forceAllAi?: boolean) => void;
+  onGeneratePractice: (level: string, grade: string, subject: string, docType?: string, bundle?: boolean, forceAllAi?: boolean, onlineFound?: any) => void;
   onPrepareUploaded: (paper: PreparedPaper) => void;
 }) {
   const answersMode = mode === "answers";
@@ -25,7 +25,16 @@ export default function RealKnecPastPapers({ mode = "papers", onGeneratePractice
   const listQuery = trpc.knecPapers.list.useQuery(undefined, { staleTime: 60000 });
   const [online, setOnline] = useState<any>(null);
   const searchOnline = trpc.knecPapers.searchOnline.useMutation({ onSuccess: d => { setOnline(d); setStatus(""); }, onError: e => setStatus(`Online search failed: ${e.message}. You can still generate the BRITECH paper below.`) });
-  const generateWithSearch = () => { setOnline(null); setStatus(""); searchOnline.mutate({ levelKey: key, area, year }); };
+  // Generate = search online for the real paper first, then preview the
+  // paper on the website (found-online links + BRITECH practice PDF
+  // preview with download locked until payment / admin free).
+  const generateWithSearch = async (bundle = false) => {
+    setOnline(null); setStatus("");
+    let found: any = null;
+    try { found = await searchOnline.mutateAsync({ levelKey: key, area, year }); setOnline(found); }
+    catch { /* status set by onError; still preview BRITECH practice */ }
+    onGeneratePractice(summary.generatorLevel, summary.grade, summary.subject, answersMode ? "Marking Schemes" : "KNEC Past Paper Practice", bundle, answersMode, found);
+  };
   const prepare = trpc.knecPapers.prepareDownload.useMutation({ onSuccess: d => { setStatus(""); onPrepareUploaded(d as PreparedPaper); }, onError: e => setStatus(e.message) });
   const papers: KnecPastPaper[] = (listQuery.data as KnecPastPaper[] | undefined) ?? VERIFIED_KNEC_PAST_PAPERS;
   const summary = autoPaperSummary(key, area, year);
@@ -71,9 +80,9 @@ export default function RealKnecPastPapers({ mode = "papers", onGeneratePractice
 
       <p className="paper-auto-summary" aria-live="polite">{summary.label}</p>
       <div className="paper-big-actions">
-        <button type="button" className="paper-generate-btn" disabled={searchOnline.isPending} onClick={generateWithSearch}>
-          {searchOnline.isPending ? `Searching online resources for ${key} ${year} ${area}…` : answersMode ? `Generate ${key} ${year} ${area} marking scheme` : `Generate ${key} ${year} ${area} paper`}</button>
-        {!answersMode && <button type="button" onClick={() => onGeneratePractice(summary.generatorLevel, summary.grade, summary.subject, "KNEC Past Paper Practice", true)}>Paper + answers bundle</button>}
+        <button type="button" className="paper-generate-btn" disabled={searchOnline.isPending} onClick={() => void generateWithSearch()}>
+          {searchOnline.isPending ? `Searching online resources for ${key} ${year} ${area}…` : answersMode ? `Generate & preview ${key} ${year} ${area} marking scheme` : `Generate & preview ${key} ${year} ${area} paper`}</button>
+        {!answersMode && <button type="button" disabled={searchOnline.isPending} onClick={() => void generateWithSearch(true)}>Paper + answers bundle</button>}
         <button type="button" onClick={() => window.print()}>Print-ready</button>
         <button type="button" onClick={startTimer}>{secondsLeft === null ? `Timer practice (${summary.durationMinutes} min)` : `Time left ${mmss}`}</button>
         <a href={whatsappShareUrl(`${key} ${year} ${area} past paper & marking scheme — BRITECH schemes.briantech.eu.cc`)} target="_blank" rel="noopener noreferrer">WhatsApp share</a>
@@ -92,7 +101,7 @@ export default function RealKnecPastPapers({ mode = "papers", onGeneratePractice
           <a href={f.url} target="_blank" rel="noopener noreferrer">{answersMode ? "Open answers at source ↗" : "Open real paper at source ↗"}</a>
           {f.markingSchemeUrl && f.markingSchemeUrl !== f.url && <a href={f.markingSchemeUrl} target="_blank" rel="noopener noreferrer">Marking scheme ↗</a>}</div>)}
           {online.found.length === 0 && <p>No real paper found online yet for this selection.</p>}</div>
-        <div className="paper-big-actions"><button type="button" className="paper-generate-btn" onClick={() => onGeneratePractice(summary.generatorLevel, summary.grade, summary.subject, answersMode ? "Marking Schemes" : "KNEC Past Paper Practice", false, answersMode)}>
+        <div className="paper-big-actions"><button type="button" className="paper-generate-btn" onClick={() => onGeneratePractice(summary.generatorLevel, summary.grade, summary.subject, answersMode ? "Marking Schemes" : "KNEC Past Paper Practice", false, answersMode, online)}>
           {answersMode ? `Generate BRITECH marking scheme with all available AIs` : `Generate BRITECH ${key} ${year} ${area} practice paper`}</button></div>
         {answersMode && <p><small>Marking scheme generation uses BRITECH engine + all available AIs in parallel (best valid wins, engine fallback).</small></p>}
       </section>}
