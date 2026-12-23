@@ -46,7 +46,7 @@ describe("real KNEC past papers catalogue", () => {
 
 describe("real KNEC past papers wiring", () => {
   it("dashboard card, nav and panel distinguish real papers from BRITECH practice", () => {
-    expect(home).toContain("Real KNEC Past Papers");
+    expect(home).toContain("KNEC Past Papers");
     expect(home).toContain("dash-card dash-card-10");
     expect(home).toContain("RealKnecPastPapers");
     expect(panel).toContain("Open free source");

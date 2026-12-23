@@ -7,7 +7,7 @@ const quick = home.slice(home.indexOf('dashboardCardContainerClass(dashboardCard
 
 describe("dashboard quick-action cards below + Create scheme", () => {
   it("shows all cards in logical order in the same card list", () => {
-    const titles = ["Create a scheme", "Create a lesson plan", "Choose documents", "Create CATs", "Create notes", "Real KNEC Past Papers", "Answers & Marking Schemes"];
+    const titles = ["Create a scheme", "Create a lesson plan", "Choose documents", "Create CATs", "Create notes", "KNEC Past Papers", "Answers & Marking Schemes"];
     const positions = titles.map(title => quick.indexOf(`<strong>${title}</strong>`));
     expect(positions.every(position => position >= 0)).toBe(true);
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);

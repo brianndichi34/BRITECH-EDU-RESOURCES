@@ -8,7 +8,7 @@ describe("user settings persistence", () => {
     expect(s.selectedLearningAreas).toEqual(["Agriculture"]); expect((s as any).hacker).toBeUndefined();
     expect(normalizeUserSettings({ term: "Term 9" }).term).toBe("Term 1");
     expect(DEFAULT_USER_SETTINGS.showTextbookPages).toBe(false);
-    // Legacy KNEC Exams 2026 view migrates to Real KNEC Past Papers.
+    // Legacy KNEC Exams 2026 view migrates to KNEC Past Papers.
     expect(normalizeUserSettings({ dashboardView: "exams" }).dashboardView).toBe("pastpapers");
     expect(normalizeUserSettings({ dashboardView: "answers" }).dashboardView).toBe("answers");
   });

@@ -44,7 +44,7 @@ describe("dashboard card colours & animation settings", () => {
     expect(home).toContain("trpc.appearance.dashboardCards.useQuery");
     expect(home).toContain("dashboardCardContainerClass(dashboardCardSettings)");
     for (const n of [1, 2, 3, 5, 6, 9, 10, 11]) expect(home).toContain(`dash-card dash-card-${n}`);
-    for (const label of ["Create a scheme", "Create a lesson plan", "Choose documents", "Create CATs", "Create notes", "Real KNEC Past Papers", "Answers & Marking Schemes"]) {
+    for (const label of ["Create a scheme", "Create a lesson plan", "Choose documents", "Create CATs", "Create notes", "KNEC Past Papers", "Answers & Marking Schemes"]) {
       expect(home).toContain(label);
     }
   });
