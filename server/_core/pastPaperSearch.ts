@@ -67,11 +67,25 @@ const ALIASES: Record<string, string[]> = {
 const stripTags = (html: string) => html.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ")
   .replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&#0?39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, " ");
 
+/** Years mentioned in text; a different year (e.g. a 2026 file when 2025 was
+ *  requested) is penalised heavily so it can never outrank the right year. */
+export function yearsIn(text: string): string[] {
+  return [...new Set([...text.matchAll(/\b(20\d{2})\b/g)].map(m => m[1]))];
+}
+export function yearMismatchPenalty(text: string, year: string): number {
+  const years = yearsIn(text);
+  const wrong = years.filter(y => y !== year);
+  if (!wrong.length) return 0;
+  // Only wrong year(s): this is another year's paper. Right year also present
+  // (collection heading listing several years): smaller penalty.
+  return years.includes(year) ? -20 : -70;
+}
 export function scoreMatch(text: string, q: { levelKey: string; area: string; year: string }): number {
   const t = ` ${text.toLowerCase()} `;
   let score = 0;
   if (t.includes(q.levelKey.toLowerCase())) score += 30;
   if (t.includes(q.year)) score += 30;
+  score += yearMismatchPenalty(text, q.year);
   const aliases = ALIASES[q.area] ?? [q.area.toLowerCase()];
   if (aliases.some(a => t.includes(a))) score += 30;
   if (/past paper|exam paper|assessment paper|question paper/.test(t)) score += 10;
@@ -96,6 +110,10 @@ export function extractPaperLinks(html: string, pageUrl: string, q: { levelKey: 
     const lastAnchorEnd = rawBefore.toLowerCase().lastIndexOf("</a>");
     const before = stripTags(lastAnchorEnd >= 0 ? rawBefore.slice(lastAnchorEnd + 4) : rawBefore).slice(-260);
     const context = `${before} ${anchorText} ${decodeURIComponent(href)}`;
+    // A 2026 file/link for a 2025 request is the wrong paper, whatever the
+    // surrounding heading says — drop it instead of relabelling it 2025.
+    const specificYears = yearsIn(`${anchorText} ${decodeURIComponent(href)}`);
+    if (specificYears.length && !specificYears.includes(q.year)) continue;
     const score = scoreMatch(context, q);
     const isDownload = /\.pdf($|\?)/i.test(href) || href.includes("drive.google.com");
     // Require year+area evidence in context, or a direct download under a matching heading
@@ -138,7 +156,7 @@ async function searchPastPapersOnlineUncached(
   const catalogueFound: FoundPaper[] = matchingPapers(catalogue, q.levelKey, q.area, q.year).map(p => ({
     id: p.id, title: p.title, level: p.level, year: p.year, area: p.subject, sourceName: p.sourceName,
     url: p.sourceUrl, ...(p.markingSchemeUrl ? { markingSchemeUrl: p.markingSchemeUrl } : {}),
-    kind: "catalogue" as const, embedUrl: embeddablePaperUrl(p.sourceUrl), score: scoreMatch(`${p.title} ${p.subject} ${p.year} ${q.levelKey}`, q) + (p.subject === q.area ? 15 : 0),
+    kind: "catalogue" as const, embedUrl: embeddablePaperUrl(p.sourceUrl), score: scoreMatch(`${p.title} ${p.subject} ${p.year} ${q.levelKey}`, q) + yearMismatchPenalty(`${p.title} ${p.sourceUrl}`, q.year) + (p.subject === q.area ? 15 : 0),
     note: `${p.access}. Opens at source; BRITECH does not rehost paper text.`,
   }));
   // 2) Engine: fetch allowlisted collection pages for this level and extract links
