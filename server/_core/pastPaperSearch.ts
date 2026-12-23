@@ -9,7 +9,7 @@ import { rankPastPaperMatchesWithAI } from "./aiProviders";
 export interface FoundPaper {
   id: string; title: string; level: string; year: string; area: string;
   sourceName: string; url: string; markingSchemeUrl?: string;
-  kind: "catalogue" | "found-link"; score: number; aiScore?: number; note: string;
+  kind: "catalogue" | "found-link"; score: number; aiScore?: number; note: string; embedUrl?: string;
 }
 export interface PastPaperSearchResult {
   query: { levelKey: PaperLevelKey; area: string; year: string };
@@ -25,8 +25,24 @@ export const PAST_PAPER_ALLOWLIST = [
   "easyelimu.com", "www.easyelimu.com", "kcserevision.com", "elimukenya.co.ke",
   "shulefiti.co.ke", "www.shulefiti.co.ke", "educationnewshub.co.ke",
   "knec.ac.ke", "www.knec.ac.ke", "cba.knec.ac.ke", "earc.knec.ac.ke",
+  "akiliguide.com", "kenyaeduhub.kesug.com", "newsblaze.co.ke", "freekcsepastpapers.com", "www.freekcsepastpapers.com",
+  "mwalimufocus.co.ke", "exams.co.ke", "www.exams.co.ke", "freeexams.co.ke", "mwalimuease.com",
+  "quizmaster.co.ke", "teachermwangi.site",
   "drive.google.com", // download links embedded by allowlisted collection pages
 ];
+/** Direct-PDF / Google Drive preview URL that can be embedded in-page, if any. */
+export function embeddablePaperUrl(url: string): string | undefined {
+  try {
+    const u = new URL(url);
+    if (/\.pdf($|\?)/i.test(u.pathname + u.search)) return url;
+    const drive = /drive\.google\.com\/file\/d\/([^/]+)/.exec(url) || /drive\.google\.com\/(?:open|uc)\?[^#]*\bid=([^&]+)/.exec(url);
+    if (drive) return `https://drive.google.com/file/d/${drive[1]}/preview`;
+  } catch { /* not embeddable */ }
+  return undefined;
+}
+const searchCache = new Map<string, { at: number; result: PastPaperSearchResult }>();
+export const PAST_PAPER_CACHE_TTL_MS = 30 * 60 * 1000;
+export function clearPastPaperSearchCache() { searchCache.clear(); }
 export function isAllowlisted(url: string): boolean {
   try { const u = new URL(url); return (u.protocol === "https:" || u.protocol === "http:") && PAST_PAPER_ALLOWLIST.includes(u.hostname.toLowerCase()); }
   catch { return false; }
@@ -96,14 +112,14 @@ export function extractPaperLinks(html: string, pageUrl: string, q: { levelKey: 
       title: `${q.levelKey} ${q.year} ${q.area} ${isMarking ? "Marking Scheme / Answers" : "Paper"} — found at ${host}`,
       level: PAPER_LEVEL_TABS.find(t => t.key === q.levelKey)!.level, year: q.year, area: q.area,
       sourceName: host, url: href, ...(isMarking ? { markingSchemeUrl: href } : {}),
-      kind: "found-link", score,
+      kind: "found-link", score, embedUrl: embeddablePaperUrl(href),
       note: isMarking ? "Answer/marking-scheme link found on the source collection page — opens free at source." : "Real paper link found on the source collection page — opens free at source. BRITECH does not rehost paper text.",
     });
   }
   return out;
 }
 
-async function fetchPage(url: string, fetchFn: typeof fetch, timeoutMs = 9000, maxBytes = 1_500_000): Promise<string> {
+async function fetchPage(url: string, fetchFn: typeof fetch, timeoutMs = 6000, maxBytes = 1_500_000): Promise<string> {
   const res = await fetchFn(url, { signal: AbortSignal.timeout(timeoutMs), redirect: "follow",
     headers: { "User-Agent": "BRITECH-Edu-Resources/1.0 (+https://schemes.briantech.eu.cc)", Accept: "text/html" } });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -112,7 +128,7 @@ async function fetchPage(url: string, fetchFn: typeof fetch, timeoutMs = 9000, m
   return new TextDecoder().decode(buf.slice(0, maxBytes));
 }
 
-export async function searchPastPapersOnline(
+async function searchPastPapersOnlineUncached(
   q: { levelKey: PaperLevelKey; area: string; year: string },
   opts: { fetchFn?: typeof fetch; catalogue?: KnecPastPaper[]; useAi?: boolean; maxSources?: number } = {},
 ): Promise<PastPaperSearchResult> {
@@ -122,13 +138,13 @@ export async function searchPastPapersOnline(
   const catalogueFound: FoundPaper[] = matchingPapers(catalogue, q.levelKey, q.area, q.year).map(p => ({
     id: p.id, title: p.title, level: p.level, year: p.year, area: p.subject, sourceName: p.sourceName,
     url: p.sourceUrl, ...(p.markingSchemeUrl ? { markingSchemeUrl: p.markingSchemeUrl } : {}),
-    kind: "catalogue" as const, score: scoreMatch(`${p.title} ${p.subject} ${p.year} ${q.levelKey}`, q) + (p.subject === q.area ? 15 : 0),
+    kind: "catalogue" as const, embedUrl: embeddablePaperUrl(p.sourceUrl), score: scoreMatch(`${p.title} ${p.subject} ${p.year} ${q.levelKey}`, q) + (p.subject === q.area ? 15 : 0),
     note: `${p.access}. Opens at source; BRITECH does not rehost paper text.`,
   }));
   // 2) Engine: fetch allowlisted collection pages for this level and extract links
   const tab = PAPER_LEVEL_TABS.find(t => t.key === q.levelKey)!;
   const sourceUrls = [...new Map(catalogue.filter(p => p.level === tab.level && p.sourceUrl && isAllowlisted(p.sourceUrl) && !p.sourceUrl.endsWith(".pdf"))
-    .map(p => [p.sourceUrl, p.sourceName])).entries()].slice(0, opts.maxSources ?? 8);
+    .map(p => [p.sourceUrl, p.sourceName])).entries()].slice(0, opts.maxSources ?? 16);
   const searchedSources: PastPaperSearchResult["searchedSources"] = [];
   const foundLinks: FoundPaper[] = [];
   await Promise.all(sourceUrls.map(async ([url, name]) => {
@@ -164,4 +180,20 @@ export async function searchPastPapersOnline(
   const markingSchemes = found.filter(f => f.markingSchemeUrl || /marking scheme|answers/i.test(f.title));
   return { query: q, found, markingSchemes, searchedSources, ai,
     note: found.length ? `Found ${found.length} real paper source(s) online for ${q.levelKey} ${q.year} ${q.area}. Open free at source, or generate the BRITECH practice paper below.` : `No real paper found online yet for ${q.levelKey} ${q.year} ${q.area} — generate the BRITECH practice paper below.` };
+}
+
+/** Cached (30 min) parallel search: engine sources fetched concurrently,
+ *  then all available AIs rank concurrently. Repeat clicks are instant. */
+export async function searchPastPapersOnline(
+  q: { levelKey: PaperLevelKey; area: string; year: string },
+  opts: { fetchFn?: typeof fetch; catalogue?: KnecPastPaper[]; useAi?: boolean; maxSources?: number } = {},
+): Promise<PastPaperSearchResult & { cached?: boolean; durationMs?: number }> {
+  const key = `${q.levelKey}|${q.area}|${q.year}`;
+  const hit = searchCache.get(key);
+  if (!opts.fetchFn && hit && Date.now() - hit.at < PAST_PAPER_CACHE_TTL_MS)
+    return { ...hit.result, cached: true, durationMs: 0, note: hit.result.note + " (cached search — instant)" };
+  const started = Date.now();
+  const result = await searchPastPapersOnlineUncached(q, opts);
+  if (!opts.fetchFn) searchCache.set(key, { at: Date.now(), result });
+  return { ...result, cached: false, durationMs: Date.now() - started };
 }
