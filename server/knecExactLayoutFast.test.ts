@@ -34,8 +34,8 @@ describe("exact KNEC layout", () => {
 
 describe("fast parallel search + embed", () => {
   it("embeddable direct PDF and Drive links only", () => {
-    expect(embeddablePaperUrl("https://arena.co.ke/paper.pdf")).toBe("https://arena.co.ke/paper.pdf");
-    expect(embeddablePaperUrl("https://drive.google.com/file/d/ABC123/view")).toBe("https://drive.google.com/file/d/ABC123/preview");
+    expect(embeddablePaperUrl("https://arena.co.ke/paper.pdf")).toBe("https://arena.co.ke/paper.pdf#page=1");
+    expect(embeddablePaperUrl("https://drive.google.com/file/d/ABC123/view")).toBe("https://drive.google.com/file/d/ABC123/preview#page=1");
     expect(embeddablePaperUrl("https://teacher.co.ke/page")).toBeUndefined();
   });
   it("caches search results (second call instant, no refetch)", async () => {

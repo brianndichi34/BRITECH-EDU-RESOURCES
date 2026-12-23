@@ -63,8 +63,8 @@ describe("KNEC Generate previews paper on website", () => {
     expect(ui).toContain("onlineFound");
     const home = read("client/src/pages/Home.tsx");
     expect(home).toContain("onlineFound.then")
-    expect(home).toContain("Found online · real papers");
-    expect(home).toContain("Open real paper at source");
+    expect(home).toContain("Found online · official papers & schemes");
+    expect(home).toContain("Open official question paper at source");
     expect(home).toContain("Download unlocks after M-Pesa payment");
     expect(home).toContain('generationMode: forceAllAi ? "both" : generationMode');
     expect(home).toContain("not an official KNEC past paper");
