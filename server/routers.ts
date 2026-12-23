@@ -157,15 +157,16 @@ export const appRouter = router({
   }),
 
   knecPapers: router({
-    // Real KNEC past papers: verified free external sources + enabled admin papers.
+    // KNEC past papers: verified free external sources + enabled admin papers.
     // Paper text is never scraped/rehosted; external items link out to the free source.
     list: publicProcedure.query(() => listKnecPastPapers()),
     // Generate click: engine + all available AIs search online resources for
-    // the real paper (allowlisted sources, link-out only, no rehosting).
+    // the official paper (allowlisted sources, link-out only, no rehosting).
     searchOnline: publicProcedure.input(z.object({
       levelKey: z.enum(["KJSEA", "KPSEA", "KCPE", "KCSE"]),
       area: z.string().trim().min(2).max(80),
       year: z.string().trim().regex(/^\d{4}$/),
+      mode: z.enum(["papers", "answers"]).default("papers"),
     })).mutation(({ input }) => searchPastPapersOnline(input)),
     adminList: adminProcedure.query(() => listAdminKnecPapers()),
     addLink: adminProcedure.input(z.object({
