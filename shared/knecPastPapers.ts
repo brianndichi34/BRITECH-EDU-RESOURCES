@@ -190,6 +190,28 @@ export const YEARS_BY_LEVEL: Record<PaperLevelKey, string[]> = {
   KCPE: yearRange(2023, 2004),
   KCSE: yearRange(2026, 1995),
 };
+/** Switching exam preserves selected year when in new range; else clamps to nearest available year. */
+export function preserveYearForLevel(key: PaperLevelKey, year: string): string {
+  const years = YEARS_BY_LEVEL[key];
+  if (years.includes(year)) return year;
+  const y = Number(year);
+  if (!Number.isFinite(y)) return years[0];
+  return y > Number(years[0]) ? years[0] : years[years.length - 1];
+}
+export function knecPaperTitle(levelKey: string, year: string, area: string, docType: string): string {
+  return `${levelKey} ${year} ${area} - ${docType}`;
+}
+/** Force generated header/title year to the SELECTED paper year (never current year). Only header region is rewritten. */
+export function enforceKnecYear(content: string, year: string): string {
+  if (!/^(19|20)\d{2}$/.test(year)) return content;
+  const head = content.slice(0, 4000), rest = content.slice(4000);
+  const fixed = head
+    .replace(/(Academic year:\s*)(?:19|20)\d{2}/gi, `$1${year}`)
+    .replace(/\b(KJSEA|KPSEA|KCPE|KCSE)\s+(?:19|20)\d{2}\b/g, `$1 ${year}`)
+    .replace(/(TERM\s+\d\s+)(?:19|20)\d{2}/gi, `$1${year}`)
+    .replace(/(GRADE\s+\d+[^\n]*?\b)(?:19|20)\d{2}(\s*$)/gim, `$1${year}$2`);
+  return fixed + rest;
+}
 export function searchYears(key: PaperLevelKey, query: string): string[] {
   const q = query.trim(); if (!q) return YEARS_BY_LEVEL[key];
   return YEARS_BY_LEVEL[key].filter(y => y.includes(q));
