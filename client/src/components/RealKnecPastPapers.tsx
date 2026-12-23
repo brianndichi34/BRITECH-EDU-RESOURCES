@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { trpc } from "@/lib/trpc";
-import { KNEC_KIND_LABEL, VERIFIED_KNEC_PAST_PAPERS, PAPER_LEVEL_TABS, LEARNING_AREAS_BY_LEVEL, YEARS_BY_LEVEL, searchYears, gradeBand, decadeYears, autoPaperSummary, matchingPapers, answersFor, whatsappShareUrl, selfMarkPercent, toggleId, pushRecent, type KnecPastPaper, type PaperLevelKey } from "@shared/knecPastPapers";
+import { KNEC_KIND_LABEL, VERIFIED_KNEC_PAST_PAPERS, PAPER_LEVEL_TABS, LEARNING_AREAS_BY_LEVEL, YEARS_BY_LEVEL, searchYears, preserveYearForLevel, gradeBand, decadeYears, autoPaperSummary, matchingPapers, answersFor, whatsappShareUrl, selfMarkPercent, toggleId, pushRecent, type KnecPastPaper, type PaperLevelKey } from "@shared/knecPastPapers";
 
 export interface PreparedPaper { content: string; preview: unknown; documentToken: string | null; title: string; level: string; subject: string; year: string; mode: string }
 const load = (k: string, fb: any) => { try { return JSON.parse(localStorage.getItem(k) || "") ?? fb; } catch { return fb; } };
@@ -85,7 +85,7 @@ export default function RealKnecPastPapers({ mode = "papers", onGeneratePractice
         <p>{answersMode ? "Choose learning area and year only — marking schemes and answer keys for that paper, plus a generated BRITECH marking scheme." : "Choose learning area and year only. Grade, format, marks and duration are set automatically. Real papers open free at their source; BRITECH practice is original generated, not official KNEC papers."}</p></div>
 
       <div className="paper-level-tabs" role="tablist" aria-label="Paper level">
-        {PAPER_LEVEL_TABS.map(t => <button key={t.key} role="tab" aria-selected={key === t.key} className={key === t.key ? "active" : ""} onClick={() => { setKey(t.key); setArea(LEARNING_AREAS_BY_LEVEL[t.key][0]); setYear(YEARS_BY_LEVEL[t.key][0]); setYearQuery(""); }}>{t.key}</button>)}
+        {PAPER_LEVEL_TABS.map(t => <button key={t.key} role="tab" aria-selected={key === t.key} className={key === t.key ? "active" : ""} onClick={() => { setKey(t.key); setArea(LEARNING_AREAS_BY_LEVEL[t.key].includes(area) ? area : LEARNING_AREAS_BY_LEVEL[t.key][0]); setYear(preserveYearForLevel(t.key, year)); setYearQuery(""); setPaperQuery(""); setSourceFilter("All sources"); setOnline(null); setStatus(""); }}>{t.key}</button>)}
       </div>
       <p className="paper-step-label">1 · Learning area</p>
       <div className="paper-chips" role="radiogroup" aria-label="Learning area">
