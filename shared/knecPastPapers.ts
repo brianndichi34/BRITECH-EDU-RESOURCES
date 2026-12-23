@@ -113,17 +113,36 @@ export const VERIFIED_KNEC_PAST_PAPERS: KnecPastPaper[] = [
   { id: "kjsea-teachermwangi-2025-maths-ms", title: "KJSEA 2025 Mathematics (903) Marking Scheme", level: "KJSEA Grade 9", year: "2025", subject: "Mathematics", sourceName: "TeacherMwangi", sourceUrl: "https://teachermwangi.site/materials/1793772363553-2025-mathematics-kjsea-past-paper-with-answers-and-marking-scheme-marking-scheme-1.pdf", markingSchemeUrl: "https://teachermwangi.site/materials/1793772363553-2025-mathematics-kjsea-past-paper-with-answers-and-marking-scheme-marking-scheme-1.pdf", kind: "external-free", access: "Free at source", note: "Independent teacher site, not KNEC affiliated." },
 ];
 
+/** True when a catalogue year label covers the selected year: exact
+ *  "2024", range "1995–2025" / "2022-2024", list "2022, 2023 & 2024".
+ *  "Various" covers any year (collection page — choose year at source). */
+export function paperCoversYear(yearLabel: string, year: string): boolean {
+  const y = Number(year); if (!y) return false;
+  if (/various/i.test(yearLabel)) return true;
+  const nums = [...yearLabel.matchAll(/(20\d{2}|19\d{2})/g)].map(m => Number(m[1]));
+  if (!nums.length) return false;
+  if (/[–—-]/.test(yearLabel) && nums.length >= 2) return y >= Math.min(...nums) && y <= Math.max(...nums);
+  return nums.includes(y);
+}
+export function expandYearLabel(yearLabel: string): string[] {
+  const nums = [...yearLabel.matchAll(/(20\d{2}|19\d{2})/g)].map(m => Number(m[1]));
+  if (/[–—-]/.test(yearLabel) && nums.length >= 2) {
+    const out: string[] = []; for (let y = Math.max(...nums); y >= Math.min(...nums); y--) out.push(String(y)); return out;
+  }
+  return nums.map(String);
+}
+
 export function filterKnecPapers(papers: KnecPastPaper[], filters: { level?: string; year?: string; query?: string }): KnecPastPaper[] {
   const q = (filters.query ?? "").trim().toLowerCase();
   return papers.filter(p =>
     (!filters.level || filters.level === "All" || p.level === filters.level) &&
-    (!filters.year || filters.year === "All" || p.year.includes(filters.year)) &&
+    (!filters.year || filters.year === "All" || paperCoversYear(p.year, filters.year)) &&
     (!q || `${p.title} ${p.subject} ${p.sourceName} ${p.year} ${p.level}`.toLowerCase().includes(q)));
 }
 
 export function knecPaperYears(papers: KnecPastPaper[]): string[] {
   const years = new Set<string>();
-  for (const p of papers) for (const m of p.year.matchAll(/(20\d{2}|19\d{2})/g)) years.add(m[1]);
+  for (const p of papers) for (const y of expandYearLabel(p.year)) years.add(y);
   return [...years].sort().reverse();
 }
 
@@ -158,12 +177,23 @@ export const LEARNING_AREAS_BY_LEVEL: Record<PaperLevelKey, string[]> = {
   KCPE: ["Mathematics","English","Kiswahili","Science","Social Studies","CRE","IRE"],
   KCSE: ["Mathematics","English","Kiswahili","Biology","Chemistry","Physics","History","Geography","CRE","Business Studies","Agriculture","Computer Studies"],
 };
-export const YEARS_BY_LEVEL: Record<PaperLevelKey, string[]> = {
-  KJSEA: ["2026","2025"],
-  KPSEA: ["2025","2024","2023","2022"],
-  KCPE: ["2023","2022","2021","2020","2019"],
-  KCSE: ["2025","2024","2023","2022","2021","2020"],
+const yearRange = (newest: number, oldest: number): string[] => {
+  const out: string[] = []; for (let y = newest; y >= oldest; y--) out.push(String(y)); return out;
 };
+/** Selectable years per level (honest spans): KJSEA first sat 2025;
+ *  KPSEA first sat 2022; KCPE final sitting 2023, collections back to 2004;
+ *  KCSE collections back to 1995. Newest year availability is checked
+ *  online at Generate — sources may still be uploading it. */
+export const YEARS_BY_LEVEL: Record<PaperLevelKey, string[]> = {
+  KJSEA: yearRange(2026, 2025),
+  KPSEA: yearRange(2026, 2022),
+  KCPE: yearRange(2023, 2004),
+  KCSE: yearRange(2026, 1995),
+};
+export function searchYears(key: PaperLevelKey, query: string): string[] {
+  const q = query.trim(); if (!q) return YEARS_BY_LEVEL[key];
+  return YEARS_BY_LEVEL[key].filter(y => y.includes(q));
+}
 
 /** Everything else auto: grade, format, marks, duration. */
 export function autoPaperSummary(key: PaperLevelKey, area: string, year: string) {
@@ -179,7 +209,7 @@ export function autoPaperSummary(key: PaperLevelKey, area: string, year: string)
 
 export function matchingPapers(papers: KnecPastPaper[], key: PaperLevelKey, area: string, year: string): KnecPastPaper[] {
   const tab = PAPER_LEVEL_TABS.find(t => t.key === key)!;
-  return papers.filter(p => p.level === tab.level && p.year.includes(year) &&
+  return papers.filter(p => p.level === tab.level && paperCoversYear(p.year, year) &&
     (p.subject === "All subjects" || p.subject.toLowerCase().includes(area.toLowerCase().split(" ")[0]) || area.toLowerCase().includes(p.subject.toLowerCase().split(" ")[0])));
 }
 export function answersFor(papers: KnecPastPaper[], key: PaperLevelKey, area: string, year: string): KnecPastPaper[] {
@@ -189,3 +219,46 @@ export function whatsappShareUrl(text: string): string { return `https://wa.me/?
 export function selfMarkPercent(score: number, total: number): number { return total > 0 ? Math.round(Math.max(0, Math.min(score, total)) / total * 100) : 0; }
 export function toggleId(list: string[], id: string): string[] { return list.includes(id) ? list.filter(x => x !== id) : [id, ...list]; }
 export function pushRecent(list: string[], id: string, cap = 8): string[] { return [id, ...list.filter(x => x !== id)].slice(0, cap); }
+
+/** One shared preview per level+learning area+year+docType: KNEC paper is
+ *  the same for everyone in a given year, so the first generated preview
+ *  is cached and reused for all users. */
+export function knecSharedPreviewKey(levelKey: string, area: string, year: string, docType: string): string {
+  return [levelKey, area, year, docType].map(s => s.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-")).join("|");
+}
+export function knecDeterministicSeed(key: string): number {
+  let h = 2166136261; for (let i = 0; i < key.length; i++) { h ^= key.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return Math.abs(h);
+}
+
+export const KNEC_FEATURES_23: string[] = [
+  "1. Full selectable years per level: KJSEA 2025–2026, KPSEA 2022–2026, KCPE 2004–2023, KCSE 1995–2026",
+  "2. Year search box (type 201 to jump to 2010s)",
+  "3. Year dropdown for fast selection on mobile",
+  "4. Scrollable year chips with year-range label",
+  "5. One shared preview per level+learning area+year for all users (cached, deterministic seed)",
+  "6. Paper 1 / Paper 2 / Paper 3 selector where applicable (KCSE sciences/languages)",
+  "7. Learning areas grouped with auto grade/format/marks/duration summary",
+  "8. Search/filter papers by title, subject or source text",
+  "9. Sort results: newest, oldest, or source A–Z",
+  "10. Free-at-source only filter with honest access labels",
+  "11. With-marking-scheme only filter",
+  "12. Source filter dropdown (Arena, Teacher, ReviseKenya and 20+ sources)",
+  "13. Results count and availability badge per selection",
+  "14. Previous / Next year buttons",
+  "15. Decade jump buttons (1990s, 2000s, 2010s, 2020s)",
+  "16. Copy/share selection link text for WhatsApp and class groups",
+  "17. Favourites with count, saved on device",
+  "18. Recent papers and continue-where-you-left restore",
+  "19. Timer practice presets: 15 min, 30 min, full paper time",
+  "20. Self-mark percentage with grade band and strand weakness tracker",
+  "21. Printable revision checklist download for the selected paper",
+  "22. How-to-use steps (choose exam → area → year → preview → mark) like top past-paper sites",
+  "23. FAQ: real vs practice, marking scheme matching, newest-year availability, payment/admin-free download",
+];
+export function gradeBand(percent: number): string {
+  return percent >= 80 ? "Exceeding expectation" : percent >= 60 ? "Meeting expectation" : percent >= 40 ? "Approaching expectation" : "Below expectation — revise weak strands";
+}
+export function decadeYears(key: PaperLevelKey, decade: number): string[] {
+  return YEARS_BY_LEVEL[key].filter(y => Math.floor(Number(y) / 10) * 10 === decade);
+}
