@@ -79,3 +79,17 @@ describe("selected year preserved everywhere", () => {
     expect(r).toContain("Academic year: ${shared!.year}");
   });
 });
+
+describe("KNEC preview inside BRITECH like schemes", () => {
+  it("preview panel first, download tab, found-online secondary below", async () => {
+    const fs = await import("node:fs");
+    const home = fs.readFileSync("client/src/pages/Home.tsx", "utf8");
+    expect(home).toContain("Preview paper");
+    expect(home).toContain("pay to download");
+    expect(home).toContain("Download tab — pay to download full paper");
+    expect(home).toContain("knec-found-below-preview");
+    expect(home).not.toContain("knec-found-above-preview");
+    expect(home.indexOf("preview-tabs")).toBeLessThan(home.indexOf("knec-found-below-preview"));
+    expect(home).toContain("Admin free download");
+  });
+});
