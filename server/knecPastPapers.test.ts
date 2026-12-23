@@ -49,9 +49,9 @@ describe("real KNEC past papers wiring", () => {
     expect(home).toContain("KNEC Past Papers");
     expect(home).toContain("dash-card dash-card-10");
     expect(home).toContain("RealKnecPastPapers");
-    expect(panel).toContain("Generate to preview inside BRITECH"); expect(panel).not.toContain("Open free source");
+    expect(panel).toContain("Preview official paper inside BRITECH"); expect(panel).not.toContain("Open free source");
     expect(panel).toContain("paper-generate-btn");
-    expect(panel).toContain("not official KNEC papers");
+    expect(panel).toContain("only the official paper inside BRITECH");
     expect(panel).toContain("Learning area"); expect(panel).toContain("Answers & Marking Schemes"); expect(panel).toContain("Paper + answers bundle"); expect(panel).toContain("Timer practice"); expect(panel).toContain("WhatsApp share"); expect(panel).toContain("Offline saved papers"); expect(panel).toContain("Recent papers"); expect(panel).toContain("Favourites"); expect(panel).toContain("Continue where you left"); expect(panel).toContain("Print-ready"); expect(panel).toContain("strand weakness");
     expect(panel).toContain("Marking scheme");
   });

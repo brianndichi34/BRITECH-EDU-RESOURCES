@@ -18,10 +18,10 @@ describe("official KNEC primary",()=>{
   expect(r.found.some(f=>f.classification==="sample")).toBe(false);
   expect(r.note).toMatch(/Official KNEC/);
  });
- it("UI official primary inside BRITECH, practice fallback",()=>{
+ it("UI official only inside BRITECH",()=>{
   const home=readFileSync("client/src/pages/Home.tsx","utf8");
-  expect(home).toContain("Official KNEC paper");
-  expect(home).toContain("blue-yellow diamond"); expect(home).toContain("circular with lions and MITIHANI"); expect(home).toContain("no external download");
+  expect(home).toContain("Official KNEC paper only");
+  expect(home).toContain("blue-yellow diamond"); expect(home).toContain("circular lions/MITIHANI"); expect(home).toContain("full download after M-Pesa payment");
   expect(home.indexOf("official-knec-primary")).toBeLessThan(home.indexOf("knec-found-below-preview"));
   expect(readFileSync("client/src/components/RealKnecPastPapers.tsx","utf8")).toContain("OFFICIAL KNEC paper first");
  });

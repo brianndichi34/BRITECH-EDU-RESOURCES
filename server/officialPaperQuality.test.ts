@@ -38,7 +38,7 @@ describe("official paper quality ranking", () => {
   it("BRITECH badge beside heading only; blue-yellow diamond is source watermark, official crest circular lions/MITIHANI", () => {
     const home = readFileSync("client/src/pages/Home.tsx", "utf8");
     expect(home).toContain('className="official-heading-badge" src="/brand/britech-icon.png" alt="BRITECH badge"');
-    expect(home).toContain("blue-yellow diamond"); expect(home).toContain("MITIHANI"); expect(home).toContain("clean copy preferred");
-    expect(home).toContain("never on the paper");
+    expect(home).toContain("blue-yellow diamond"); expect(home).toContain("MITIHANI"); expect(home).toContain("Clean copy preferred");
+    expect(home).toContain("beside this heading only");
   });
 });

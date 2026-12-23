@@ -19,7 +19,8 @@ import { listKnecPastPapers, listAdminKnecPapers, createKnecPaper, updateKnecPap
 import { KNEC_PAPER_LEVELS, isValidPaperUrl, knecSharedPreviewKey, knecDeterministicSeed, KNEC_FEATURES_23, enforceKnecYear, knecPaperTitle } from "../shared/knecPastPapers";
 import { getKnecSharedPreview, storeKnecSharedPreview } from "./db";
 import { searchPastPapersOnline } from "./_core/pastPaperSearch";
-import { sanitizeSearchForClient, fetchOfficialPdf, truncatePdfPages } from "./_core/officialPaperPreview";
+import { sanitizeSearchForClient, fetchOfficialPdf, fetchOfficialKnecPdfs, truncatePdfPages } from "./_core/officialPaperPreview";
+import { parseOfficialKnecSelection } from "../shared/knecPastPapers";
 import { detectNotesMetadata, rebrandUploadedNotes, modifyUploadedNotes, truncatePreview, contentQuality, UPLOAD_FEATURES_50, normalizePreviewSettings } from "../shared/uploadedNotes";
 
 async function gatePreview(fullContent: string, opts: { user?: { id: number; role: string } | null; documentType: string; grade: string; subject: string; title: string }) {
@@ -186,7 +187,7 @@ export const appRouter = router({
       const isAdmin = ctx.user?.role === "admin" && settings.adminFullPreview;
       if (isAdmin) return { title: primary.title, contentBase64: pdf.toString("base64"), mimeType: "application/pdf" as const, preview: { isPreview: false, percent: 100, shownPages: 0, totalPages: 0 } };
       const limited = truncatePdfPages(pdf, settings.previewPercent);
-      if (!limited) throw new Error("Official preview pages could not be prepared safely. Use the BRITECH preview below or retry.");
+      if (!limited) throw new Error("Official preview pages could not be prepared safely. Retry, or choose another year/learning area.");
       return { title: primary.title, contentBase64: limited.pdf.toString("base64"), mimeType: "application/pdf" as const,
         preview: { isPreview: limited.shownPages < limited.totalPages, percent: settings.previewPercent, shownPages: limited.shownPages, totalPages: limited.totalPages } };
     }),
@@ -446,6 +447,11 @@ export const appRouter = router({
       if (!payment || payment.status !== "success") throw new Error("The document becomes available after M-Pesa payment is verified.");
       const document = await getDownloadContent(input.purchaseId);
       if (!document?.content) throw new Error("The purchased document could not be found. Contact BRITECH support.");
+      const officialSel = parseOfficialKnecSelection(document.content);
+      if (officialSel) {
+        const files = await fetchOfficialKnecPdfs(officialSel);
+        return { fileName: files[0].fileName, contentBase64: files[0].pdf.toString("base64"), mimeType: "application/pdf" as const };
+      }
       const pdf = await createPdfBufferWithPhotos(purchasedDocumentPdfOptions(document));
       return { fileName: safePdfFileName(document.title), contentBase64: pdf.toString("base64"), mimeType: "application/pdf" as const };
     }),
@@ -459,8 +465,20 @@ export const appRouter = router({
       subject: z.string().max(100).optional(),
       content: z.string().min(1).max(400000),
       documentToken: z.string().max(200).optional(),
+      emailCopy: z.boolean().optional(),
     })).mutation(async ({ input, ctx }) => {
       if (ctx.user.role !== "admin") throw new Error("Admin free download is available to administrators only.");
+      const officialSel = parseOfficialKnecSelection(input.content);
+      if (officialSel) {
+        const files = await fetchOfficialKnecPdfs(officialSel);
+        let emailed = false;
+        if (input.emailCopy && ctx.user.email) {
+          const { sendOfficialKnecCopyEmail } = await import("./_core/emailAuth");
+          await sendOfficialKnecCopyEmail({ to: ctx.user.email, title: input.title, pdfs: files.map(f => ({ filename: f.fileName, contentBase64: f.pdf.toString("base64") })) });
+          emailed = true;
+        }
+        return { fileName: files[0].fileName, contentBase64: files[0].pdf.toString("base64"), mimeType: "application/pdf" as const, adminFree: true as const, emailed };
+      }
       let fullContent = input.content;
       if (input.documentToken) { const stored = await getGeneratedDocumentByToken(input.documentToken); if (stored?.content) fullContent = stored.content; }
       const pdf = await createPdfBufferWithPhotos(purchasedDocumentPdfOptions({ documentType: input.documentType, title: input.title, grade: input.grade, subject: input.subject, content: fullContent }));

@@ -56,7 +56,7 @@ describe("PDF-format preview for any document", () => {
 });
 
 describe("KNEC Generate previews paper on website", () => {
-  it("Generate searches online then previews practice with found links + locked download", () => {
+  it("Generate searches online then official preview + locked download", () => {
     const ui = read("client/src/components/RealKnecPastPapers.tsx");
     expect(ui).toContain("generateWithSearch");
     expect(ui).toContain("searchOnline.mutateAsync");
@@ -64,11 +64,11 @@ describe("KNEC Generate previews paper on website", () => {
     expect(ui).toContain("onlineFound");
     const home = read("client/src/pages/Home.tsx");
     expect(home).toContain("onlineFound.then")
-    expect(home).toContain("Found online · official papers & schemes");
+    expect(home).toContain("Official sources found online");
     expect(home).toContain("OfficialKnecPreview"); expect(home).not.toContain("Open official question paper at source");
-    expect(home).toContain("Download unlocks after M-Pesa payment");
-    expect(home).toContain('generationMode: forceAllAi ? "both" : generationMode');
-    expect(home).toContain("not an official KNEC past paper");
+    expect(home).toContain("sent to your email together with your receipt");
+    expect(home).toContain("encodeOfficialKnecSelection");
+    expect(home).toContain("no BRITECH practice preview");
     // download button still locked until payment/admin
     expect(home).toContain("(!(isAdminUser && adminFreeDownload) && !paymentVerified)");
   });

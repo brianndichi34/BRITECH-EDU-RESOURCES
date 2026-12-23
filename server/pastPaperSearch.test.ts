@@ -72,15 +72,15 @@ describe("past paper online search", () => {
     expect(result.found[0].aiScore).toBeTypeOf("number");
   });
 
-  it("UI: Generate searches online first, Found online before BRITECH paper, answers force all AIs", () => {
+  it("UI: Generate searches online, official only", () => {
     const ui = readFileSync("client/src/components/RealKnecPastPapers.tsx", "utf8");
     const home = readFileSync("client/src/pages/Home.tsx", "utf8");
     const routers = readFileSync("server/routers.ts", "utf8");
-    expect(ui).toContain("Searching online + generating");
+    expect(ui).toContain("Searching online for official");
     expect(ui).toContain("Found online");
-    expect(ui).toContain("Generate BRITECH marking scheme with all available AIs");
+    expect(ui).not.toContain("Generate BRITECH");
     expect(ui.indexOf("Found online")).toBeLessThan(ui.indexOf("Self-mark"));
-    expect(home).toContain('forceAllAi ? "both"');
+    expect(home).toContain("OFFICIAL ONLY");
     expect(routers).toContain("searchOnline");
   });
 });

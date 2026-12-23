@@ -31,11 +31,11 @@ describe("official KNEC label classification", () => {
     expect(answers.primaryOfficial?.title).toMatch(/Marking Scheme/);
     expect(answers.markingSchemes.every(f => f.documentKind !== "question-paper")).toBe(true);
   });
-  it("no residual Real papers wording; practice fallback collapsed", () => {
+  it("no residual Real papers wording; official-only preview", () => {
     for (const f of ["client/src/pages/Home.tsx", "client/src/components/RealKnecPastPapers.tsx", "client/src/components/AdminKnecPapers.tsx"])
       expect(readFileSync(f, "utf8")).not.toMatch(/Real papers|Real paper|real papers|real paper/);
-    expect(readFileSync("client/src/pages/Home.tsx", "utf8")).toContain("practice-fallback-collapsed");
-    expect(readFileSync("client/src/index.css", "utf8")).toContain(".practice-fallback-collapsed .pdf-canvas-scroll{max-height:300px}");
+    expect(readFileSync("client/src/pages/Home.tsx", "utf8")).toContain("official-only-preview");
+    expect(readFileSync("client/src/pages/Home.tsx", "utf8")).not.toContain("practice fallback");
     expect(readFileSync("client/src/components/RealKnecPastPapers.tsx", "utf8")).toContain('mode: answersMode ? "answers" : "papers"');
   });
 });
