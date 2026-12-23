@@ -886,3 +886,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .cards-animated .dash-card-12,.cards-animated .dash-card-12 .quick-icon,.cards-animated .dash-card-12::after{animation-delay:-3.5s}
 .exam-generator-panel{display:grid;gap:6px}
 .exam-bundle-toggle{display:flex;gap:8px;align-items:center;font-weight:700;margin:8px 0}
+
+/* Official KNEC primary: shrink BRITECH practice fallback */
+.practice-fallback-collapsed .pdf-preview-frame{height:300px}
+.practice-fallback-collapsed .paper{max-height:560px;overflow:hidden}
+.practice-fallback-note{margin:8px 0;color:#40586d}
+.official-knec-primary iframe{background:#fff}
