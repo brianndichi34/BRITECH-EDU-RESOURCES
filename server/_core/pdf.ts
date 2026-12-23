@@ -71,7 +71,12 @@ export type VerifiedReceiptInput = {
 };
 
 export function isSchemeDocument(documentType: string | null | undefined, title?: string | null): boolean {
-  return /scheme|annual teaching plan/i.test(`${documentType ?? ""} ${title ?? ""}`);
+  // Exact scheme types only — "Marking Schemes" is a portrait standard
+  // document, not a landscape scheme of work.
+  const type = (documentType ?? "").trim();
+  if (/^(schemes of work|annual teaching plans)\b/i.test(type)) return true;
+  if (type) return false;
+  return /^(schemes of work|annual teaching plans)\b/i.test((title ?? "").trim());
 }
 
 export function isStudentNotesDocument(documentType: string | null | undefined, title?: string | null, content?: string | null): boolean {
