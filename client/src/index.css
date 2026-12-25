@@ -999,3 +999,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   .explore-categories{grid-template-columns:1fr}
   .explore-bands{grid-template-columns:1fr}
 }
+
+/* System sweep: phone readability + touch targets */
+@media (max-width: 640px) {
+  input, select, textarea { font-size: 16px; }
+  .pdf-canvas-toolbar button { min-height: 44px; min-width: 44px; }
+}
