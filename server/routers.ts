@@ -20,7 +20,7 @@ import { KNEC_PAPER_LEVELS, isValidPaperUrl, knecSharedPreviewKey, knecDetermini
 import { getKnecSharedPreview, storeKnecSharedPreview } from "./db";
 import { searchPastPapersOnline } from "./_core/pastPaperSearch";
 import { generateMarkingSchemeFromPaper } from "./_core/knecMarkingScheme";
-import { engineMarkingScheme } from "./_core/markingSchemeEngine";
+import { engineMarkingScheme, extractPdfText } from "./_core/markingSchemeEngine";
 import { sanitizeSearchForClient, fetchOfficialPdf, fetchOfficialKnecPdfs, truncatePdfPages } from "./_core/officialPaperPreview";
 import { parseOfficialKnecSelection } from "../shared/knecPastPapers";
 import { detectNotesMetadata, rebrandUploadedNotes, modifyUploadedNotes, truncatePreview, contentQuality, UPLOAD_FEATURES_50, normalizePreviewSettings } from "../shared/uploadedNotes";
@@ -216,7 +216,27 @@ export const appRouter = router({
       // one paper number was selected.
       const officials = result.primaryOfficials?.length ? result.primaryOfficials : [primary];
       const pdfs: Buffer[] = [];
-      for (const official of officials) { try { const part = await fetchOfficialPdf(official.url); if (!pdfs.some(existing => Math.abs(existing.length - part.length) < 2048)) pdfs.push(part); } catch { /* keep others */ } }
+      for (const official of officials) {
+        // Try this official, then other official candidates, rejecting
+        // mock/exam-series compilations mislabelled as KNEC papers.
+        const candidates = [official, ...result.found.filter(f => f.official && f.documentKind === (input.mode === "answers" ? "marking-scheme" : "question-paper") && f.url !== official.url)];
+        for (const candidate of candidates.slice(0, 5)) {
+          try {
+            const part = await fetchOfficialPdf(candidate.url);
+            const head = (await extractPdfText(part)).slice(0, 4000);
+            if (/lasjet|mock examination|cluster exam|trial exam/i.test(head)) continue;
+            // Text-layer papers must actually be this level+year: a 1995
+            // compilation or mock series is never labelled official 2025.
+            if (head.length > 100) {
+              const headYears = [...head.matchAll(/\b(20\d{2}|19\d{2})\b/g)].map(m => m[1]);
+              if (headYears.length && !headYears.includes(input.year)) continue;
+              if (!new RegExp(input.levelKey, "i").test(head) && !/kenya national examinations council|kenya certificate|junior school education assessment|primary school education assessment/i.test(head)) continue;
+            }
+            if (!pdfs.some(existing => Math.abs(existing.length - part.length) < 2048)) pdfs.push(part);
+            break;
+          } catch { /* try next candidate */ }
+        }
+      }
       if (!pdfs.length) throw new Error("Official preview pages could not be prepared safely. Retry shortly.");
       let pdf = pdfs[0];
       if (pdfs.length > 1) {
