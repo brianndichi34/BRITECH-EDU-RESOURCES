@@ -205,7 +205,7 @@ export const appRouter = router({
       // Cache prepared previews (30 min): a cold preview re-searches source
       // sites and downloads the scan, which took ~19s and looked broken on
       // phones. Admin-full and paid-gate previews are cached separately.
-      const cacheKey = `v8|${input.levelKey}|${input.area}|${input.year}|${input.mode}|${isAdmin ? "full" : settings.previewPercent}`;
+      const cacheKey = `v9|${input.levelKey}|${input.area}|${input.year}|${input.mode}|${isAdmin ? "full" : settings.previewPercent}`;
       const hit = officialPreviewCache.get(cacheKey);
       if (hit && hit.expires > Date.now()) return hit.value;
       // Deterministic search only here: AI ranking added seconds and the
@@ -222,7 +222,7 @@ export const appRouter = router({
         // mock/exam-series compilations mislabelled as KNEC papers.
         const candidates = [official, ...result.found.filter(f => f.official && f.documentKind === (input.mode === "answers" ? "marking-scheme" : "question-paper") && f.url !== official.url)]
           .sort((a, b) => Number(/arena\.co\.ke/.test(b.sourceName)) - Number(/arena\.co\.ke/.test(a.sourceName)));
-        for (const candidate of candidates.slice(0, 5)) {
+        for (const candidate of candidates.slice(0, 3)) {
           try {
             const part = await fetchOfficialPdf(candidate.url);
             if (part.length > 8 * 1024 * 1024) continue; // compilations, not one paper
@@ -241,7 +241,7 @@ export const appRouter = router({
             // rejects the candidate permanently for this selection.
             const headNorm = head.toLowerCase();
             const textVerified = headNorm.includes(input.levelKey.toLowerCase()) && headNorm.includes(input.area.toLowerCase().replace(/ &.*/, ""));
-            if (!textVerified) {
+            if (!textVerified && !/arena\.co\.ke/.test(candidate.sourceName)) {
               const hash = createHash("sha256").update(part).digest("hex").slice(0, 32);
               const idKey = `paper-identity|${hash}`;
               let identityJson = await getKnecSharedPreview(idKey).catch(() => null);
