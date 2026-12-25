@@ -247,7 +247,7 @@ export function extractPaperLinks(html: string, pageUrl: string, q: { levelKey: 
     const embedUrl = embeddablePaperUrl(href);
     const contextYears = yearsIn(before);
     const wrongContextYear = contextYears.length > 0 && !contextYears.includes(q.year);
-    const official = classification==="official" && !!embedUrl && (hasArea || comprehensiveMarking) &&
+    const official = !/newsblaze\.co\.ke/i.test(pageUrl) && classification==="official" && !!embedUrl && (hasArea || comprehensiveMarking) &&
       (hasYear || (!wrongContextYear && score >= 80));
     const host = honestSourceName(pageUrl, href);
     const qualityScore = paperQualityScore(href, host);
