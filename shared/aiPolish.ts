@@ -101,7 +101,7 @@ export type AiProviderInfo = {
   note: string;
 };
 export const AI_PROVIDER_CATALOG: AiProviderInfo[] = [
-  { name: "Google Gemini", keyEnv: "GEMINI_API_KEY", modelEnv: "GEMINI_MODEL", defaultModel: "gemini-2.0-flash", note: "Google AI Studio" },
+  { name: "Google Gemini", keyEnv: "GEMINI_API_KEY", modelEnv: "GEMINI_MODEL", defaultModel: "gemini-3.8-flash", note: "Google AI Studio" },
   { name: "Muse AI", keyEnv: "MUSE_API_KEY", modelEnv: "MUSE_MODEL", defaultModel: "Set MUSE_MODEL", note: "Meta Muse via OpenAI-compatible endpoint — set MUSE_API_KEY, MUSE_BASE_URL and MUSE_MODEL (needs key + endpoint)" },
   { name: "Groq", keyEnv: "GROQ_API_KEY", modelEnv: "GROQ_MODEL", defaultModel: "llama-3.3-70b-versatile", note: "Fast Llama inference" },
   { name: "DeepSeek", keyEnv: "DEEPSEEK_API_KEY", modelEnv: "DEEPSEEK_MODEL", defaultModel: "deepseek-chat", note: "DeepSeek API" },
