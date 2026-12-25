@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import { academicYearOptions } from "@shared/workspaceGuards";
 import {
   EXPLORE_BANDS, EXPLORE_CATEGORIES, EXPLORE_NEW_ON_BRITECH, EXPLORE_QUICK_START_YEAR,
-  EXPLORE_RECOMMENDED, EXPLORE_TERMS, exploreGradeForGeneratorGrade, exploreShareText,
+  EXPLORE_RECOMMENDED, EXPLORE_TERMS, exploreGradeById, exploreGradeForGeneratorGrade, exploreMatchedArea, exploreShareText,
   exploreTargetFor, filterExploreGrades, serializeExploreParams, type ExploreTarget,
 } from "@shared/exploreResources";
 
@@ -44,7 +44,13 @@ export default function ExploreResources({
 
   const visibleGrades = useMemo(() => filterExploreGrades(query), [query]);
   const visibleIds = useMemo(() => new Set(visibleGrades.map(item => item.id)), [visibleGrades]);
-  const selectedTarget = exploreTargetFor({ gradeId: selectedGradeId, categoryId: "notes", term, year });
+  const selectedEntry = exploreGradeById(selectedGradeId);
+  const searchedArea = selectedEntry ? exploreMatchedArea(selectedEntry, query) : null;
+  const selectedTarget = exploreTargetFor({
+    gradeId: selectedGradeId, categoryId: "notes", term, year,
+    area: searchedArea ?? undefined,
+  });
+  const isFormClass = selectedGradeId.startsWith("form-");
   const yearOptions = useMemo(() => {
     const options = academicYearOptions();
     return options.includes(EXPLORE_QUICK_START_YEAR) ? options : [...options, EXPLORE_QUICK_START_YEAR].sort();
@@ -52,7 +58,7 @@ export default function ExploreResources({
 
   const shareUrl = selectedTarget
     ? `${window.location.origin}${window.location.pathname}${serializeExploreParams({
-        gradeId: selectedTarget.gradeId, categoryId: "notes", term, year,
+        gradeId: selectedTarget.gradeId, categoryId: "notes", term, year, area: selectedTarget.area,
       })}`
     : "";
   const copyShareLink = async () => {
@@ -137,7 +143,7 @@ export default function ExploreResources({
                       onClick={() => setSelectedGradeId(item.id)}
                     >
                       <strong>{item.label}</strong>
-                      <small>{item.defaultArea}</small>
+                      <small>{exploreMatchedArea(item, query) ?? item.defaultArea}</small>
                       {selectedGradeId === item.id && <Check size={14} aria-hidden="true" />}
                     </button>
                   ))}
@@ -149,9 +155,13 @@ export default function ExploreResources({
       )}
 
       {selectedTarget && (
-        <div className="explore-quick-start" aria-label={`${selectedTarget.gradeLabel} term notes quick-start`}>
+        <div className="explore-quick-start" aria-label={isFormClass
+          ? `${selectedTarget.gradeLabel} KCSE past papers and exam practice`
+          : `${selectedTarget.gradeLabel} term notes quick-start`}>
           <div className="explore-quick-start-text">
-            <strong>{selectedTarget.gradeLabel} · {term} · {year} notes</strong>
+            <strong>{isFormClass
+              ? `${selectedTarget.gradeLabel} · KCSE past papers & exam practice`
+              : `${selectedTarget.gradeLabel} · ${term} · ${year} notes`}</strong>
             <small>
               {selectedTarget.notice
                 ?? `Preselects Lesson Notes for ${selectedTarget.gradeLabel} ${selectedTarget.area}, ${term} ${year}. Change the learning area in the generator.`}
@@ -175,8 +185,10 @@ export default function ExploreResources({
             </label>
           </div>
           <div className="explore-quick-actions">
-            <button type="button" className="explore-start-btn" onClick={() => start(selectedGradeId, "notes")}>
-              Start {selectedTarget.gradeLabel} {term} notes <ArrowRight size={15} aria-hidden="true" />
+            <button type="button" className="explore-start-btn" onClick={() => start(selectedGradeId, "notes", searchedArea ?? undefined)}>
+              {isFormClass
+                ? <>Open {selectedTarget.gradeLabel} KCSE past papers <ArrowRight size={15} aria-hidden="true" /></>
+                : <>Start {selectedTarget.gradeLabel} {term} notes <ArrowRight size={15} aria-hidden="true" /></>}
             </button>
             <button type="button" className="explore-share-btn" onClick={() => void copyShareLink()}>
               <Link2 size={14} aria-hidden="true" /> {copied ? "Link copied ✓" : "Copy link"}
