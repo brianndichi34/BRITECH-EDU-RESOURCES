@@ -161,7 +161,9 @@ export function exploreTargetFor(input: {
       categoryId: category.id, categoryLabel: category.label,
       view, docType: view === "examgenerator" ? "CATs & Exams" : null,
       level: "Senior School", grade: "Grade 12", area, term, year,
-      notice: `${entry.label} opens KCSE ${view === "examgenerator" ? "exam practice" : "past papers"} on BRITECH. The CBE document generator covers Grades 10-12.`,
+      notice: view === "examgenerator"
+        ? `${entry.label} opens KCSE exam practice on BRITECH, shown as Senior School Grade 12 in the Exam Generator. The CBE document generator covers Grades 10-12.`
+        : `${entry.label} opens KCSE past papers on BRITECH. The CBE document generator covers Grades 10-12.`,
     };
   }
 
@@ -228,11 +230,27 @@ export function serializeExploreParams(input: {
   return query ? `?${query}` : "";
 }
 
+/**
+ * Learning area a search query points at for a grade, e.g. searching
+ * "Grade 7 science" matches Integrated Science, so the card and the
+ * preselected area can show science instead of the default area.
+ */
+export function exploreMatchedArea(entry: ExploreGrade, query: string): string | null {
+  const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!tokens.length) return null;
+  const phrase = tokens.join(" ");
+  return entry.areas.find(area => area.toLowerCase().includes(phrase))
+    ?? entry.areas.find(area => tokens.some(token => token.length > 2 && area.toLowerCase().includes(token)))
+    ?? null;
+}
+
 /** WhatsApp-ready share text for a selected grade/term resource link. */
 export function exploreShareText(target: ExploreTarget, url: string): string {
-  const what = target.categoryId === "notes"
-    ? `${target.gradeLabel} ${target.term} ${target.year} CBE notes`
-    : `${target.gradeLabel} ${target.categoryLabel}`;
+  const what = target.gradeId.startsWith("form-")
+    ? `${target.gradeLabel} KCSE past papers and exam practice`
+    : target.categoryId === "notes"
+      ? `${target.gradeLabel} ${target.term} ${target.year} CBE notes`
+      : `${target.gradeLabel} ${target.categoryLabel}`;
   return `BRITECH EDU RESOURCES: start ${what} here — ${url}`;
 }
 
