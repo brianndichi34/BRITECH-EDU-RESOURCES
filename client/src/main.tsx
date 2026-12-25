@@ -83,5 +83,18 @@ createRoot(document.getElementById("root")!).render(
 
 // PWA: register service worker (installable app, offline shell; settings sync via account + localStorage)
 if ("serviceWorker" in navigator && import.meta.env.PROD) {
-  window.addEventListener("load", () => { navigator.serviceWorker.register("/sw.js").catch(() => {}); });
+  window.addEventListener("load", () => {
+    // Always check for a fresh app shell so installed-app users are not
+    // stuck on an old cached version after an update ships.
+    navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" })
+      .then(reg => reg.update().catch(() => {}))
+      .catch(() => {});
+    let reloading = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (reloading || sessionStorage.getItem("britech-sw-reloaded")) return;
+      reloading = true;
+      sessionStorage.setItem("britech-sw-reloaded", "1");
+      window.location.reload();
+    });
+  });
 }
