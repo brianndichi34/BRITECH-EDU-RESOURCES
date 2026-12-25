@@ -95,6 +95,7 @@ describe("Arena subject-list classification (Agriculture 2026 regression)", () =
       <p>Agriculture 2026 <a href="https://drive.google.com/uc?export=download&id=agric2026">Download</a></p>
       <p>Pre-Technical Studies 2026 <a href="https://drive.google.com/uc?export=download&id=pretech2026">Download</a></p>
       <p>KJSEA 2026 COMPREHENSIVE MARKING SCHEME <a href="https://drive.google.com/uc?export=download&id=scheme2026">Download</a></p>
+      <p>KJSEA 2026 KNEC REVISED EXAM TIMETABLE <a href="https://drive.google.com/uc?export=download&id=timetable2026">Download</a></p>
       </body></html>`;
     const links = extractPaperLinks(html, "https://arena.co.ke/full-kjsea-2026-knec-exam-papers-with-marking-schemes/",
       { levelKey: "KJSEA", area: "Agriculture & Nutrition", year: "2026" });
@@ -107,6 +108,7 @@ describe("Arena subject-list classification (Agriculture 2026 regression)", () =
     expect(scheme?.documentKind).toBe("marking-scheme");
     expect(scheme?.official).toBe(true);
     expect(scheme?.title).toContain("Comprehensive Marking Scheme");
+    expect(links.some(l => l.url.includes("timetable2026"))).toBe(false);
   });
   it("a 2025 filename uploaded in 2026 is never a 2026 paper", () => {
     const html = `<h2>KJSEA 2026 Agriculture</h2>

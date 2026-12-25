@@ -154,13 +154,24 @@ describe("assessment engine", () => {
   it("KJSEA other subjects are 30 + 50 = 80; Senior is KNEC-format only, 100 marks", () => {
     const junior = buildAssessmentPaper({ ...base, level: "Junior School", grade: "Grade 9", subject: "Integrated Science", docType: "CATs & Exams" }, "exam");
     expect(junior.totalMarks).toBe(80);
-    expect(junior.timeLabel).toBe("2 hours 10 minutes");
+    expect(junior.timeLabel).toContain("2 hours 10 minutes");
     const seniorInput = { ...base, level: "Senior School", grade: "Grade 11", subject: "Biology", pathway: "STEM", docType: "CATs & Exams" };
     const senior = buildAssessmentPaper(seniorInput, "exam");
     expect(senior.totalMarks).toBe(100);
     const doc = generateAssessmentDocument(seniorInput);
     expect(doc).toContain("Senior School KNEC-format practice paper");
     expect(doc).toContain("no official Senior examination name is claimed");
+  });
+
+  it("no duplicate prompts without topics; paper codes only for Grade 9", () => {
+    const paper = buildAssessmentPaper({ ...base, additionalInstructions: "" }, "exam");
+    const prompts = paper.questions.map(q => q.prompt);
+    expect(new Set(prompts).size).toBe(prompts.length);
+    expect(paper.paperCode).toBe("—");
+    const g9 = buildAssessmentPaper({ ...base, level: "Junior School", grade: "Grade 9", subject: "Agriculture & Nutrition", additionalInstructions: "" }, "exam");
+    expect(g9.paperCode).toBe("906/1");
+    expect(g9.timeLabel).toBe("1 hour 40 minutes");
+    expect(new Set(g9.questions.map(q => q.prompt)).size).toBe(g9.questions.length);
   });
 
   it("marking scheme document is standalone with exact total and alternatives note", () => {

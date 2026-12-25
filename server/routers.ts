@@ -9,7 +9,7 @@ import { generateQualityTeachingDocument } from "./_core/documentQuality";
 import { generateAutomaticScheme } from "./_core/automaticSchemeEngine";
 import { z } from "zod";
 import { attachMpesaTestCheckout, attachPurchaseCheckout, createDocumentPurchase, createMpesaTestTransaction, failMpesaTestInitiation, getMpesaTestTransaction, getPricingForDocument, getPurchaseStatus, getPurchaseEmailDetails, listMpesaTestTransactions, listPaymentSummary, listDocumentPrices, getSiteAppearance, saveSiteAppearance, getDashboardCardSettings, saveDashboardCardSettings, upsertDocumentPrice, getPurchaseEmailPreferences, savePurchaseEmailPreferences, getTeacherWalletDashboard, getUserSettings, saveUserSettings, resetUserSettings } from "./db";
-import { getDownloadContent, getMpesaConfigurationStatus, initiateTillStkPush, isMpesaConfigured } from "./_core/mpesa";
+import { getDownloadContent, getMpesaConfigurationStatus, initiateTillStkPush, isMpesaConfigured, queryStkPush } from "./_core/mpesa";
 import { createPdfBuffer, createPdfBufferWithPhotos, safePdfFileName, purchasedDocumentPdfOptions, verifiedReceiptMarkdown } from "./_core/pdf";
 import { deleteTeacherDocumentDraft, listAdminTeacherAccounts, listTeacherDocumentDrafts, saveTeacherDocumentDraft, listAdminMedia, saveAdminMedia } from "./db";
 import { storagePutPublic } from "./storage";
@@ -34,6 +34,7 @@ async function gatePreview(fullContent: string, opts: { user?: { id: number; rol
 
 
 type OfficialPreviewValue = { title: string; contentBase64: string; mimeType: "application/pdf"; preview: { isPreview: boolean; percent: number; shownPages: number; totalPages: number } };
+const mpesaReconcileAt = new Map<string, number>();
 const officialPreviewCache = new Map<string, { expires: number; value: OfficialPreviewValue }>();
 
 export const appRouter = router({
@@ -51,7 +52,9 @@ export const appRouter = router({
           opts.ctx.res.cookie(COOKIE_NAME, token, getSessionCookieOptions(opts.ctx.req));
         } catch { /* existing session still valid; renewal is best-effort */ }
       }
-      return opts.ctx.user;
+      const u = opts.ctx.user;
+      // Allowlist DTO only: never send password/reset hashes to the browser.
+      return u ? { id: u.id, name: u.name, email: u.email, phone: u.phone, role: u.role, mustChangePassword: u.mustChangePassword } : null;
     }),
     changePassword: protectedProcedure.input(z.object({
       currentPassword: z.string().min(1).max(128),
@@ -126,7 +129,7 @@ export const appRouter = router({
     features: adminProcedure.query(() => [...UPLOAD_FEATURES_50, ...KNEC_FEATURES_23]),
     settings: adminProcedure.query(() => getPreviewSettings()),
     updateSettings: adminProcedure.input(z.object({
-      previewPercent: z.number().min(10).max(100),
+      previewPercent: z.number().min(10).max(90),
       lockMessage: z.string().min(1).max(500),
       adminFullPreview: z.boolean(),
       defaultNotesMode: z.enum(["original", "modified"]),
@@ -452,13 +455,23 @@ export const appRouter = router({
     price: publicProcedure.input(z.object({ documentType: z.string().min(1).max(100) })).query(({ input }) => getPricingForDocument(input.documentType)),
     listPrices: adminProcedure.query(() => listDocumentPrices()),
     configuration: publicProcedure.query(() => getMpesaConfigurationStatus()),
-    initiate: protectedProcedure.input(z.object({ documentType: z.string().min(1).max(100), level: z.string().min(1).max(40), grade: z.string().min(1).max(20), pathway: z.string().max(50).optional(), subject: z.string().min(1).max(100), title: z.string().min(1).max(255), content: z.string().min(1), documentToken: z.string().max(200).optional(), phoneNumber: z.string().min(9).max(20) })).mutation(async ({ input, ctx }) => {
+    initiate: protectedProcedure.input(z.object({ documentType: z.string().min(1).max(100), level: z.string().min(1).max(40), grade: z.string().min(1).max(20), pathway: z.string().max(50).optional(), subject: z.string().min(1).max(100), title: z.string().min(1).max(255), content: z.string().min(1).max(400000), documentToken: z.string().max(200).optional(), phoneNumber: z.string().min(9).max(20) })).mutation(async ({ input, ctx }) => {
       if (!ctx.user.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ctx.user.email)) throw new Error("Add a valid email address to your teacher account before paying. Your receipt will be sent there.");
-      const configuredPrice = await getPricingForDocument(input.documentType);
-      if (!configuredPrice?.isActive) throw new Error("This document type is not currently available for purchase.");
       let fullContent = input.content;
-      if (input.documentToken) { const stored = await getGeneratedDocumentByToken(input.documentToken); if (stored?.content) fullContent = stored.content; }
-      const purchase = await createDocumentPurchase({ ...input, content: fullContent, userId: ctx.user?.id, amountKes: configuredPrice.amountKes });
+      let pricedType = input.documentType;
+      if (input.documentToken) {
+        const stored = await getGeneratedDocumentByToken(input.documentToken);
+        if (stored?.content) {
+          fullContent = stored.content;
+          // Price follows the stored document, not a client-chosen label.
+          if (stored.documentType) pricedType = String(stored.documentType);
+        }
+      }
+      // Official KNEC downloads must be priced as KNEC documents.
+      if (parseOfficialKnecSelection(fullContent) && !/knec|past paper|marking/i.test(pricedType)) pricedType = "KNEC Past Paper Practice";
+      const configuredPrice = await getPricingForDocument(pricedType);
+      if (!configuredPrice?.isActive) throw new Error("This document type is not currently available for purchase.");
+      const purchase = await createDocumentPurchase({ ...input, documentType: pricedType, content: fullContent, userId: ctx.user?.id, amountKes: configuredPrice.amountKes });
       try {
         const stk = await initiateTillStkPush({ purchaseId: purchase.purchaseId, amountKes: configuredPrice.amountKes, phoneNumber: input.phoneNumber });
         await attachPurchaseCheckout(purchase.purchaseId, stk.CheckoutRequestID!, stk.MerchantRequestID);
@@ -467,7 +480,24 @@ export const appRouter = router({
         throw new Error(error instanceof Error ? error.message : "Unable to start the M-Pesa payment.");
       }
     }),
-    status: publicProcedure.input(z.object({ purchaseId: z.number().int().positive(), checkoutRequestId: z.string().min(10).max(120) })).query(({ input }) => getPurchaseStatus(input.purchaseId, input.checkoutRequestId)),
+    status: publicProcedure.input(z.object({ purchaseId: z.number().int().positive(), checkoutRequestId: z.string().min(10).max(120) })).query(async ({ input }) => {
+      const current = await getPurchaseStatus(input.purchaseId, input.checkoutRequestId);
+      // Reconcile a pending purchase with Safaricom (throttled): covers a
+      // callback whose verification query lagged behind the payment.
+      if (current?.status === "pending") {
+        const last = mpesaReconcileAt.get(input.checkoutRequestId) ?? 0;
+        if (Date.now() - last > 15000) {
+          mpesaReconcileAt.set(input.checkoutRequestId, Date.now());
+          const verified = await queryStkPush(input.checkoutRequestId);
+          if (verified !== "pending") {
+            const { updatePurchaseFromCallback } = await import("./db");
+            await updatePurchaseFromCallback({ checkoutRequestId: input.checkoutRequestId, status: verified, receipt: verified === "success" ? "Verified by Safaricom" : undefined }).catch(() => undefined);
+            return getPurchaseStatus(input.purchaseId, input.checkoutRequestId);
+          }
+        }
+      }
+      return current;
+    }),
     downloadPdf: publicProcedure.input(z.object({
       purchaseId: z.number().int().positive(),
       checkoutRequestId: z.string().min(10).max(120),
