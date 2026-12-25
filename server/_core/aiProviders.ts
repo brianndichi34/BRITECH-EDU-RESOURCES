@@ -395,7 +395,7 @@ Include a short note for any cropped, blurred or unreadable portion. Do not repr
   for (const image of input.images) {
     parts.push({ inline_data: { mime_type: image.mimeType, data: image.data } });
   }
-  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${process.env.GEMINI_MODEL || "gemini-2.0-flash"}:generateContent?key=${encodeURIComponent(key)}`, {
+  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${process.env.GEMINI_MODEL || "gemini-3.8-flash"}:generateContent?key=${encodeURIComponent(key)}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     signal: AbortSignal.timeout(45000),

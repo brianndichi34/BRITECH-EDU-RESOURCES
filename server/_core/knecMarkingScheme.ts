@@ -46,8 +46,11 @@ export async function generateMarkingSchemeFromPaper(input: {
   const key = process.env.GEMINI_API_KEY?.trim();
   if (!key) throw new Error("Marking scheme generation needs the AI provider configured by the administrator.");
   if (input.pdf.length > 18 * 1024 * 1024) throw new Error("This paper file is too large to read for marking scheme generation.");
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${process.env.GEMINI_MODEL || "gemini-2.0-flash"}:generateContent?key=${encodeURIComponent(key)}`,
+  const models = [...new Set([process.env.GEMINI_MODEL, "gemini-3.8-flash", "gemini-2.5-flash"].filter(Boolean) as string[])];
+  let response: Response | null = null;
+  for (const model of models) {
+  response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -61,9 +64,11 @@ export async function generateMarkingSchemeFromPaper(input: {
       }),
     },
   );
-  if (!response.ok) {
-    const body = await response.text().catch(() => "");
-    throw new Error(`Marking scheme generation failed (HTTP ${response.status}). ${body.slice(0, 200)}`);
+  if (response.ok || response.status !== 404) break;
+  }
+  if (!response || !response.ok) {
+    const body = response ? await response.text().catch(() => "") : "";
+    throw new Error(`Marking scheme generation failed (HTTP ${response?.status ?? "no response"}). ${body.slice(0, 200)}`);
   }
   const result: any = await response.json();
   const text = result?.candidates?.[0]?.content?.parts?.map((part: any) => part.text || "").join("\n").trim();
