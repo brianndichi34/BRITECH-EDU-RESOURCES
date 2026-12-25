@@ -223,7 +223,7 @@ export const appRouter = router({
         for (const candidate of candidates.slice(0, 5)) {
           try {
             const part = await fetchOfficialPdf(candidate.url);
-            const head = ((await extractPdfText(part)) || part.toString("latin1")).slice(0, 200000);
+            const head = (await extractPdfText(part)).slice(0, 200000);
             if (/lasjet|mock examination|cluster exam|trial exam/i.test(head)) continue;
             // Text-layer papers must actually be this level+year: a 1995
             // compilation or mock series is never labelled official 2025.
