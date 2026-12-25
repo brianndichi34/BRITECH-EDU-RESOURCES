@@ -17,7 +17,7 @@ export interface FoundPaper {
 }
 export interface PastPaperSearchResult {
   query: { levelKey: PaperLevelKey; area: string; year: string; mode: "papers" | "answers" };
-  found: FoundPaper[]; markingSchemes: FoundPaper[]; primaryOfficial: FoundPaper | null;
+  found: FoundPaper[]; markingSchemes: FoundPaper[]; primaryOfficial: FoundPaper | null; primaryOfficials: FoundPaper[];
   searchedSources: Array<{ name: string; url: string; ok: boolean; links: number; error?: string }>;
   ai: { available: number; providers: string[]; ranked: boolean; note: string };
   note: string;
@@ -60,8 +60,8 @@ const ALIASES: Record<string, string[]> = {
   "Integrated Science": ["integrated science", "science", "905"],
   "Agriculture & Nutrition": ["agriculture", "nutrition", "906"],
   "Pre-Technical Studies": ["pre-technical", "pre technical", "pretechnical", "912"],
-  "Creative Arts & Sports": ["creative arts", "sports", "creative"],
-  "Social Studies": ["social studies", "social"],
+  "Creative Arts & Sports": ["creative arts", "sports", "creative", "605"],
+  "Social Studies": ["social studies", "social", "605"],
   "CRE": ["cre", "christian religious", "c.r.e"],
   "IRE": ["ire", "islamic religious", "i.r.e"],
   "Biology": ["biology"], "Chemistry": ["chemistry"], "Physics": ["physics"],
@@ -197,6 +197,10 @@ export function extractPaperLinks(html: string, pageUrl: string, q: { levelKey: 
   // Page-level official signal (collection heading) applies to its links,
   // whose own nearby label may only say "Marking Scheme".
   const pageOfficial = /official|knec[^<]{0,60}(?:assessment|exam|past) papers/i.test(stripTags(html.slice(0, 6000)));
+  // Collection page itself is for this level+year (e.g. "KCSE 2025 past
+  // papers" page): its subject download links may only say "Download".
+  const pageHead = `${stripTags(html.slice(0, 6000))} ${decodeURIComponent(pageUrl)}`.toLowerCase();
+  const pageYearLevel = pageHead.includes(q.year) && pageHead.includes(q.levelKey.toLowerCase());
   const anchorRe = /<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
   let m: RegExpExecArray | null;
   while ((m = anchorRe.exec(html))) {
@@ -221,13 +225,17 @@ export function extractPaperLinks(html: string, pageUrl: string, q: { levelKey: 
     // Timetable/instruction downloads sit next to marking-scheme headings on
     // collection pages and were mislabelled as marking schemes.
     if (/timetable|time table/i.test(`${before} ${anchorText}`)) continue;
+    // Nearest label says a different year (e.g. "Mathematics 2024" above a
+    // Download link): that is another year's paper, never relabel it.
+    const beforeYears = yearsIn(before);
+    if (beforeYears.length && !beforeYears.includes(q.year)) continue;
     const rawClassification = classifyPaperText(context);
     const classification = rawClassification === "other" && pageOfficial ? "official" : rawClassification;
     if (classification==="prediction") continue;
     let score = scoreMatch(context, q);
     const isDownload = /\.pdf($|\?)/i.test(href) || href.includes("drive.google.com");
     // Require year+area evidence in context, or a direct download under a matching heading
-    const hasYear = context.includes(q.year);
+    const hasYear = context.includes(q.year) || pageYearLevel;
     const aliases = ALIASES[q.area] ?? [q.area.toLowerCase()];
     const hasArea = aliases.some(a => context.toLowerCase().includes(a));
     // A year's COMPREHENSIVE marking scheme covers every learning area, so
@@ -237,7 +245,10 @@ export function extractPaperLinks(html: string, pageUrl: string, q: { levelKey: 
       /comprehensive marking scheme|marking schemes? for all|all (?:learning areas|subjects)[^<]{0,40}marking/i.test(`${before} ${anchorText}`);
     if (!comprehensiveMarking && !(hasYear && hasArea) && !(isDownload && hasArea && score >= 55)) continue;
     const embedUrl = embeddablePaperUrl(href);
-    const official = classification==="official" && !!embedUrl && hasYear && (hasArea || comprehensiveMarking);
+    const contextYears = yearsIn(before);
+    const wrongContextYear = contextYears.length > 0 && !contextYears.includes(q.year);
+    const official = classification==="official" && !!embedUrl && (hasArea || comprehensiveMarking) &&
+      (hasYear || (!wrongContextYear && score >= 80));
     const host = honestSourceName(pageUrl, href);
     const qualityScore = paperQualityScore(href, host);
     if (official) score += 80 + qualityScore;
@@ -294,8 +305,37 @@ async function searchPastPapersOnlineUncached(
   }));
   // 2) Engine: fetch allowlisted collection pages for this level and extract links
   const tab = PAPER_LEVEL_TABS.find(t => t.key === q.levelKey)!;
-  const sourceUrls = [...new Map(catalogue.filter(p => p.level === tab.level && p.sourceUrl && isAllowlisted(p.sourceUrl) && !p.sourceUrl.endsWith(".pdf"))
-    .map(p => [p.sourceUrl, p.sourceName])).entries()].slice(0, opts.maxSources ?? 16);
+  // Extra verified collection pages per level/year (2025/2026 coverage for
+  // KPSEA/KCSE/IRE where the catalogue has no source page yet).
+  const EXTRA_SOURCES: Record<string, Array<[string, string]>> = {
+    "KJSEA|2026": [["https://educationnewshub.co.ke/free-2026-kjsea-and-kpsea-knec-past-papers-downloads/", "educationnewshub.co.ke"]],
+    "KJSEA|2025": [
+      ["https://educationnewshub.co.ke/free-2026-kjsea-and-kpsea-knec-past-papers-downloads/", "educationnewshub.co.ke"],
+      ["https://competencebased.com/kjsea-2025-questions-and-answers-free-past-papers-with-marking-schemes-all-subjects/", "competencebased.com"],
+    ],
+    "KPSEA|2026": [
+      ["https://educationnewshub.co.ke/free-2026-kjsea-and-kpsea-knec-past-papers-downloads/", "educationnewshub.co.ke"],
+      ["https://kcserevision.com/2026-kpsea-past-papers-pdf-downloads/", "kcserevision.com"],
+      ["https://akiliguide.com/past-papers/kpsea/2026", "akiliguide.com"],
+    ],
+    "KPSEA|2025": [
+      ["https://www.revisekenya.com/2025-knec-kpsea-examination-questions/", "revisekenya.com"],
+      ["https://akiliguide.com/past-papers/kpsea/2025", "akiliguide.com"],
+      ["https://kcserevision.com/2025-kpsea-past-papers-marking-schemes/", "kcserevision.com"],
+    ],
+    "KCSE|2025": [
+      ["https://www.revisekenya.com/knec-kcse-past-papers-2025/", "revisekenya.com"],
+      ["https://www.revisekenya.com/kcse-past-papers-2025-with-marking-schemes-all-subjects/", "revisekenya.com"],
+      ["https://educationnewshub.co.ke/kcse-past-papers-with-marking-schemes-free-all-subjects-and-years/", "educationnewshub.co.ke"],
+    ],
+    "KCSE|2026": [
+      ["https://educationnewshub.co.ke/kcse-past-papers-with-marking-schemes-free-all-subjects-and-years/", "educationnewshub.co.ke"],
+      ["https://www.revisekenya.com/knec-kcse-past-papers-2025/", "revisekenya.com"],
+    ],
+  };
+  const extra = EXTRA_SOURCES[`${q.levelKey}|${q.year}`] ?? [];
+  const sourceUrls = [...new Map([...extra, ...catalogue.filter(p => p.level === tab.level && p.sourceUrl && isAllowlisted(p.sourceUrl) && !p.sourceUrl.endsWith(".pdf"))
+    .map(p => [p.sourceUrl, p.sourceName] as [string, string])]).entries()].slice(0, opts.maxSources ?? 16);
   const searchedSources: PastPaperSearchResult["searchedSources"] = [];
   const foundLinks: FoundPaper[] = [];
   await Promise.all(sourceUrls.map(async ([url, name]) => {
@@ -307,6 +347,16 @@ async function searchPastPapersOnlineUncached(
     } catch (e) {
       searchedSources.push({ name, url, ok: false, links: 0, error: e instanceof Error ? e.message : "fetch failed" });
     }
+  }));
+  // Second hop: subject collection pages (e.g. akiliguide KPSEA 2025
+  // Mathematics page) link to the actual PDF one level down.
+  const hopTargets = [...new Map(foundLinks.filter(f => !f.embedUrl && f.score >= 85 && isAllowlisted(f.url) && !f.url.endsWith(".pdf")).map(f => [f.url, f.sourceName])).entries()].slice(0, 6);
+  await Promise.all(hopTargets.map(async ([url, name]) => {
+    try {
+      const html = await fetchPage(url, fetchFn);
+      foundLinks.push(...extractPaperLinks(html, url, q));
+      searchedSources.push({ name: `${name} (subject page)`, url, ok: true, links: 0 });
+    } catch { /* first-hop results stand */ }
   }));
   // Dedupe by URL, keep highest score
   const byUrl = new Map<string, FoundPaper>();
@@ -341,9 +391,13 @@ async function searchPastPapersOnlineUncached(
   // BE a question paper. A paper is never presented as the scheme.
   found.sort((a,b)=>Number(b.official && b.documentKind===wantedKind)-Number(a.official && a.documentKind===wantedKind) || Number(b.documentKind===wantedKind)-Number(a.documentKind===wantedKind) || b.score-a.score);
   const primaryOfficial = found.find(f=>f.official && f.documentKind===wantedKind && f.embedUrl && f.verified!==false) ?? null;
+  // All papers for subjects with Paper 1/2/3: every distinct official
+  // embeddable document of the wanted kind is included in preview/download,
+  // even when the teacher selected only one paper number.
+  const primaryOfficials = found.filter(f=>f.official && f.documentKind===wantedKind && f.embedUrl && f.verified!==false).slice(0, 4);
   if (primaryOfficial) found = [primaryOfficial, ...found.filter(f=>f!==primaryOfficial && f.classification!=="sample" && f.classification!=="prediction" && f.classification!=="practice")];
   const markingSchemes = found.filter(f => f.documentKind === "marking-scheme" || f.documentKind === "collection");
-  return { query: { ...q, mode }, found, markingSchemes, primaryOfficial, searchedSources, ai,
+  return { query: { ...q, mode }, found, markingSchemes, primaryOfficial, primaryOfficials, searchedSources, ai,
     note: primaryOfficial ? `Official KNEC ${q.levelKey} ${q.year} ${q.area} ${mode === "answers" ? "marking scheme" : "question paper"} found at ${primaryOfficial.sourceName} — preview shows the official ${mode === "answers" ? "marking scheme" : "paper"} from page 1; clean copy preferred without source-watermark badge (blue-yellow diamond is not KNEC; official crest is circular lions/MITIHANI + QR where present).` : found.length ? `No embeddable official ${mode === "answers" ? "marking scheme" : "question paper"} verified yet for ${q.levelKey} ${q.year} ${q.area}; sources below, BRITECH practice is fallback only.` : `No official ${mode === "answers" ? "marking scheme" : "paper"} found online yet for ${q.levelKey} ${q.year} ${q.area} — BRITECH practice fallback below.` };
 }
 

@@ -120,6 +120,7 @@ export function sanitizeSearchForClient<T extends PastPaperSearchResult>(result:
     found: result.found.map(f => clean(f)),
     markingSchemes: result.markingSchemes.map(f => clean(f)),
     primaryOfficial: clean(result.primaryOfficial),
+    primaryOfficials: (result.primaryOfficials ?? []).map(f => clean(f)),
     searchedSources: result.searchedSources.map(s => ({ name: cleanSource(s.name), ok: s.ok, links: s.links })),
     note: result.primaryOfficial
       ? `Official KNEC ${result.query.levelKey} ${result.query.year} ${result.query.area} found — preview opens inside BRITECH from page 1; clean copy preferred without source-watermark badge (blue-yellow diamond is not KNEC; official crest is circular lions/MITIHANI + QR where present). No external download before payment.`
@@ -130,14 +131,23 @@ export function sanitizeSearchForClient<T extends PastPaperSearchResult>(result:
 /** Full official PDF(s) for paid download / email copy. Bundle adds the
  *  matching official marking scheme. Throws if no official paper verified. */
 export async function fetchOfficialKnecPdfs(sel: OfficialKnecSelection): Promise<Array<{ fileName: string; pdf: Buffer }>> {
-  const one = async (mode: "papers" | "answers") => {
+  const all = async (mode: "papers" | "answers") => {
     const result = await searchPastPapersOnline({ levelKey: sel.levelKey as any, area: sel.area, year: sel.year, mode });
-    if (!result.primaryOfficial) throw new Error(`No official KNEC ${mode === "answers" ? "marking scheme" : "paper"} verified yet for ${sel.levelKey} ${sel.year} ${sel.area}.`);
-    const pdf = await fetchOfficialPdf(result.primaryOfficial.url);
-    const name = officialKnecTitle({ ...sel, mode, bundle: false }).replace(/[^a-zA-Z0-9]+/g, "-") + ".pdf";
-    return { fileName: name, pdf };
+    const officials = result.primaryOfficials?.length ? result.primaryOfficials : result.primaryOfficial ? [result.primaryOfficial] : [];
+    if (!officials.length) throw new Error(`No official KNEC ${mode === "answers" ? "marking scheme" : "paper"} verified yet for ${sel.levelKey} ${sel.year} ${sel.area}.`);
+    // Paper 1/2/3 all included, even when only one was selected.
+    const files: Array<{ fileName: string; pdf: Buffer }> = [];
+    for (const [i, official] of officials.entries()) {
+      try {
+        const pdf = await fetchOfficialPdf(official.url);
+        if (files.some(f => Math.abs(f.pdf.length - pdf.length) < 2048)) continue;
+        const suffix = officials.length > 1 ? `-Paper-${i + 1}` : "";
+        files.push({ fileName: officialKnecTitle({ ...sel, mode, bundle: false }).replace(/[^a-zA-Z0-9]+/g, "-") + suffix + ".pdf", pdf });
+      } catch { if (!files.length && i === officials.length - 1) throw new Error("Official paper download could not be prepared. Retry shortly."); }
+    }
+    return files;
   };
-  const files = [await one(sel.mode)];
-  if (sel.bundle && sel.mode === "papers") { try { files.push(await one("answers")); } catch { /* paper still delivered */ } }
+  const files = await all(sel.mode);
+  if (sel.bundle && sel.mode === "papers") { try { files.push(...await all("answers")); } catch { /* paper still delivered */ } }
   return files;
 }
