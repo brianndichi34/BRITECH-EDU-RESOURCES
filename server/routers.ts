@@ -204,7 +204,7 @@ export const appRouter = router({
       // Cache prepared previews (30 min): a cold preview re-searches source
       // sites and downloads the scan, which took ~19s and looked broken on
       // phones. Admin-full and paid-gate previews are cached separately.
-      const cacheKey = `v2|${input.levelKey}|${input.area}|${input.year}|${input.mode}|${isAdmin ? "full" : settings.previewPercent}`;
+      const cacheKey = `v3|${input.levelKey}|${input.area}|${input.year}|${input.mode}|${isAdmin ? "full" : settings.previewPercent}`;
       const hit = officialPreviewCache.get(cacheKey);
       if (hit && hit.expires > Date.now()) return hit.value;
       // Deterministic search only here: AI ranking added seconds and the
