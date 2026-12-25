@@ -37,7 +37,19 @@ export const appRouter = router({
     // if you need to use socket.io, read and register route in server/_core/index.ts, all api should start with '/api/' so that the gateway can route correctly
   system: systemRouter,
   auth: router({
-    me: publicProcedure.query(opts => opts.ctx.user),
+    me: publicProcedure.query(async opts => {
+      // Sliding session: every visit with a valid login quietly renews the
+      // persistent cookie for another year, so teachers remain signed in
+      // until they explicitly log out (logout clears the cookie).
+      if (opts.ctx.user) {
+        try {
+          const { sdk } = await import("./_core/sdk");
+          const token = await sdk.createSessionToken(opts.ctx.user.openId, { name: opts.ctx.user.name ?? undefined });
+          opts.ctx.res.cookie(COOKIE_NAME, token, getSessionCookieOptions(opts.ctx.req));
+        } catch { /* existing session still valid; renewal is best-effort */ }
+      }
+      return opts.ctx.user;
+    }),
     changePassword: protectedProcedure.input(z.object({
       currentPassword: z.string().min(1).max(128),
       newPassword: z.string().min(8).max(128),
