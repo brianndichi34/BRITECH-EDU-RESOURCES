@@ -25,8 +25,8 @@ export default function OfficialKnecPreview({ levelKey, area, year, mode, title 
         if (cancelled) return;
         setPdfBytes(base64ToBytes(file.contentBase64));
         setInfo(file.preview.isPreview
-          ? `${file.preview.percent}% preview: pages 1–${file.preview.shownPages} of ${file.preview.totalPages} (${file.preview.shownPages} of ${file.preview.totalPages} pages), starting at the cover (page 1), inside BRITECH. Use Prev/Next and zoom. The full ${mode === "answers" ? "marking scheme" : "question paper"} unlocks in the Download tab after payment (admin free).`
-          : `Full official ${mode === "answers" ? "marking scheme" : "question paper"} preview inside BRITECH (admin), starting at the cover (page 1). Use Prev/Next and zoom.`);
+          ? `${file.preview.percent}% preview: pages 1–${file.preview.shownPages} of ${file.preview.totalPages} (${file.preview.shownPages} of ${file.preview.totalPages} pages), starting at page 1 of the official paper file, inside BRITECH. Use Prev/Next and zoom. The full ${mode === "answers" ? "marking scheme" : "question paper"} unlocks in the Download tab after payment (admin free).`
+          : `Full official ${mode === "answers" ? "marking scheme" : "question paper"} preview inside BRITECH (admin), starting at page 1 of the official paper file. Use Prev/Next and zoom.`);
       })
       .catch(e => { if (!cancelled) { setError(e instanceof Error ? e.message : "Official preview could not load."); setInfo(""); } });
     return () => { cancelled = true; };
