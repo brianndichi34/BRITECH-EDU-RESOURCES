@@ -18,3 +18,12 @@ describe("BRITECH marking scheme from official paper", () => {
     expect(raw).toContain("0.71 0.28 0.02 rg"); // marks orange
   });
 });
+
+import { splitQuestions } from "./_core/markingSchemeEngine";
+describe("permanent marking scheme engine", () => {
+  it("splits numbered questions with marks", () => {
+    const qs = splitQuestions("1. State two functions of the liver in the human body. (2 marks) 2. Calculate the area of a circle radius 7 cm. (3 marks)");
+    expect(qs.length).toBe(2);
+    expect(qs[0].marks).toBe(2);
+  });
+});

@@ -20,6 +20,7 @@ import { KNEC_PAPER_LEVELS, isValidPaperUrl, knecSharedPreviewKey, knecDetermini
 import { getKnecSharedPreview, storeKnecSharedPreview } from "./db";
 import { searchPastPapersOnline } from "./_core/pastPaperSearch";
 import { generateMarkingSchemeFromPaper } from "./_core/knecMarkingScheme";
+import { engineMarkingScheme } from "./_core/markingSchemeEngine";
 import { sanitizeSearchForClient, fetchOfficialPdf, fetchOfficialKnecPdfs, truncatePdfPages } from "./_core/officialPaperPreview";
 import { parseOfficialKnecSelection } from "../shared/knecPastPapers";
 import { detectNotesMetadata, rebrandUploadedNotes, modifyUploadedNotes, truncatePreview, contentQuality, UPLOAD_FEATURES_50, normalizePreviewSettings } from "../shared/uploadedNotes";
@@ -211,7 +212,21 @@ export const appRouter = router({
       const result = await searchPastPapersOnline(input, { useAi: false });
       const primary = result.primaryOfficial;
       if (!primary) throw new Error("No official KNEC paper verified yet for this selection.");
-      const pdf = await fetchOfficialPdf(primary.url);
+      // All papers (Paper 1/2/3) merged into one preview, even when only
+      // one paper number was selected.
+      const officials = result.primaryOfficials?.length ? result.primaryOfficials : [primary];
+      const pdfs: Buffer[] = [];
+      for (const official of officials) { try { const part = await fetchOfficialPdf(official.url); if (!pdfs.some(existing => Math.abs(existing.length - part.length) < 2048)) pdfs.push(part); } catch { /* keep others */ } }
+      if (!pdfs.length) throw new Error("Official preview pages could not be prepared safely. Retry shortly.");
+      let pdf = pdfs[0];
+      if (pdfs.length > 1) {
+        const { PDFDocument } = await import("pdf-lib");
+        const merged = await PDFDocument.create();
+        for (const part of pdfs) {
+          try { const doc = await PDFDocument.load(part, { ignoreEncryption: true }); (await merged.copyPages(doc, doc.getPageIndices())).forEach(page => merged.addPage(page)); } catch { /* skip unreadable part */ }
+        }
+        if (merged.getPageCount()) pdf = Buffer.from(await merged.save());
+      }
       let value;
       if (isAdmin) value = { title: primary.title, contentBase64: pdf.toString("base64"), mimeType: "application/pdf" as const, preview: { isPreview: false, percent: 100, shownPages: 0, totalPages: 0 } };
       else {
@@ -240,7 +255,12 @@ export const appRouter = router({
         const primary = result.primaryOfficial;
         if (!primary) throw new Error("No official KNEC question paper verified yet for this selection, so a marking scheme cannot be prepared from it.");
         const pdf = await fetchOfficialPdf(primary.url);
-        content = await generateMarkingSchemeFromPaper({ level: input.levelKey, area: input.area, year: input.year, pdf });
+        // Permanent engine automatically takes over if AI is not working.
+        try {
+          content = await generateMarkingSchemeFromPaper({ level: input.levelKey, area: input.area, year: input.year, pdf });
+        } catch {
+          content = await engineMarkingScheme({ level: input.levelKey, area: input.area, year: input.year, pdf });
+        }
         await storeKnecSharedPreview(cacheKey, content, 1);
       }
       const title = `BRITECH Marking Scheme — ${input.levelKey} ${input.year} ${input.area}`;
