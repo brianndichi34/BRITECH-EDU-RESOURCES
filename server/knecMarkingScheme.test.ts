@@ -1,0 +1,20 @@
+import { describe, expect, it } from "vitest";
+import { markingSchemePrompt } from "./_core/knecMarkingScheme";
+import { createPdfBuffer } from "./_core/pdf";
+
+describe("BRITECH marking scheme from official paper", () => {
+  it("prompt demands all answers, maths working and mark allocation", () => {
+    const p = markingSchemePrompt("KJSEA", "Mathematics", "2026");
+    expect(p).toContain("MORE acceptable answers");
+    expect(p).toContain("FULL step-by-step working");
+    expect(p).toContain("Marks awarded");
+    expect(p).toContain("not the official KNEC marking scheme");
+  });
+  it("PDF renders question/answer/marks colours", () => {
+    const pdf = createPdfBuffer({ variant: "exam", title: "BRITECH Marking Scheme", content: "# BRITECH MARKING SCHEME\n\n### QUESTION 1 (2 marks)\n\n**Q:** What is 2 + 2?\n\n✅ **ANSWER:** 4\n\n**All acceptable answers:** four\n\n**Working:** 2 + 2 = 4\n\n**Marks awarded:** 1 mark method, 1 mark answer." });
+    const raw = pdf.toString("latin1");
+    expect(raw.startsWith("%PDF")).toBe(true);
+    expect(raw).toContain("0.02 0.45 0.25 rg"); // answer green
+    expect(raw).toContain("0.71 0.28 0.02 rg"); // marks orange
+  });
+});

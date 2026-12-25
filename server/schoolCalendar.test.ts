@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calendarBreaksText, calendarSummary, schoolCalendarFor } from "../shared/schoolCalendar";
+import { calendarBreaksText, calendarSummary, publicHolidaysInTerm, schoolCalendarFor } from "../shared/schoolCalendar";
 
 describe("Kenya Ministry of Education school calendar", () => {
   it("2027 Term 1 differs for junior (14 weeks) and senior (13 weeks)", () => {
@@ -15,5 +15,9 @@ describe("Kenya Ministry of Education school calendar", () => {
     expect(schoolCalendarFor("Primary School", "Grade 4", "Term 2", 2026)).toMatchObject({ opens: "2026-04-27", closes: "2026-07-31", weeks: 14 });
     expect(schoolCalendarFor("Primary School", "Grade 4", "Term 3", 2026)?.halfTerm).toBeUndefined();
     expect(schoolCalendarFor("Primary School", "Grade 4", "Term 1", 2028)).toBeNull();
+    const t2 = schoolCalendarFor("Junior School", "Grade 7", "Term 2", 2027)!;
+    expect(publicHolidaysInTerm(t2).map(h => h.name)).toContain("Madaraka Day");
+    expect(calendarSummary(t2)).toContain("Public holidays in term");
+    expect(calendarBreaksText(t2)).not.toContain("Madaraka");
   });
 });

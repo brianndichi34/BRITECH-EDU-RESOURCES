@@ -19,6 +19,7 @@ import { listKnecPastPapers, listAdminKnecPapers, createKnecPaper, updateKnecPap
 import { KNEC_PAPER_LEVELS, isValidPaperUrl, knecSharedPreviewKey, knecDeterministicSeed, KNEC_FEATURES_23, enforceKnecYear, knecPaperTitle } from "../shared/knecPastPapers";
 import { getKnecSharedPreview, storeKnecSharedPreview } from "./db";
 import { searchPastPapersOnline } from "./_core/pastPaperSearch";
+import { generateMarkingSchemeFromPaper } from "./_core/knecMarkingScheme";
 import { sanitizeSearchForClient, fetchOfficialPdf, fetchOfficialKnecPdfs, truncatePdfPages } from "./_core/officialPaperPreview";
 import { parseOfficialKnecSelection } from "../shared/knecPastPapers";
 import { detectNotesMetadata, rebrandUploadedNotes, modifyUploadedNotes, truncatePreview, contentQuality, UPLOAD_FEATURES_50, normalizePreviewSettings } from "../shared/uploadedNotes";
@@ -222,6 +223,29 @@ export const appRouter = router({
       if (officialPreviewCache.size > 24) officialPreviewCache.clear();
       officialPreviewCache.set(cacheKey, { expires: Date.now() + 30 * 60 * 1000, value });
       return value;
+    }),
+    // BRITECH marking scheme generated from the official question paper:
+    // question (blue), answer (green), all acceptable answers, full maths
+    // working, marks awarded. Preview gated; full PDF after payment/admin.
+    generatedMarkingScheme: publicProcedure.input(z.object({
+      levelKey: z.enum(["KJSEA", "KPSEA", "KCPE", "KCSE"]),
+      area: z.string().trim().min(2).max(80),
+      year: z.string().trim().regex(/^\d{4}$/),
+    })).mutation(async ({ input, ctx }) => {
+      const cacheKey = `britech-marking-scheme|${input.levelKey}|${input.area}|${input.year}`;
+      const cached = await getKnecSharedPreview(cacheKey);
+      let content = cached?.content ?? "";
+      if (!content) {
+        const result = await searchPastPapersOnline({ ...input, mode: "papers" }, { useAi: false });
+        const primary = result.primaryOfficial;
+        if (!primary) throw new Error("No official KNEC question paper verified yet for this selection, so a marking scheme cannot be prepared from it.");
+        const pdf = await fetchOfficialPdf(primary.url);
+        content = await generateMarkingSchemeFromPaper({ level: input.levelKey, area: input.area, year: input.year, pdf });
+        await storeKnecSharedPreview(cacheKey, content, 1);
+      }
+      const title = `BRITECH Marking Scheme — ${input.levelKey} ${input.year} ${input.area}`;
+      const gated = await gatePreview(content, { user: ctx.user, documentType: "Marking Schemes", grade: input.levelKey, subject: input.area, title });
+      return { title, content: gated.content, preview: gated.preview, documentToken: gated.documentToken };
     }),
     adminList: adminProcedure.query(() => listAdminKnecPapers()),
     addLink: adminProcedure.input(z.object({
