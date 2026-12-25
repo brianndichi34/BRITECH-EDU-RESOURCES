@@ -12,10 +12,11 @@
  * inventing questions or answers. Teachers verify final answer values
  * against the paper — the engine never fabricates an official answer key.
  */
+// Static import so Vercel file tracing includes pdfjs in the function.
+import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 export async function extractPdfText(pdf: Buffer): Promise<string> {
   try {
-    const pdfjs: any = await import("pdfjs-dist/legacy/build/pdf.mjs");
-    const doc = await pdfjs.getDocument({ data: new Uint8Array(pdf), useSystemFonts: true }).promise;
+    const doc = await (pdfjs as any).getDocument({ data: new Uint8Array(pdf), useSystemFonts: true }).promise;
     const pages: string[] = [];
     for (let i = 1; i <= Math.min(doc.numPages, 30); i++) {
       const page = await doc.getPage(i);
