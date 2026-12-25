@@ -151,13 +151,19 @@ export function textbookReference(context: LessonContext): string {
 }
 
 export type LevelProfile = {
-  band: "Pre-Primary" | "Lower Primary" | "Upper Primary" | "Junior School" | "Senior School";
+  band: "Early Years" | "Pre-Primary" | "Lower Primary" | "Upper Primary" | "Junior School" | "Senior School";
   organisation: string;
   languageNote: string;
 };
 
 export function levelProfile(level: string, grade: string, pathway?: string): LevelProfile {
   const g = grade.trim().toUpperCase();
+  if (g === "PLAYGROUP")
+    return {
+      band: "Early Years",
+      organisation: "Play-based, teacher-guided activity areas with very short activity bursts, songs, movement, routines and concrete materials. Keep instructions to one step at a time and follow the centre's own programme.",
+      languageNote: "Use the language of the catchment area / familiar language alongside simple English and Kiswahili vocabulary.",
+    };
   if (g === "PP1" || g === "PP2" || /pre-primary/i.test(level))
     return {
       band: "Pre-Primary",
@@ -808,6 +814,7 @@ type NotesFigureState = {
  * safety — adapted by learning area. */
 export function notesLevelLabel(level: string, grade: string): string {
   const g = grade.trim().toUpperCase();
+  if (g === "PLAYGROUP") return "EARLY YEARS";
   if (g === "PP1" || g === "PP2" || /pre-primary/i.test(level)) return "PRE-PRIMARY";
   const n = Number(g.match(/(\d{1,2})/)?.[1] ?? NaN);
   if (n >= 1 && n <= 6) return "PRIMARY";
