@@ -10,13 +10,22 @@ describe("official KNEC preview proxy (no Drive download leak)", () => {
     expect(driveFileId("https://drive.google.com/file/d/ABC123/view")).toBe("ABC123");
     expect(officialFetchUrl("https://drive.google.com/file/d/ABC123/view")).toContain("uc?export=download&id=ABC123");
   });
-  it("preview is limited to 75% of pages, same byte length", () => {
+  it("preview is limited to 75% of pages", async () => {
     const pdf = syntheticPdf(16);
-    const limited = truncatePdfPages(pdf, 75)!;
+    const limited = (await truncatePdfPages(pdf, 75))!;
     expect(limited.totalPages).toBe(16); expect(limited.shownPages).toBe(12);
-    expect(limited.pdf.length).toBe(pdf.length);
-    expect(limited.pdf.toString("latin1")).toContain("/Count 12");
-    expect(truncatePdfPages(Buffer.from("%PDF-1.4 compressed"), 75)).toBeNull();
+    expect(await truncatePdfPages(Buffer.from("%PDF-1.4 compressed"), 75)).toBeNull();
+  });
+  it("compressed object-stream PDFs preview too (2026 KJSEA Mathematics scan)", async () => {
+    const { PDFDocument } = await import("pdf-lib");
+    const doc = await PDFDocument.create();
+    for (let i = 0; i < 16; i++) doc.addPage([595, 842]);
+    const compressed = Buffer.from(await doc.save({ useObjectStreams: true }));
+    expect(compressed.toString("latin1")).not.toContain("/Type /Pages");
+    const limited = (await truncatePdfPages(compressed, 75))!;
+    expect(limited.totalPages).toBe(16); expect(limited.shownPages).toBe(12);
+    const reopened = await PDFDocument.load(limited.pdf);
+    expect(reopened.getPageCount()).toBe(12);
   });
   it("search result sent to browser has no external URLs", () => {
     const result: any = { query:{levelKey:"KJSEA",area:"Mathematics",year:"2025",mode:"papers"},

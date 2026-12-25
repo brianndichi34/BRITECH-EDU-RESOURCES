@@ -85,6 +85,34 @@ describe("past paper online search", () => {
   });
 });
 
+describe("Arena subject-list classification (Agriculture 2026 regression)", () => {
+  it("subject far below the official-papers heading is a question paper, not unknown", () => {
+    const subjects = ["Mathematics", "English Language", "English (Composition & Literature)", "Kiswahili Lugha",
+      "Kiswahili (Insha na Fasihi)", "Integrated Science"];
+    const list = subjects.map((s, i) =>
+      `<p>${s} 2026 <a href="https://drive.google.com/uc?export=download&id=subj${i}">Download</a></p>`).join("");
+    const html = `<html><body><h2>KNEC GRADE 9 OFFICIAL KJSEA 2026 ASSESSMENT PAPERS WITH ANSWERS</h2>${list}
+      <p>Agriculture 2026 <a href="https://drive.google.com/uc?export=download&id=agric2026">Download</a></p>
+      <p>Pre-Technical Studies 2026 <a href="https://drive.google.com/uc?export=download&id=pretech2026">Download</a></p>
+      <p>KJSEA 2026 COMPREHENSIVE MARKING SCHEME <a href="https://drive.google.com/uc?export=download&id=scheme2026">Download</a></p>
+      </body></html>`;
+    const links = extractPaperLinks(html, "https://arena.co.ke/full-kjsea-2026-knec-exam-papers-with-marking-schemes/",
+      { levelKey: "KJSEA", area: "Agriculture & Nutrition", year: "2026" });
+    const agric = links.find(l => l.url.includes("agric2026"));
+    expect(agric).toBeTruthy();
+    expect(agric!.official).toBe(true);
+    expect(agric!.documentKind).toBe("question-paper");
+    expect(links.some(l => l.url.includes("scheme2026") && l.documentKind === "question-paper")).toBe(false);
+  });
+  it("a 2025 filename uploaded in 2026 is never a 2026 paper", () => {
+    const html = `<h2>KJSEA 2026 Agriculture</h2>
+      <a href="https://competencebased.com/wp-content/uploads/2026/07/2025-agriculture-and-nutrition-kjsea-past-paper-marking-scheme.pdf">Agriculture 2026 Download</a>
+      <a href="https://competencebased.com/wp-content/uploads/2026/07/2026-agriculture-kjsea-past-paper.pdf">Agriculture 2026 Download</a>`;
+    const links = extractPaperLinks(html, "https://competencebased.com/kjsea/", { levelKey: "KJSEA", area: "Agriculture & Nutrition", year: "2026" });
+    expect(links.map(l => l.url)).toEqual(["https://competencebased.com/wp-content/uploads/2026/07/2026-agriculture-kjsea-past-paper.pdf"]);
+  });
+});
+
 describe("year mismatch penalty", () => {
   it("2026 file ranks far below 2025 for a 2025 request and is dropped from links", async () => {
     const { yearMismatchPenalty } = await import("./_core/pastPaperSearch");
