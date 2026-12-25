@@ -75,3 +75,43 @@ export async function generateMarkingSchemeFromPaper(input: {
   if (!text || text.length < 500) throw new Error("The marking scheme could not be prepared from this paper. Retry, or choose another year/learning area.");
   return text;
 }
+
+export interface PaperIdentity { level: string; area: string; year: string; code: string }
+export function identityMatches(id: PaperIdentity, level: string, area: string, year: string): boolean {
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (norm(id.level) && !norm(id.level).includes(norm(level))) return false;
+  if (id.year && id.year !== year) return false;
+  const wanted = norm(area.replace(/&.*/, ""));
+  const got = norm(id.area);
+  if (got && wanted && !got.includes(wanted.slice(0, 6)) && !wanted.includes(got.slice(0, 6))) {
+    const aliases: Record<string, string[]> = { mathematics: ["maths", "math"], agriculture: ["agricultureandnutrition"], cre: ["christianreligiouseducation"], ire: ["islamicreligiouseducation"] };
+    if (!(aliases[wanted] ?? []).some(a => got.includes(a))) return false;
+  }
+  return true;
+}
+/** Read the cover page with AI and report what paper this actually is.
+ *  Sources mislabel files (e.g. KJSEA-MATH-2026.pdf containing KPSEA
+ *  English); filename/context are never trusted alone again. */
+export async function verifyPaperIdentity(pdf: Buffer): Promise<PaperIdentity> {
+  const key = process.env.GEMINI_API_KEY?.trim();
+  if (!key) throw new Error("Identity verification AI not configured");
+  const models = [...new Set([process.env.GEMINI_MODEL, "gemini-3.8-flash", "gemini-2.5-flash"].filter(Boolean) as string[])];
+  let response: Response | null = null;
+  for (const model of models) {
+    response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(60000),
+      body: JSON.stringify({ contents: [{ role: "user", parts: [
+        { text: 'Read the cover/first pages of this exam paper PDF. Reply ONLY with JSON: {"level":"KJSEA or KPSEA or KCSE or KCPE or other","area":"learning area as printed","year":"4-digit year as printed or empty","code":"paper code as printed or empty"}' },
+        { inline_data: { mime_type: "application/pdf", data: pdf.toString("base64") } },
+      ] }], generationConfig: { temperature: 0, maxOutputTokens: 200 } }),
+    });
+    if (response.ok || response.status !== 404) break;
+  }
+  if (!response?.ok) throw new Error(`Identity verification failed (HTTP ${response?.status ?? "none"})`);
+  const result: any = await response.json();
+  const text = result?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || "").join(" ") ?? "";
+  const m = text.match(/\{[\s\S]*\}/);
+  if (!m) throw new Error("Identity verification unreadable");
+  const parsed = JSON.parse(m[0]);
+  return { level: String(parsed.level ?? ""), area: String(parsed.area ?? ""), year: String(parsed.year ?? ""), code: String(parsed.code ?? "") };
+}
