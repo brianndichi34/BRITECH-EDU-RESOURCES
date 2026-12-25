@@ -27,3 +27,11 @@ describe("permanent marking scheme engine", () => {
     expect(qs[0].marks).toBe(2);
   });
 });
+import { identityMatches } from "./_core/knecMarkingScheme";
+describe("paper identity gate", () => {
+  it("rejects KPSEA English labelled KJSEA Mathematics", () => {
+    expect(identityMatches({level:"KPSEA",area:"English",year:"2026",code:"601"}, "KJSEA", "Mathematics", "2026")).toBe(false);
+    expect(identityMatches({level:"KJSEA",area:"Mathematics",year:"2026",code:"902"}, "KJSEA", "Mathematics", "2026")).toBe(true);
+    expect(identityMatches({level:"KJSEA",area:"Agriculture and Nutrition",year:"2026",code:""}, "KJSEA", "Agriculture", "2026")).toBe(true);
+  });
+});

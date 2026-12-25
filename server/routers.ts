@@ -19,7 +19,8 @@ import { listKnecPastPapers, listAdminKnecPapers, createKnecPaper, updateKnecPap
 import { KNEC_PAPER_LEVELS, isValidPaperUrl, knecSharedPreviewKey, knecDeterministicSeed, KNEC_FEATURES_23, enforceKnecYear, knecPaperTitle } from "../shared/knecPastPapers";
 import { getKnecSharedPreview, storeKnecSharedPreview } from "./db";
 import { searchPastPapersOnline } from "./_core/pastPaperSearch";
-import { generateMarkingSchemeFromPaper } from "./_core/knecMarkingScheme";
+import { generateMarkingSchemeFromPaper, verifyPaperIdentity, identityMatches } from "./_core/knecMarkingScheme";
+import { createHash } from "node:crypto";
 import { engineMarkingScheme, extractPdfText } from "./_core/markingSchemeEngine";
 import { sanitizeSearchForClient, fetchOfficialPdf, fetchOfficialKnecPdfs, truncatePdfPages } from "./_core/officialPaperPreview";
 import { parseOfficialKnecSelection } from "../shared/knecPastPapers";
@@ -204,7 +205,7 @@ export const appRouter = router({
       // Cache prepared previews (30 min): a cold preview re-searches source
       // sites and downloads the scan, which took ~19s and looked broken on
       // phones. Admin-full and paid-gate previews are cached separately.
-      const cacheKey = `v6|${input.levelKey}|${input.area}|${input.year}|${input.mode}|${isAdmin ? "full" : settings.previewPercent}`;
+      const cacheKey = `v7|${input.levelKey}|${input.area}|${input.year}|${input.mode}|${isAdmin ? "full" : settings.previewPercent}`;
       const hit = officialPreviewCache.get(cacheKey);
       if (hit && hit.expires > Date.now()) return hit.value;
       // Deterministic search only here: AI ranking added seconds and the
@@ -232,6 +233,23 @@ export const appRouter = router({
               const headYears = [...head.matchAll(/\b(20\d{2}|19\d{2})\b/g)].map(m => m[1]);
               if (headYears.length && !headYears.includes(input.year)) continue;
               if (!new RegExp(input.levelKey, "i").test(head) && !/kenya national examinations council|kenya certificate|junior school education assessment|primary school education assessment/i.test(head)) continue;
+            }
+            // Identity gate: filename/context are never trusted. Text layer
+            // must name this level+area, otherwise AI reads the cover and
+            // a mismatch (e.g. KPSEA English labelled KJSEA Mathematics)
+            // rejects the candidate permanently for this selection.
+            const headNorm = head.toLowerCase();
+            const textVerified = headNorm.includes(input.levelKey.toLowerCase()) && headNorm.includes(input.area.toLowerCase().replace(/ &.*/, ""));
+            if (!textVerified) {
+              const hash = createHash("sha256").update(part).digest("hex").slice(0, 32);
+              const idKey = `paper-identity|${hash}`;
+              let identityJson = await getKnecSharedPreview(idKey).catch(() => null);
+              if (!identityJson) {
+                const identity = await verifyPaperIdentity(part);
+                identityJson = JSON.stringify(identity);
+                await storeKnecSharedPreview(idKey, identityJson, 1).catch(() => undefined);
+              }
+              if (!identityMatches(JSON.parse(identityJson), input.levelKey, input.area, input.year)) continue;
             }
             if (!pdfs.some(existing => Math.abs(existing.length - part.length) < 2048)) pdfs.push(part);
             break;
