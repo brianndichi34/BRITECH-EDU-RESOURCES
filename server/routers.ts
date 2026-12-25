@@ -3,7 +3,7 @@ import { extractTextbookContents } from "./_core/aiProviders";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
-import { clearDiagnostics, listDiagnostics } from "./_core/diagnostics";
+import { clearDiagnostics, listDiagnostics, recordDiagnostic } from "./_core/diagnostics";
 import { generateTeachingDocument, getAIProviderStatus } from "./_core/aiProviders";
 import { generateQualityTeachingDocument } from "./_core/documentQuality";
 import { generateAutomaticScheme } from "./_core/automaticSchemeEngine";
@@ -247,7 +247,7 @@ export const appRouter = router({
       area: z.string().trim().min(2).max(80),
       year: z.string().trim().regex(/^\d{4}$/),
     })).mutation(async ({ input, ctx }) => {
-      const cacheKey = `britech-marking-scheme|${input.levelKey}|${input.area}|${input.year}`;
+      const cacheKey = `britech-marking-scheme-v2|${input.levelKey}|${input.area}|${input.year}`;
       const cached = await getKnecSharedPreview(cacheKey);
       let content = cached?.content ?? "";
       if (!content) {
@@ -256,12 +256,17 @@ export const appRouter = router({
         if (!primary) throw new Error("No official KNEC question paper verified yet for this selection, so a marking scheme cannot be prepared from it.");
         const pdf = await fetchOfficialPdf(primary.url);
         // Permanent engine automatically takes over if AI is not working.
+        let aiOk = false;
         try {
           content = await generateMarkingSchemeFromPaper({ level: input.levelKey, area: input.area, year: input.year, pdf });
-        } catch {
+          aiOk = true;
+        } catch (e) {
+          recordDiagnostic({ level: "warning", category: "ai", event: "marking-scheme-ai-failed", message: e instanceof Error ? e.message : "AI marking scheme failed; permanent engine took over" });
           content = await engineMarkingScheme({ level: input.levelKey, area: input.area, year: input.year, pdf });
         }
-        await storeKnecSharedPreview(cacheKey, content, 1);
+        // Only cache AI schemes; engine fallback regenerates so a later
+        // AI recovery automatically replaces it.
+        if (aiOk) await storeKnecSharedPreview(cacheKey, content, 1);
       }
       const title = `BRITECH Marking Scheme — ${input.levelKey} ${input.year} ${input.area}`;
       const gated = await gatePreview(content, { user: ctx.user, documentType: "Marking Schemes", grade: input.levelKey, subject: input.area, title });
