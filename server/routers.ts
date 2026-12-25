@@ -204,7 +204,7 @@ export const appRouter = router({
       // Cache prepared previews (30 min): a cold preview re-searches source
       // sites and downloads the scan, which took ~19s and looked broken on
       // phones. Admin-full and paid-gate previews are cached separately.
-      const cacheKey = `v5|${input.levelKey}|${input.area}|${input.year}|${input.mode}|${isAdmin ? "full" : settings.previewPercent}`;
+      const cacheKey = `v6|${input.levelKey}|${input.area}|${input.year}|${input.mode}|${isAdmin ? "full" : settings.previewPercent}`;
       const hit = officialPreviewCache.get(cacheKey);
       if (hit && hit.expires > Date.now()) return hit.value;
       // Deterministic search only here: AI ranking added seconds and the
@@ -252,6 +252,7 @@ export const appRouter = router({
       if (isAdmin) value = { title: primary.title, contentBase64: pdf.toString("base64"), mimeType: "application/pdf" as const, preview: { isPreview: false, percent: 100, shownPages: 0, totalPages: 0 } };
       else {
         const limited = await truncatePdfPages(pdf, settings.previewPercent);
+        if (limited && limited.totalPages > 45) throw new Error("No official KNEC paper verified yet for this selection.");
         if (!limited) throw new Error("Official preview pages could not be prepared safely. Retry, or choose another year/learning area.");
         value = { title: primary.title, contentBase64: limited.pdf.toString("base64"), mimeType: "application/pdf" as const,
           preview: { isPreview: limited.shownPages < limited.totalPages, percent: limited.totalPages ? Math.round(limited.shownPages / limited.totalPages * 100) : settings.previewPercent, shownPages: limited.shownPages, totalPages: limited.totalPages } };
