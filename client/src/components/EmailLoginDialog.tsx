@@ -22,6 +22,15 @@ export function EmailLoginDialog({ open, onClose, defaultRole = "user" }: { open
   const [googleEnabled, setGoogleEnabled] = useState<boolean | null>(null);
   useEffect(() => {
     if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !mustChangePassword) onClose(); };
+    window.addEventListener("keydown", onKey);
+    const focusTimer = window.setTimeout(() => document.getElementById("britech-auth-email")?.focus(), 60);
+    return () => { document.body.style.overflow = prevOverflow; window.removeEventListener("keydown", onKey); window.clearTimeout(focusTimer); };
+  }, [open, mustChangePassword, onClose]);
+  useEffect(() => {
+    if (!open) return;
     let cancelled = false;
     fetch("/api/auth/google/config")
       .then(response => response.ok ? response.json() : { enabled: false })
@@ -53,7 +62,7 @@ export function EmailLoginDialog({ open, onClose, defaultRole = "user" }: { open
       const response = await fetch("/api/auth/request-temporary-password", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, role }) });
       const body = await readResponse(response);
       if (!response.ok) throw new Error(body.error || "Unable to send the temporary password.");
-      setMessage("Temporary password sent. Check your email; it expires in 15 minutes.");
+      setMessage(body.resetCodeSent ? "This account already has a password, so we sent a password reset code instead. Check your email; it expires in 30 minutes, or sign in with your password." : "Temporary password sent. Check your email; it expires in 15 minutes.");
     } catch (error) { setMessage(error instanceof Error ? error.message : "Unable to send the temporary password."); }
     finally { setBusy(false); }
   };

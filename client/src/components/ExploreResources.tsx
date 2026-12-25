@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, BookOpen, Check, ClipboardCheck, GraduationCap, Link2, Search, Sparkles, Table2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { academicYearOptions } from "@shared/workspaceGuards";
@@ -41,8 +41,13 @@ export default function ExploreResources({
   );
   const [year, setYear] = useState<string>(EXPLORE_QUICK_START_YEAR);
   const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
 
   const visibleGrades = useMemo(() => filterExploreGrades(query), [query]);
+  useEffect(() => {
+    if (query && visibleGrades.length && !visibleGrades.some(g => g.id === selectedGradeId))
+      setSelectedGradeId(visibleGrades[0].id);
+  }, [query, visibleGrades, selectedGradeId]);
   const visibleIds = useMemo(() => new Set(visibleGrades.map(item => item.id)), [visibleGrades]);
   const selectedEntry = exploreGradeById(selectedGradeId);
   const searchedArea = selectedEntry ? exploreMatchedArea(selectedEntry, query) : null;
@@ -66,7 +71,7 @@ export default function ExploreResources({
       await navigator.clipboard.writeText(shareUrl);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2500);
-    } catch { setCopied(false); }
+    } catch { setCopied(false); setCopyFailed(true); window.setTimeout(() => setCopyFailed(false), 6000); }
   };
 
   const start = (gradeId: string, categoryId: string, area?: string) => {
@@ -110,7 +115,7 @@ export default function ExploreResources({
               aria-label={`${category.label} for the selected grade: ${category.description}`}
             >
               <Icon size={16} aria-hidden="true" />
-              <span><strong>{category.label}</strong><small>{category.description}</small></span>
+              <span><strong>{category.label}</strong><small>{selectedEntry ? `For ${selectedEntry.label} · ` : ""}{category.description}</small></span>
             </button>
           );
         })}
@@ -191,7 +196,7 @@ export default function ExploreResources({
                 : <>Start {selectedTarget.gradeLabel} {term} notes <ArrowRight size={15} aria-hidden="true" /></>}
             </button>
             <button type="button" className="explore-share-btn" onClick={() => void copyShareLink()}>
-              <Link2 size={14} aria-hidden="true" /> {copied ? "Link copied ✓" : "Copy link"}
+              <Link2 size={14} aria-hidden="true" /> {copied ? "Link copied ✓" : copyFailed ? "Copy failed — use WhatsApp share" : "Copy link"}
             </button>
             <a
               className="explore-share-btn"

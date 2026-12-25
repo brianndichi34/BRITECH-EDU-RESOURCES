@@ -76,7 +76,9 @@ export default function PdfCanvasPreview({ bytes, title, onError }: {
   // Track container width so fit-width works on phones / rotation
   useEffect(() => {
     const el = scrollRef.current; if (!el) return;
-    const update = () => setContainerWidth(el.clientWidth);
+    let timer = 0;
+    const update = () => { window.clearTimeout(timer); timer = window.setTimeout(() => setContainerWidth(el.clientWidth), 120); };
+    setContainerWidth(el.clientWidth);
     update();
     const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null;
     ro?.observe(el);
@@ -96,7 +98,10 @@ export default function PdfCanvasPreview({ bytes, title, onError }: {
         if (cancelled) return;
         const base = pdfPage.getViewport({ scale: 1 });
         const fitScale = Math.max(containerWidth - 16, 200) / base.width;
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        // Cap canvas pixels so zooming on low-end phones cannot OOM.
+        let dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const estW = base.width * fitScale * zoom * dpr, estH = base.height * fitScale * zoom * dpr;
+        if (estW * estH > 4_000_000) dpr *= Math.sqrt(4_000_000 / (estW * estH));
         const viewport = pdfPage.getViewport({ scale: fitScale * zoom * dpr });
         canvas.width = Math.floor(viewport.width);
         canvas.height = Math.floor(viewport.height);
@@ -111,7 +116,8 @@ export default function PdfCanvasPreview({ bytes, title, onError }: {
         await task.promise;
         if (!cancelled) setRendering(false);
       } catch (e: any) {
-        if (cancelled || e?.name === "RenderingCancelledException") return;
+        if (e?.name === "RenderingCancelledException") { if (!cancelled) setRendering(false); return; }
+        if (cancelled) return;
         const msg = e instanceof Error ? e.message : "Page could not be rendered.";
         setFailed(msg); setRendering(false); onErrorRef.current?.(msg);
       }
