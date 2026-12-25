@@ -13,7 +13,7 @@ export interface FoundPaper {
   /** Official KNEC paper: exact level+area+year, direct PDF/Drive, not sample/prediction/practice. */
   official: boolean; officialLabel?: string; verified?: boolean; qualityScore?: number; fileSizeBytes?: number; classification: "official" | "sample" | "prediction" | "practice" | "collection" | "other";
   /** What the linked PDF actually is — must match the link, never the mode. */
-  documentKind: "question-paper" | "marking-scheme" | "collection" | "unknown";
+  documentKind: "question-paper" | "marking-scheme" | "collection" | "unknown"; paperNo?: string;
 }
 export interface PastPaperSearchResult {
   query: { levelKey: PaperLevelKey; area: string; year: string; mode: "papers" | "answers" };
@@ -89,7 +89,7 @@ export function classifyPaperText(text: string): FoundPaper["classification"] {
   const t=text.toLowerCase();
   if (/prediction|predicted|leak|most likely/.test(t)) return "prediction";
   if (/sample paper|sample assessment|specimen/.test(t)) return "sample";
-  if (/practice paper|revision paper|mock|generated practice|quiz/.test(t)) return "practice";
+  if (/practice paper|revision paper|mock|generated practice|quiz|lasjet|cluster exam|post mock|trial exam/.test(t)) return "practice";
   if (/official|knec.*(?:past|exam|assessment) paper|past paper|exam paper|assessment paper|question paper/.test(t)) return "official";
   return "other";
 }
@@ -266,7 +266,9 @@ export function extractPaperLinks(html: string, pageUrl: string, q: { levelKey: 
     if (official && documentKind === "unknown" && !/marking|answer key/i.test(`${fullBefore.slice(-300)} ${anchorText}`))
       documentKind = "question-paper";
     const isMarking = documentKind === "marking-scheme";
+    const paperNoMatch = `${before} ${anchorText}`.match(/paper\s*([123])\b|\b\d{3}\s*\/\s*([123])\b/i);
     out.push({
+      paperNo: paperNoMatch ? (paperNoMatch[1] ?? paperNoMatch[2]) : undefined,
       id: `found-${Buffer.from(href).toString("base64url").slice(0, 24)}`,
       title: official && comprehensiveMarking ? `Official KNEC ${q.levelKey} ${q.year} Comprehensive Marking Scheme (all learning areas)` : official ? `Official KNEC ${q.levelKey} ${q.year} ${q.area} ${isMarking ? "Marking Scheme" : "Question Paper"}` : `${q.levelKey} ${q.year} ${q.area} ${isMarking ? "Marking Scheme / Answers" : documentKind === "collection" ? "Paper & Marking Scheme" : "Question Paper"} — found at ${host}`,
       level: PAPER_LEVEL_TABS.find(t => t.key === q.levelKey)!.level, year: q.year, area: q.area,
@@ -394,7 +396,12 @@ async function searchPastPapersOnlineUncached(
   // All papers for subjects with Paper 1/2/3: every distinct official
   // embeddable document of the wanted kind is included in preview/download,
   // even when the teacher selected only one paper number.
-  const primaryOfficials = found.filter(f=>f.official && f.documentKind===wantedKind && f.embedUrl && f.verified!==false).slice(0, 4);
+  const officialCandidates = found.filter(f=>f.official && f.documentKind===wantedKind && f.embedUrl && f.verified!==false);
+  // Only merge/download multiple when they are distinct paper numbers;
+  // otherwise mirrors of the same paper would duplicate/compile mocks.
+  const byPaperNo = new Map<string, FoundPaper>();
+  for (const f of officialCandidates) if (f.paperNo && !byPaperNo.has(f.paperNo)) byPaperNo.set(f.paperNo, f);
+  const primaryOfficials = byPaperNo.size > 1 ? [...byPaperNo.values()].sort((a,b)=>Number(a.paperNo)-Number(b.paperNo)) : officialCandidates.slice(0, 1);
   if (primaryOfficial) found = [primaryOfficial, ...found.filter(f=>f!==primaryOfficial && f.classification!=="sample" && f.classification!=="prediction" && f.classification!=="practice")];
   const markingSchemes = found.filter(f => f.documentKind === "marking-scheme" || f.documentKind === "collection");
   return { query: { ...q, mode }, found, markingSchemes, primaryOfficial, primaryOfficials, searchedSources, ai,
