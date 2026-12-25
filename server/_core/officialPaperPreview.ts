@@ -2,6 +2,7 @@
    allowlisted source and returned as a page-limited preview inside
    BRITECH. Source/Drive URLs never reach the browser, so there is no
    external download pointer before payment. */
+import { PDFDocument } from "pdf-lib";
 import { isAllowlisted, searchPastPapersOnline, type FoundPaper, type PastPaperSearchResult } from "./pastPaperSearch";
 import { officialKnecTitle, type OfficialKnecSelection } from "../../shared/knecPastPapers";
 
@@ -45,11 +46,29 @@ export async function fetchOfficialPdf(url: string, fetchFn: typeof fetch = fetc
   throw new Error("Official paper redirected too many times.");
 }
 
-/** Limit a PDF to the first `percent` of pages by rewriting the root
- *  /Pages Kids list in place (same byte length, xref offsets preserved).
- *  Returns null when the page tree is compressed/nested and cannot be
- *  limited safely — caller must then NOT send the full PDF. */
-export function truncatePdfPages(pdf: Buffer, percent = 75): { pdf: Buffer; totalPages: number; shownPages: number } | null {
+/** Limit a PDF to the first `percent` of pages. Primary route copies the
+ *  kept pages into a fresh document with pdf-lib, which handles compressed
+ *  object streams and nested page trees (the 2026 KJSEA Mathematics scan
+ *  has no plain /Pages tree, so the old in-place rewrite returned null and
+ *  the preview failed). Falls back to the in-place /Kids rewrite for
+ *  simple PDFs pdf-lib cannot parse. Returns null only when neither route
+ *  can limit safely — caller must then NOT send the full PDF. */
+export async function truncatePdfPages(pdf: Buffer, percent = 75): Promise<{ pdf: Buffer; totalPages: number; shownPages: number } | null> {
+  try {
+    const src = await PDFDocument.load(pdf, { ignoreEncryption: false });
+    const total = src.getPageCount();
+    if (total < 1) return null;
+    const shown = Math.max(1, Math.min(total, Math.floor(total * percent / 100)));
+    if (shown >= total && percent >= 100) return { pdf, totalPages: total, shownPages: total };
+    const out = await PDFDocument.create();
+    const pages = await out.copyPages(src, Array.from({ length: shown }, (_, i) => i));
+    for (const page of pages) out.addPage(page);
+    return { pdf: Buffer.from(await out.save()), totalPages: total, shownPages: shown };
+  } catch { /* fall through to in-place rewrite */ }
+  return truncatePdfPagesInPlace(pdf, percent);
+}
+
+function truncatePdfPagesInPlace(pdf: Buffer, percent = 75): { pdf: Buffer; totalPages: number; shownPages: number } | null {
   const text = pdf.toString("latin1");
   const pagesRe = /\/Type\s*\/Pages\b/g;
   let best: { kidsStart: number; kidsEnd: number; kids: string[]; countAt: number; countLen: number; total: number } | null = null;

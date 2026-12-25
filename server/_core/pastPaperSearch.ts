@@ -108,7 +108,17 @@ export function classifyDocumentKind(anchorText: string, href: string, beforeCon
   if (question) return "question-paper";
   const before = beforeContext.toLowerCase();
   const lastMarking = Math.max(before.lastIndexOf("marking scheme"), before.lastIndexOf("answer key")); // bare "answers" in a collection heading is too weak
-  const lastQuestion = Math.max(before.lastIndexOf("question paper"), before.lastIndexOf("exam paper"), before.lastIndexOf("assessment paper"), before.lastIndexOf("past paper"));
+  // Collection headings are plural ("OFFICIAL KJSEA 2026 ASSESSMENT PAPERS
+  // WITH ANSWERS") and subject download links sit far below them — a
+  // singular-only check labelled every subject after the first few
+  // "unknown", so Agriculture 2026 was found but rejected as unverified.
+  const lastQuestion = Math.max(
+    before.lastIndexOf("question paper"), before.lastIndexOf("question papers"),
+    before.lastIndexOf("exam paper"), before.lastIndexOf("exam papers"),
+    before.lastIndexOf("assessment paper"), before.lastIndexOf("assessment papers"),
+    before.lastIndexOf("past paper"), before.lastIndexOf("past papers"),
+    before.lastIndexOf("papers with answers"), before.lastIndexOf("papers with marking"),
+  );
   if (lastMarking < 0 && lastQuestion < 0) return "unknown";
   return lastMarking > lastQuestion ? "marking-scheme" : "question-paper";
 }
@@ -203,6 +213,11 @@ export function extractPaperLinks(html: string, pageUrl: string, q: { levelKey: 
     // surrounding heading says — drop it instead of relabelling it 2025.
     const specificYears = yearsIn(`${anchorText} ${decodeURIComponent(href)}`);
     if (specificYears.length && !specificYears.includes(q.year)) continue;
+    // The filename year is decisive: ".../2026/07/2025-agriculture-...pdf"
+    // is a 2025 paper uploaded in 2026, never a 2026 paper.
+    let fileName = ""; try { fileName = decodeURIComponent(new URL(href).pathname.split("/").pop() ?? ""); } catch { /* keep empty */ }
+    const fileYears = yearsIn(fileName);
+    if (fileYears.length && !fileYears.includes(q.year)) continue;
     const rawClassification = classifyPaperText(context);
     const classification = rawClassification === "other" && pageOfficial ? "official" : rawClassification;
     if (classification==="prediction") continue;
@@ -220,7 +235,17 @@ export function extractPaperLinks(html: string, pageUrl: string, q: { levelKey: 
     if (official) score += 80 + qualityScore;
     if (score < 55 && !official) continue;
     seen.add(href);
-    const documentKind = classifyDocumentKind(anchorText, href, before);
+    // Classify with the fuller preceding text: on subject-list pages the
+    // "official assessment papers" heading can be ~1,000 chars above a
+    // subject's Download link (Agriculture sits below 8 other subjects).
+    const fullBefore = stripTags(lastAnchorEnd >= 0 ? rawBefore : rawBefore).slice(-1400);
+    let documentKind = classifyDocumentKind(anchorText, href, fullBefore);
+    // An official embeddable download listed under an exact area+year label
+    // with no marking-scheme signal anywhere near it is the question paper
+    // (marking schemes on these pages are labelled as such). Without this,
+    // neutral "Download" links were rejected as unverified.
+    if (official && documentKind === "unknown" && !/marking|answer key/i.test(`${fullBefore.slice(-300)} ${anchorText}`))
+      documentKind = "question-paper";
     const isMarking = documentKind === "marking-scheme";
     out.push({
       id: `found-${Buffer.from(href).toString("base64url").slice(0, 24)}`,
