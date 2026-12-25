@@ -99,7 +99,7 @@ export async function verifyPaperIdentity(pdf: Buffer): Promise<PaperIdentity> {
   let response: Response | null = null;
   for (const model of models) {
     response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`, {
-      method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(60000),
+      method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(25000),
       body: JSON.stringify({ contents: [{ role: "user", parts: [
         { text: 'Read the cover/first pages of this exam paper PDF. Reply ONLY with JSON: {"level":"KJSEA or KPSEA or KCSE or KCPE or other","area":"learning area as printed","year":"4-digit year as printed or empty","code":"paper code as printed or empty"}' },
         { inline_data: { mime_type: "application/pdf", data: pdf.toString("base64") } },
