@@ -401,7 +401,7 @@ async function searchPastPapersOnlineUncached(
   // otherwise mirrors of the same paper would duplicate/compile mocks.
   const byPaperNo = new Map<string, FoundPaper>();
   for (const f of officialCandidates) if (f.paperNo && !byPaperNo.has(f.paperNo)) byPaperNo.set(f.paperNo, f);
-  const primaryOfficials = byPaperNo.size > 1 ? [...byPaperNo.values()].sort((a,b)=>Number(a.paperNo)-Number(b.paperNo)) : officialCandidates.slice(0, 1);
+  const primaryOfficials = q.levelKey === "KCSE" && byPaperNo.size > 1 ? [...byPaperNo.values()].sort((a,b)=>Number(a.paperNo)-Number(b.paperNo)) : officialCandidates.slice(0, 1);
   if (primaryOfficial) found = [primaryOfficial, ...found.filter(f=>f!==primaryOfficial && f.classification!=="sample" && f.classification!=="prediction" && f.classification!=="practice")];
   const markingSchemes = found.filter(f => f.documentKind === "marking-scheme" || f.documentKind === "collection");
   return { query: { ...q, mode }, found, markingSchemes, primaryOfficial, primaryOfficials, searchedSources, ai,
