@@ -6,14 +6,15 @@ export interface PreparedPaper { content: string; preview: unknown; documentToke
 const load = (k: string, fb: any) => { try { return JSON.parse(localStorage.getItem(k) || "") ?? fb; } catch { return fb; } };
 const save = (k: string, v: any) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-export default function RealKnecPastPapers({ mode = "papers", onGeneratePractice, onPrepareUploaded }: {
+export default function RealKnecPastPapers({ mode = "papers", initialLevelKey, onGeneratePractice, onPrepareUploaded }: {
   mode?: "papers" | "answers";
+  initialLevelKey?: PaperLevelKey;
   onGeneratePractice: (level: string, grade: string, subject: string, docType?: string, bundle?: boolean, forceAllAi?: boolean, onlineFound?: any, selection?: { levelKey: string; area: string; year: string }) => void;
   onPrepareUploaded: (paper: PreparedPaper) => void;
 }) {
   const answersMode = mode === "answers";
   const last = load("britech-paper-last", {});
-  const [key, setKey] = useState<PaperLevelKey>(last.key || "KJSEA");
+  const [key, setKey] = useState<PaperLevelKey>(initialLevelKey || last.key || "KJSEA");
   const [area, setArea] = useState<string>(last.area || "Mathematics");
   const [year, setYear] = useState<string>(last.year || "2025");
   const [yearQuery, setYearQuery] = useState("");

@@ -12,11 +12,12 @@ const TYPES = [
   { value: "CATs & Exams", label: "Exam", hint: "End-term KNEC-format exam" },
   { value: "KNEC Past Paper Practice", label: "KNEC practice", hint: "KPSEA / KJSEA format practice" },
 ];
-export default function ExamGenerator({ onGenerate }: { onGenerate: (s: ExamSelection) => void }) {
-  const [level, setLevel] = useState("Junior School");
-  const [grade, setGrade] = useState("Grade 9");
-  const [area, setArea] = useState("Mathematics");
-  const [term, setTerm] = useState("Term 1");
+export default function ExamGenerator({ onGenerate, initial }: { onGenerate: (s: ExamSelection) => void; initial?: { level?: string; grade?: string; area?: string; term?: string } }) {
+  const initialLevel = initial?.level && LEVELS[initial.level] ? initial.level : "Junior School";
+  const [level, setLevel] = useState(initialLevel);
+  const [grade, setGrade] = useState(initial?.grade && LEVELS[initialLevel].grades.includes(initial.grade) ? initial.grade : "Grade 9");
+  const [area, setArea] = useState(initial?.area && LEVELS[initialLevel].areas.includes(initial.area) ? initial.area : "Mathematics");
+  const [term, setTerm] = useState(initial?.term && ["Term 1","Term 2","Term 3"].includes(initial.term) ? initial.term : "Term 1");
   const [docType, setDocType] = useState("CATs & Exams");
   const [bundle, setBundle] = useState(true);
   const cfg = LEVELS[level];
