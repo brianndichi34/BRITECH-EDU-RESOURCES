@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import PdfCanvasPreview, { base64ToBytes } from "@/components/PdfCanvasPreview";
+import BritechLoadingTap from "@/components/BritechLoadingTap";
 
 /** Official KNEC paper preview INSIDE BRITECH: server proxies the PDF and
  *  returns only the preview pages; pages render on canvas via pdf.js so
@@ -42,7 +43,8 @@ export default function OfficialKnecPreview({ levelKey, area, year, mode, title 
   return (
     <div className="official-knec-preview" onContextMenu={e => e.preventDefault()}>
       {pdfBytes && !error && <h3 className="official-knec-doc-title">{docTitle}</h3>}
-      {info && <p role="status" aria-live="polite"><small>{info}{slow && !pdfBytes ? " Still loading — first load prepares the official pages; repeats are faster." : ""}</small></p>}
+      {!pdfBytes && !error && <BritechLoadingTap label={mode === "answers" ? "Waiting… loading marking scheme preview" : "Waiting… loading preview"} />}
+      {info && pdfBytes && <p role="status" aria-live="polite"><small>{info}</small></p>}
       {error && <div role="alert"><p>Official preview could not load inside BRITECH. {error}</p>
         <button type="button" onClick={() => setAttempt(a => a + 1)}>Retry official preview</button>
         <p><small>Only the official KNEC paper is previewed here. Retry, or choose another year/learning area.</small></p></div>}
