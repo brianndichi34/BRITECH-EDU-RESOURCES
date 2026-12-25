@@ -205,7 +205,7 @@ export const appRouter = router({
       // Cache prepared previews (30 min): a cold preview re-searches source
       // sites and downloads the scan, which took ~19s and looked broken on
       // phones. Admin-full and paid-gate previews are cached separately.
-      const cacheKey = `v7|${input.levelKey}|${input.area}|${input.year}|${input.mode}|${isAdmin ? "full" : settings.previewPercent}`;
+      const cacheKey = `v8|${input.levelKey}|${input.area}|${input.year}|${input.mode}|${isAdmin ? "full" : settings.previewPercent}`;
       const hit = officialPreviewCache.get(cacheKey);
       if (hit && hit.expires > Date.now()) return hit.value;
       // Deterministic search only here: AI ranking added seconds and the
@@ -220,7 +220,8 @@ export const appRouter = router({
       for (const official of officials) {
         // Try this official, then other official candidates, rejecting
         // mock/exam-series compilations mislabelled as KNEC papers.
-        const candidates = [official, ...result.found.filter(f => f.official && f.documentKind === (input.mode === "answers" ? "marking-scheme" : "question-paper") && f.url !== official.url)];
+        const candidates = [official, ...result.found.filter(f => f.official && f.documentKind === (input.mode === "answers" ? "marking-scheme" : "question-paper") && f.url !== official.url)]
+          .sort((a, b) => Number(/arena\.co\.ke/.test(b.sourceName)) - Number(/arena\.co\.ke/.test(a.sourceName)));
         for (const candidate of candidates.slice(0, 5)) {
           try {
             const part = await fetchOfficialPdf(candidate.url);
@@ -245,9 +246,18 @@ export const appRouter = router({
               const idKey = `paper-identity|${hash}`;
               let identityJson = await getKnecSharedPreview(idKey).catch(() => null);
               if (!identityJson) {
-                const identity = await verifyPaperIdentity(part);
-                identityJson = JSON.stringify(identity);
-                await storeKnecSharedPreview(idKey, identityJson, 1).catch(() => undefined);
+                try {
+                  const identity = await verifyPaperIdentity(part);
+                  identityJson = JSON.stringify(identity);
+                  await storeKnecSharedPreview(idKey, identityJson, 1).catch(() => undefined);
+                } catch (e) {
+                  // AI identity unavailable: only Arena's structured
+                  // subject-row Drive links may pass; mislabelled direct
+                  // files from collection blogs never do.
+                  recordDiagnostic({ level: "warning", category: "ai", event: "paper-identity-ai-failed", message: e instanceof Error ? e.message : "identity AI failed" });
+                  if (!/arena\.co\.ke/.test(candidate.sourceName)) continue;
+                  identityJson = JSON.stringify({ level: input.levelKey, area: input.area, year: input.year, code: "" });
+                }
               }
               if (!identityMatches(JSON.parse(identityJson), input.levelKey, input.area, input.year)) continue;
             }
