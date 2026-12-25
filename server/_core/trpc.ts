@@ -7,7 +7,7 @@ const t = initTRPC.context<TrpcContext>().create({
   transformer: superjson,
   errorFormatter({ shape, error }) {
     // Never leak internal DB/provider details to clients.
-    if (error.code === "INTERNAL_SERVER_ERROR") {
+    if (error.code === "INTERNAL_SERVER_ERROR" && /database|sql|econn|enotfound|fetch failed|api[_ ]?key|secret|token|stack|undefined is not|cannot read/i.test(shape.message)) {
       return { ...shape, message: "Something went wrong on our side. Please try again." };
     }
     return shape;
