@@ -145,7 +145,7 @@ export function parseLessonContext(details: string, subject: string): LessonCont
 /** The exact textbook reference line used in plans and notes. */
 export function textbookReference(context: LessonContext): string {
   const books = [...context.textbooks, ...context.additionalTextbooks];
-  if (!books.length) return "Approved learner's book / curriculum design for the grade (teacher to confirm the exact edition)";
+  if (!books.length) return "Learner's book / curriculum design for the grade (teacher to confirm the exact edition and approval)";
   const pages = context.textbookPages ? `, required page(s): ${context.textbookPages}` : "";
   return `${books.join("; ")}${pages}`;
 }
@@ -713,7 +713,7 @@ function studentBullets(
 ): string[] {
   const t = topic.toLowerCase();
   const example = KENYAN_EXAMPLE[subject.key] || KENYAN_EXAMPLE.general;
-  const young = band === "Pre-Primary" || band === "Lower Primary";
+  const young = band === "Early Years" || band === "Pre-Primary" || band === "Lower Primary";
   // Bullets name this sub-strand's own key terms so sections do not
   // read as identical template lines; phrasing also rotates by topic.
   const terms = vocabulary.map(([word]) => word).filter(Boolean);
@@ -930,7 +930,7 @@ function studentSubStrand(
 ): { text: string; vocabulary: Array<[string, string]> } {
   const pack = notesPackFor(input.subject, topic);
   const vocabulary = topicVocabulary(topic, subject, pack);
-  const young = profile.band === "Pre-Primary" || profile.band === "Lower Primary";
+  const young = profile.band === "Early Years" || profile.band === "Pre-Primary" || profile.band === "Lower Primary";
   const questions = young
     ? [
         `What is ${topic.toLowerCase()}? Say it in your own words.`,
@@ -1119,13 +1119,20 @@ ${workedSteps.map((step, index) => `${index + 1}. ${step}`).join("\n")}
 ${subject.misconceptions(topic).map(item => `• ${item}`).join("\n")}
 ${(safety[subject.key] ?? safety.general).map(item => `• ${hl(item)}`).join("\n")}
 
-#### Detailed notes — read and copy.
+#### ${young ? "Teacher-guided activity notes" : "Detailed notes — read and copy"}.
 
 ${detailedBullets.map(bullet => `- ${bullet}`).join("\n")}
+${young ? `
+#### Observation checklist.
 
+- Learner names or points to the key words during play and talk.
+- Learner joins the activity safely and takes turns.
+- Learner shows the idea with objects, movement, drawing or words.
+` : `
 #### Exam tips.
 
 ${examTips.map(item => `- ${hl(item)}`).join("\n")}
+`}
 
 #### Worked example.
 
@@ -1156,7 +1163,7 @@ export function generateStudentNotes(input: LessonEngineInput): string {
   const profile = levelProfile(input.level, input.grade, input.pathway);
   const subject = subjectProfile(input.subject);
   const groups = studentNotesGroups(context, input.subject);
-  const young = profile.band === "Pre-Primary" || profile.band === "Lower Primary";
+  const young = profile.band === "Early Years" || profile.band === "Pre-Primary" || profile.band === "Lower Primary";
   const books = [...context.textbooks, ...context.additionalTextbooks];
   const figureState: NotesFigureState = { usedDiagramKeys: new Set(), usedPhotoKeys: new Set(), count: 0, firstUse: new Map(), recalled: new Set() };
   const revision: Array<{ question: string; answer: string }> = [];

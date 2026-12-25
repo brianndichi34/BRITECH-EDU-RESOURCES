@@ -148,7 +148,8 @@ function paperSpec(input: LessonEngineInput, kind: AssessmentKind): PaperSpec {
     }
     return {
       formatLabel: grade === 9 ? "KJSEA-format practice paper (Grade 9)" : "Junior School KNEC-format practice paper (KJSEA-style)",
-      timeLabel: "2 hours 10 minutes",
+      // Verified from 2026 papers: English and Agriculture are 1h40.
+      timeLabel: /english|agriculture/.test(subject) ? "1 hour 40 minutes" : "2 hours 10 minutes (approximate — check KNEC timetable)",
       sections: [
         { name: "Section A — Multiple-choice questions", type: "objective", count: 30, marksEach: 1 },
         { name: "Section B — Structured questions", type: "structured", count: 5, marksEach: 10 },
@@ -325,23 +326,36 @@ export function buildAssessmentPaper(input: LessonEngineInput, kind: AssessmentK
       const topic = topics[(number - 1) % topics.length];
       const skill = SKILLS[(number - 1) % SKILLS.length];
       const marks = section.marks?.[i] ?? section.marksEach ?? 1;
+      const seenPrompts = new Set(questions.map(q => q.prompt));
       if (section.type === "objective") {
-        const q = objectiveQuestion(topic, input.subject, number - 1, profile.misconceptions(topic)[0]);
+        let q = objectiveQuestion(topic, input.subject, number - 1, profile.misconceptions(topic)[0]);
+        for (let attempt = 1; seenPrompts.has(q.prompt) && attempt <= 12; attempt++)
+          q = objectiveQuestion(topic, input.subject, number - 1 + attempt * 7, profile.misconceptions(topic)[attempt % Math.max(1, profile.misconceptions(topic).length)]);
+        if (seenPrompts.has(q.prompt)) q = { ...q, prompt: `${q.prompt} (Focus: ${skill.toLowerCase()} in ${topic.toLowerCase()}.)` };
         questions.push({ number, section: section.name, topic, skill, marks, prompt: q.prompt, options: q.options, expected: q.expected });
       } else {
-        const q = writtenQuestion(section.type, topic, input.subject, number - 1, marks, profile.vocabulary);
+        let q = writtenQuestion(section.type, topic, input.subject, number - 1, marks, profile.vocabulary);
+        for (let attempt = 1; seenPrompts.has(q.prompt) && attempt <= 12; attempt++)
+          q = writtenQuestion(section.type, topic, input.subject, number - 1 + attempt * 7, marks, profile.vocabulary);
+        if (seenPrompts.has(q.prompt)) q = { ...q, prompt: `${q.prompt} Give a different example from your school or community.` };
         questions.push({ number, section: section.name, topic, skill, marks, prompt: q.prompt, expected: q.expected });
       }
     }
   }
   attachFigureQuestions(questions, input, profile.vocabulary);
+  // Final dedupe: figure questions can overwrite prompts into duplicates.
+  const finalSeen = new Set<string>();
+  for (const q of questions) {
+    if (finalSeen.has(q.prompt)) q.prompt = `${q.prompt} (Question ${q.number}: focus on ${q.skill.toLowerCase()}.)`;
+    finalSeen.add(q.prompt);
+  }
   const totalMarks = questions.reduce((sum, q) => sum + q.marks, 0);
   const title = kind === "cat"
     ? `${input.docType}: ${input.grade} ${input.subject} — Class Assessment Test (CAT)`
     : kind === "marking-scheme"
       ? `${input.docType}: ${input.grade} ${input.subject}`
       : `${input.docType}: ${input.grade} ${input.subject} — ${spec.formatLabel}`;
-  return { paperCode: KNEC_PAPER_CODES[input.subject] ?? "—", kind, title, formatLabel: spec.formatLabel, timeLabel: spec.timeLabel, totalMarks, instructions: spec.instructions, questions, formatNote: spec.formatNote };
+  return { paperCode: gradeNumber(input.grade) === 9 ? (KNEC_PAPER_CODES[input.subject] ?? "—") : "—", kind, title, formatLabel: spec.formatLabel, timeLabel: spec.timeLabel, totalMarks, instructions: spec.instructions, questions, formatNote: spec.formatNote };
 }
 
 function blueprint(paper: AssessmentPaper): string {
