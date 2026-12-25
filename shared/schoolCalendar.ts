@@ -69,20 +69,66 @@ export function schoolCalendarFor(level: string, grade: string, termName: string
   return KENYA_SCHOOL_CALENDAR.find(c => c.year === y && c.term === t && c.band === calendarBandFor(level, grade)) ?? null;
 }
 
+/** Kenya public (national) holidays. Fixed dates + Easter; Eid dates are
+ *  expected and subject to moon sighting / government gazette notice. */
+export type PublicHoliday = { name: string; date: string; expected?: boolean };
+export const KENYA_PUBLIC_HOLIDAYS: Record<number, PublicHoliday[]> = {
+  2026: [
+    { name: "New Year's Day", date: "2026-01-01" },
+    { name: "Eid al-Fitr", date: "2026-03-20", expected: true },
+    { name: "Good Friday", date: "2026-04-03" },
+    { name: "Easter Monday", date: "2026-04-06" },
+    { name: "Labour Day", date: "2026-05-01" },
+    { name: "Eid al-Adha", date: "2026-05-27", expected: true },
+    { name: "Madaraka Day", date: "2026-06-01" },
+    { name: "Mazingira Day", date: "2026-10-10" },
+    { name: "Mashujaa Day", date: "2026-10-20" },
+    { name: "Jamhuri Day", date: "2026-12-12" },
+    { name: "Christmas Day", date: "2026-12-25" },
+    { name: "Boxing Day", date: "2026-12-26" },
+  ],
+  2027: [
+    { name: "New Year's Day", date: "2027-01-01" },
+    { name: "Eid al-Fitr", date: "2027-03-10", expected: true },
+    { name: "Good Friday", date: "2027-03-26" },
+    { name: "Easter Monday", date: "2027-03-29" },
+    { name: "Labour Day", date: "2027-05-01" },
+    { name: "Eid al-Adha", date: "2027-05-17", expected: true },
+    { name: "Madaraka Day", date: "2027-06-01" },
+    { name: "Mazingira Day", date: "2027-10-10" },
+    { name: "Mashujaa Day", date: "2027-10-20" },
+    { name: "Jamhuri Day", date: "2027-12-12" },
+    { name: "Christmas Day", date: "2027-12-25" },
+    { name: "Boxing Day", date: "2027-12-26" },
+  ],
+};
+export function publicHolidaysInTerm(cal: TermCalendar): Array<PublicHoliday & { week: number }> {
+  return (KENYA_PUBLIC_HOLIDAYS[cal.year] ?? [])
+    .filter(h => h.date >= cal.opens && h.date <= cal.closes)
+    .map(h => ({ ...h, week: weekOf(cal.opens, h.date) }));
+}
+
 const fmt = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-KE", { day: "numeric", month: "short", year: "numeric" });
 
 export function calendarSummary(cal: TermCalendar): string {
   const half = cal.halfTerm ? ` Half-term ${fmt(cal.halfTerm.starts)} – ${fmt(cal.halfTerm.ends)} (week ${cal.halfTerm.week}).` : " No half-term break.";
   const hol = cal.holidayAfter ? ` ${cal.holidayAfter.name} ${fmt(cal.holidayAfter.starts)} – ${fmt(cal.holidayAfter.ends)}.` : "";
-  return `Kenya Ministry of Education calendar: ${cal.term} ${cal.year} opens ${fmt(cal.opens)}, closes ${fmt(cal.closes)} (${cal.weeks} weeks).${half}${hol} Source: ${cal.source}.`;
+  const holidays = publicHolidaysInTerm(cal);
+  const holText = holidays.length ? ` Public holidays in term: ${holidays.map(h => `${h.name} ${fmt(h.date)}${h.expected ? " (expected, subject to gazette)" : ""} (week ${h.week})`).join("; ")}.` : "";
+  return `Kenya Ministry of Education calendar: ${cal.term} ${cal.year} opens ${fmt(cal.opens)}, closes ${fmt(cal.closes)} (${cal.weeks} weeks).${half}${hol}${holText} Source: ${cal.source}.`;
 }
 
 /** Breaks text in the scheme engine's "Week N: label" format. */
 export function calendarBreaksText(cal: TermCalendar): string {
-  if (!cal.halfTerm) return "";
-  return `Week ${cal.halfTerm.week}: Half-term break (${fmt(cal.halfTerm.starts)} – ${fmt(cal.halfTerm.ends)})`;
+  const parts: string[] = [];
+  if (cal.halfTerm) parts.push(`Week ${cal.halfTerm.week}: Half-term break (${fmt(cal.halfTerm.starts)} – ${fmt(cal.halfTerm.ends)})`);
+  // Public holidays are single days: they are listed in the calendar
+  // summary/dates, not as whole non-teaching weeks in the scheme.
+  return parts.join("; ");
 }
 
 export function calendarDatesText(cal: TermCalendar): string {
-  return `${cal.term} ${cal.year}: ${fmt(cal.opens)} – ${fmt(cal.closes)} (${cal.weeks} weeks, Ministry of Education calendar)`;
+  const holidays = publicHolidaysInTerm(cal);
+  const holText = holidays.length ? ` Public holidays: ${holidays.map(h => `${h.name} ${fmt(h.date)}${h.expected ? " (expected)" : ""}`).join("; ")}.` : "";
+  return `${cal.term} ${cal.year}: ${fmt(cal.opens)} – ${fmt(cal.closes)} (${cal.weeks} weeks, Ministry of Education calendar).${holText}`;
 }
