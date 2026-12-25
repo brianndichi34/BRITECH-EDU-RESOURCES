@@ -1005,3 +1005,27 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   input, select, textarea { font-size: 16px; }
   .pdf-canvas-toolbar button { min-height: 44px; min-width: 44px; }
 }
+
+/* BRITECH waiting / loading preview tap */
+.britech-loading-tap{display:flex;align-items:center;gap:16px;margin:14px 0;padding:18px;border-radius:18px;background:linear-gradient(135deg,#0b2a4a,#0e4d64 55%,#0a7a5c);color:#fff;box-shadow:0 10px 28px rgba(8,47,73,.35);overflow:hidden;position:relative}
+.britech-loading-tap::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.14) 50%,transparent 70%);animation:britech-shimmer 1.8s infinite}
+@keyframes britech-shimmer{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+.britech-loading-badge{position:relative;flex:0 0 auto;width:72px;height:72px}
+.britech-loading-badge img{width:72px;height:72px;border-radius:50%;object-fit:cover;border:3px solid #f5c542;background:#fff;animation:britech-pulse 1.6s ease-in-out infinite}
+.britech-loading-ring{position:absolute;inset:-7px;border-radius:50%;border:4px solid rgba(255,255,255,.25);border-top-color:#f5c542;border-right-color:#2dd4bf;animation:britech-spin 1s linear infinite}
+@keyframes britech-spin{to{transform:rotate(360deg)}}
+@keyframes britech-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+.britech-loading-text{display:flex;flex-direction:column;gap:5px;min-width:0;z-index:1}
+.britech-loading-text strong{font-size:19px;letter-spacing:.2px}
+.britech-loading-text small{color:#d7f3e8;font-size:13px;line-height:1.45}
+.britech-loading-dots i{font-style:normal;animation:britech-dot 1.2s infinite}
+.britech-loading-dots i:nth-child(2){animation-delay:.2s}.britech-loading-dots i:nth-child(3){animation-delay:.4s}
+@keyframes britech-dot{0%,60%,100%{opacity:.2}30%{opacity:1}}
+.britech-loading-bar{display:block;height:7px;border-radius:999px;background:rgba(255,255,255,.22);overflow:hidden;margin-top:4px}
+.britech-loading-bar span{display:block;height:100%;width:42%;border-radius:999px;background:linear-gradient(90deg,#f5c542,#2dd4bf);animation:britech-slide 1.3s ease-in-out infinite}
+@keyframes britech-slide{0%{transform:translateX(-110%)}100%{transform:translateX(260%)}}
+@media (prefers-reduced-motion:reduce){.britech-loading-tap::after,.britech-loading-badge img,.britech-loading-ring,.britech-loading-bar span,.britech-loading-dots i{animation:none}}
+/* Generated marking scheme colours */
+.ms-question{color:#0b2a4a;font-weight:700}
+.ms-answer{color:#067647}
+.ms-marks{color:#b54708;font-weight:700}
