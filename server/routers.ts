@@ -33,6 +33,9 @@ async function gatePreview(fullContent: string, opts: { user?: { id: number; rol
 }
 
 
+type OfficialPreviewValue = { title: string; contentBase64: string; mimeType: "application/pdf"; preview: { isPreview: boolean; percent: number; shownPages: number; totalPages: number } };
+const officialPreviewCache = new Map<string, { expires: number; value: OfficialPreviewValue }>();
+
 export const appRouter = router({
     // if you need to use socket.io, read and register route in server/_core/index.ts, all api should start with '/api/' so that the gateway can route correctly
   system: systemRouter,
@@ -191,17 +194,31 @@ export const appRouter = router({
       year: z.string().trim().regex(/^\d{4}$/),
       mode: z.enum(["papers", "answers"]).default("papers"),
     })).mutation(async ({ input, ctx }) => {
-      const result = await searchPastPapersOnline(input);
+      const settings = await getPreviewSettings();
+      const isAdmin = ctx.user?.role === "admin" && settings.adminFullPreview;
+      // Cache prepared previews (30 min): a cold preview re-searches source
+      // sites and downloads the scan, which took ~19s and looked broken on
+      // phones. Admin-full and paid-gate previews are cached separately.
+      const cacheKey = `${input.levelKey}|${input.area}|${input.year}|${input.mode}|${isAdmin ? "full" : settings.previewPercent}`;
+      const hit = officialPreviewCache.get(cacheKey);
+      if (hit && hit.expires > Date.now()) return hit.value;
+      // Deterministic search only here: AI ranking added seconds and the
+      // official primary selection does not depend on it.
+      const result = await searchPastPapersOnline(input, { useAi: false });
       const primary = result.primaryOfficial;
       if (!primary) throw new Error("No official KNEC paper verified yet for this selection.");
       const pdf = await fetchOfficialPdf(primary.url);
-      const settings = await getPreviewSettings();
-      const isAdmin = ctx.user?.role === "admin" && settings.adminFullPreview;
-      if (isAdmin) return { title: primary.title, contentBase64: pdf.toString("base64"), mimeType: "application/pdf" as const, preview: { isPreview: false, percent: 100, shownPages: 0, totalPages: 0 } };
-      const limited = await truncatePdfPages(pdf, settings.previewPercent);
-      if (!limited) throw new Error("Official preview pages could not be prepared safely. Retry, or choose another year/learning area.");
-      return { title: primary.title, contentBase64: limited.pdf.toString("base64"), mimeType: "application/pdf" as const,
-        preview: { isPreview: limited.shownPages < limited.totalPages, percent: limited.totalPages ? Math.round(limited.shownPages / limited.totalPages * 100) : settings.previewPercent, shownPages: limited.shownPages, totalPages: limited.totalPages } };
+      let value;
+      if (isAdmin) value = { title: primary.title, contentBase64: pdf.toString("base64"), mimeType: "application/pdf" as const, preview: { isPreview: false, percent: 100, shownPages: 0, totalPages: 0 } };
+      else {
+        const limited = await truncatePdfPages(pdf, settings.previewPercent);
+        if (!limited) throw new Error("Official preview pages could not be prepared safely. Retry, or choose another year/learning area.");
+        value = { title: primary.title, contentBase64: limited.pdf.toString("base64"), mimeType: "application/pdf" as const,
+          preview: { isPreview: limited.shownPages < limited.totalPages, percent: limited.totalPages ? Math.round(limited.shownPages / limited.totalPages * 100) : settings.previewPercent, shownPages: limited.shownPages, totalPages: limited.totalPages } };
+      }
+      if (officialPreviewCache.size > 24) officialPreviewCache.clear();
+      officialPreviewCache.set(cacheKey, { expires: Date.now() + 30 * 60 * 1000, value });
+      return value;
     }),
     adminList: adminProcedure.query(() => listAdminKnecPapers()),
     addLink: adminProcedure.input(z.object({

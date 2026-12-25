@@ -29,7 +29,7 @@ describe("user settings persistence", () => {
     expect(routers).toContain("userSettings: router"); expect(routers).toContain("protectedProcedure.query(({ ctx }) => getUserSettings(ctx.user.id))");
     expect(home).toContain("Settings saved"); expect(home).toContain("Restore defaults"); expect(home).toContain("mergeLocal");
     expect(home).toContain('user?.role === "admin"'); // admin-free only applied for admins; server still enforces
-    expect(main).toContain('serviceWorker.register("/sw.js")');
+    expect(main).toContain('serviceWorker.register("/sw.js", { updateViaCache: "none" })');
     expect(sw).toContain('url.pathname.startsWith("/api/")'); // never cache API/settings
     expect(manifest).toContain("192x192"); expect(manifest).toContain("512x512"); expect(manifest).toContain('"display": "standalone"');
   });

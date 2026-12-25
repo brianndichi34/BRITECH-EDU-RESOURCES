@@ -103,6 +103,10 @@ describe("Arena subject-list classification (Agriculture 2026 regression)", () =
     expect(agric!.official).toBe(true);
     expect(agric!.documentKind).toBe("question-paper");
     expect(links.some(l => l.url.includes("scheme2026") && l.documentKind === "question-paper")).toBe(false);
+    const scheme = links.find(l => l.url.includes("scheme2026"));
+    expect(scheme?.documentKind).toBe("marking-scheme");
+    expect(scheme?.official).toBe(true);
+    expect(scheme?.title).toContain("Comprehensive Marking Scheme");
   });
   it("a 2025 filename uploaded in 2026 is never a 2026 paper", () => {
     const html = `<h2>KJSEA 2026 Agriculture</h2>

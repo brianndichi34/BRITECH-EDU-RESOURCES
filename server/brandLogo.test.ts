@@ -27,6 +27,6 @@ describe("BRITECH logo assets", () => {
     expect(html).toContain('og:image:width" content="1200"');
     const manifest = JSON.parse(read("client/public/manifest.webmanifest"));
     expect(manifest.icons.map((i: { src: string }) => i.src)).toContain("/brand/britech-512.png");
-    expect(read("client/public/sw.js")).toContain("britech-shell-v2-logo");
+    expect(read("client/public/sw.js")).toContain("britech-shell-v3-stay-signed-in");
   });
 });
