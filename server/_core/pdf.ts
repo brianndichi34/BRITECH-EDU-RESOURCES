@@ -700,7 +700,16 @@ export function createPdfBuffer(options: PdfOptions): Buffer {
           y -= 12;
         }
       } else {
-        drawSegmentParagraph(block.segments ?? parsePdfInlineSegments(block.text), block.bullet ? "- " : "", 8.3, 12, landscape ? 128 : 88, options.variant === "receipt" ? "0.20 0.27 0.34" : "0.12 0.16 0.21");
+        // Marking-scheme colours: questions dark blue, answers green,
+        // acceptable answers teal, working purple, marks orange.
+        const msLabel = `${block.boldPrefix ?? ""} ${text}`;
+        const msColour = /ANSWER\s*:/i.test(msLabel) ? "0.02 0.45 0.25"
+          : /All acceptable answers/i.test(msLabel) ? "0.02 0.45 0.45"
+          : /^\s*Working/i.test(msLabel.trim()) ? "0.35 0.15 0.55"
+          : /Marks awarded/i.test(msLabel) ? "0.71 0.28 0.02"
+          : /^\s*Q:/.test(msLabel.trim()) ? "0.04 0.16 0.35"
+          : null;
+        drawSegmentParagraph(block.segments ?? parsePdfInlineSegments(block.text), block.bullet ? "- " : "", msColour ? 9.2 : 8.3, msColour ? 13 : 12, landscape ? 128 : 88, msColour ?? (options.variant === "receipt" ? "0.20 0.27 0.34" : "0.12 0.16 0.21"));
       }
       y -= 3;
       continue;
