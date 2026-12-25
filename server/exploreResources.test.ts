@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   EXPLORE_BANDS, EXPLORE_CATEGORIES, EXPLORE_GRADES, EXPLORE_QUICK_START_YEAR,
-  exploreShareText, exploreTargetFor, filterExploreGrades,
+  exploreGradeById, exploreMatchedArea, exploreShareText, exploreTargetFor, filterExploreGrades,
   parseExploreParams, serializeExploreParams,
 } from "../shared/exploreResources";
 import { levelProfile, notesLevelLabel } from "../shared/lessonEngine";
@@ -63,7 +63,16 @@ describe("explore-by-grade catalogue", () => {
       const exams = exploreTargetFor({ gradeId: id, categoryId: "exams" })!;
       expect(exams.view).toBe("examgenerator");
       expect(exams.notice).toContain("KCSE");
+      // The Grade 12 mapping in the Exam Generator is stated, not silent.
+      expect(exams.notice).toContain("shown as Senior School Grade 12");
+      // Share text must not promise Form CBE notes that do not exist.
+      const share = exploreShareText(notes, "https://schemes.briantech.eu.cc/?grade=form-4");
+      expect(share).toContain("KCSE past papers");
+      expect(share).not.toContain("CBE notes");
     }
+    // Hub button/heading name the KCSE route, not "notes", for Form classes.
+    expect(hub).toContain("KCSE past papers & exam practice");
+    expect(hub).toContain("Open {selectedTarget.gradeLabel} KCSE past papers");
   });
 
   it("labels Playgroup as teacher-guided activity areas, not sourced notes", () => {
@@ -127,6 +136,9 @@ describe("explore search", () => {
     expect(filterExploreGrades("playgroup").map(g => g.id)).toEqual(["playgroup"]);
     expect(filterExploreGrades("form").map(g => g.id)).toEqual(["form-3", "form-4"]);
     expect(filterExploreGrades("zzzz nothing")).toEqual([]);
+    // Searching an area surfaces that area, not the grade's default.
+    expect(exploreMatchedArea(exploreGradeById("grade-7")!, "Grade 7 science")).toBe("Integrated Science");
+    expect(exploreMatchedArea(exploreGradeById("grade-7")!, "grade 7")).toBeNull();
     expect(hub).toContain("No grade matches");
     expect(hub).toContain('aria-label="Search grades, bands and learning areas"');
   });
