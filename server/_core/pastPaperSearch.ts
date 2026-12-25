@@ -227,9 +227,14 @@ export function extractPaperLinks(html: string, pageUrl: string, q: { levelKey: 
     const hasYear = context.includes(q.year);
     const aliases = ALIASES[q.area] ?? [q.area.toLowerCase()];
     const hasArea = aliases.some(a => context.toLowerCase().includes(a));
-    if (!(hasYear && hasArea) && !(isDownload && hasArea && score >= 55)) continue;
+    // A year's COMPREHENSIVE marking scheme covers every learning area, so
+    // its label carries level+year but no single subject name — requiring an
+    // area match dropped it and Answers preview failed for every subject.
+    const comprehensiveMarking = isDownload && hasYear && pageOfficial &&
+      /comprehensive marking scheme|marking schemes? for all|all (?:learning areas|subjects)[^<]{0,40}marking/i.test(`${before} ${anchorText}`);
+    if (!comprehensiveMarking && !(hasYear && hasArea) && !(isDownload && hasArea && score >= 55)) continue;
     const embedUrl = embeddablePaperUrl(href);
-    const official = classification==="official" && !!embedUrl && hasYear && hasArea;
+    const official = classification==="official" && !!embedUrl && hasYear && (hasArea || comprehensiveMarking);
     const host = honestSourceName(pageUrl, href);
     const qualityScore = paperQualityScore(href, host);
     if (official) score += 80 + qualityScore;
@@ -249,7 +254,7 @@ export function extractPaperLinks(html: string, pageUrl: string, q: { levelKey: 
     const isMarking = documentKind === "marking-scheme";
     out.push({
       id: `found-${Buffer.from(href).toString("base64url").slice(0, 24)}`,
-      title: official ? `Official KNEC ${q.levelKey} ${q.year} ${q.area} ${isMarking ? "Marking Scheme" : "Question Paper"}` : `${q.levelKey} ${q.year} ${q.area} ${isMarking ? "Marking Scheme / Answers" : documentKind === "collection" ? "Paper & Marking Scheme" : "Question Paper"} — found at ${host}`,
+      title: official && comprehensiveMarking ? `Official KNEC ${q.levelKey} ${q.year} Comprehensive Marking Scheme (all learning areas)` : official ? `Official KNEC ${q.levelKey} ${q.year} ${q.area} ${isMarking ? "Marking Scheme" : "Question Paper"}` : `${q.levelKey} ${q.year} ${q.area} ${isMarking ? "Marking Scheme / Answers" : documentKind === "collection" ? "Paper & Marking Scheme" : "Question Paper"} — found at ${host}`,
       level: PAPER_LEVEL_TABS.find(t => t.key === q.levelKey)!.level, year: q.year, area: q.area,
       sourceName: host, url: href, ...(isMarking ? { markingSchemeUrl: href } : {}),
       kind: "found-link", score, qualityScore, embedUrl, official, classification, documentKind,
