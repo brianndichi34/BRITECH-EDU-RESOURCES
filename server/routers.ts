@@ -204,7 +204,7 @@ export const appRouter = router({
       // Cache prepared previews (30 min): a cold preview re-searches source
       // sites and downloads the scan, which took ~19s and looked broken on
       // phones. Admin-full and paid-gate previews are cached separately.
-      const cacheKey = `${input.levelKey}|${input.area}|${input.year}|${input.mode}|${isAdmin ? "full" : settings.previewPercent}`;
+      const cacheKey = `v2|${input.levelKey}|${input.area}|${input.year}|${input.mode}|${isAdmin ? "full" : settings.previewPercent}`;
       const hit = officialPreviewCache.get(cacheKey);
       if (hit && hit.expires > Date.now()) return hit.value;
       // Deterministic search only here: AI ranking added seconds and the
@@ -223,7 +223,7 @@ export const appRouter = router({
         for (const candidate of candidates.slice(0, 5)) {
           try {
             const part = await fetchOfficialPdf(candidate.url);
-            const head = (await extractPdfText(part)).slice(0, 4000);
+            const head = ((await extractPdfText(part)) || part.toString("latin1")).slice(0, 200000);
             if (/lasjet|mock examination|cluster exam|trial exam/i.test(head)) continue;
             // Text-layer papers must actually be this level+year: a 1995
             // compilation or mock series is never labelled official 2025.
