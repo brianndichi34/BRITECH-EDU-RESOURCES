@@ -11,6 +11,54 @@ import { recordDiagnostic } from "./diagnostics";
 /** Build the API app without binding a port, for local and serverless runtimes. */
 export function createApp() {
   const app = express();
+  app.disable("x-powered-by");
+  app.use((req, res, next) => {
+    res.set({
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "strict-origin-when-cross-origin",
+      "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+      "Cross-Origin-Resource-Policy": "same-site",
+    });
+    next();
+  });
+  // CSRF/Origin defence for state-changing API calls (M-Pesa callback and
+  // OAuth callbacks are server-to-server / top-level GETs, excluded).
+  app.use((req, res, next) => {
+    if (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") return next();
+    if (req.path.includes("/mpesa/callback") || req.path.includes("/payments/mpesa/callback")) return next();
+    const origin = req.headers.origin;
+    if (!origin) return next();
+    let host = ""; try { host = new URL(origin).hostname; } catch { /* block below */ }
+    const allowed = host === "schemes.briantech.eu.cc" || host === "localhost" || host === "127.0.0.1" || host.endsWith(".vercel.app");
+    if (!allowed) return res.status(403).json({ error: "Request origin not allowed." });
+    return next();
+  });
+  app.use(express.json({ limit: "50mb" }));
+  // Per-IP rate limits for auth + expensive public endpoints.
+  const buckets = new Map<string, { count: number; reset: number }>();
+  const limited = (key: string, max: number, windowMs: number) => {
+    const now = Date.now();
+    const b = buckets.get(key);
+    if (!b || b.reset < now) { buckets.set(key, { count: 1, reset: now + windowMs }); return false; }
+    b.count += 1;
+    return b.count > max;
+  };
+  app.use((req, res, next) => {
+    const ip = String(req.headers["x-forwarded-for"] ?? req.ip ?? "unknown").split(",")[0].trim();
+    const email = typeof req.body?.email === "string" ? req.body.email.toLowerCase() : "";
+    let rule: [string, number, number] | null = null;
+    if (req.path === "/api/auth/login") rule = [`login:${ip}:${email}`, 10, 15 * 60 * 1000];
+    else if (req.path === "/api/auth/request-temporary-password") rule = [`temp:${ip}:${email}`, 3, 60 * 60 * 1000];
+    else if (req.path === "/api/auth/register") rule = [`register:${ip}`, 5, 60 * 60 * 1000];
+    else if (req.path.startsWith("/api/auth/password-reset")) rule = [`reset:${ip}:${email}`, 5, 60 * 60 * 1000];
+    else if (req.path.includes("generation.generate") || req.path.includes("extractTextbookToc")) rule = [`gen:${ip}`, 30, 60 * 60 * 1000];
+    else if (req.path.includes("knecPapers.officialPreview") || req.path.includes("knecPapers.searchOnline")) rule = [`knec:${ip}`, 60, 60 * 60 * 1000];
+    else if (req.path.includes("documents.previewPdf")) rule = [`preview:${ip}`, 60, 60 * 60 * 1000];
+    if (rule && limited(rule[0], rule[1], rule[2])) {
+      return res.status(429).json({ error: "Too many requests. Please wait a few minutes and try again." });
+    }
+    return next();
+  });
   app.use(express.json({ limit: "50mb" }));
   app.use((req, res, next) => {
     const started = Date.now();

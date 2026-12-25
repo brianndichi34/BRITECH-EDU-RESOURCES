@@ -105,6 +105,34 @@ export async function initiateTillStkPush(input: { purchaseId: number; amountKes
   return body;
 }
 
+/** Server-to-server STK Push Query: the callback body alone is forgeable
+ *  (buyer knows checkout id, amount, phone), so success is only accepted
+ *  when Safaricom itself confirms ResultCode 0 for this checkout. */
+export async function queryStkPush(checkoutRequestId: string): Promise<"success" | "failed" | "pending"> {
+  const value = config();
+  if (!isMpesaConfigured()) return "pending";
+  try {
+    const ts = timestamp();
+    const token = await accessToken();
+    const response = await fetch(`${value.baseUrl}/mpesa/stkpushquery/v1/query`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        BusinessShortCode: value.shortcode,
+        Password: Buffer.from(`${value.shortcode}${value.passkey}${ts}`).toString("base64"),
+        Timestamp: ts,
+        CheckoutRequestID: checkoutRequestId,
+      }),
+    });
+    const body = await response.json().catch(() => ({})) as { ResultCode?: string | number; errorCode?: string };
+    if (String(body.ResultCode) === "0") return "success";
+    // 1032 cancelled, 1037 timeout, 2001 wrong PIN etc. are terminal;
+    // processing/unknown errors stay pending for reconciliation.
+    if (body.ResultCode !== undefined && body.ResultCode !== null && String(body.ResultCode) !== "") return "failed";
+    return "pending";
+  } catch { return "pending"; }
+}
+
 export async function handleMpesaCallback(payload: unknown) {
   const callback = (payload as { Body?: { stkCallback?: { CheckoutRequestID?: string; ResultCode?: number; CallbackMetadata?: { Item?: Array<{ Name?: string; Value?: string | number }> } } } })?.Body?.stkCallback;
   if (!callback?.CheckoutRequestID) return { accepted: false };
@@ -112,8 +140,12 @@ export async function handleMpesaCallback(payload: unknown) {
   if (purchase) {
     if (purchase.status === "success") return { accepted: true, duplicate: true };
     if (callback.ResultCode !== 0) {
-      await updatePurchaseFromCallback({ checkoutRequestId: callback.CheckoutRequestID, status: "failed" });
-      return { accepted: true, status: "failed" };
+      const verified = await queryStkPush(callback.CheckoutRequestID);
+      if (verified === "failed") {
+        await updatePurchaseFromCallback({ checkoutRequestId: callback.CheckoutRequestID, status: "failed" });
+        return { accepted: true, status: "failed" };
+      }
+      return { accepted: true, status: verified };
     }
     const items = callback.CallbackMetadata?.Item ?? [];
     const amount = Number(items.find(item => item.Name === "Amount")?.Value ?? 0);
@@ -121,9 +153,11 @@ export async function handleMpesaCallback(payload: unknown) {
     const phone = String(items.find(item => item.Name === "PhoneNumber")?.Value ?? "");
     const phoneMatches = !phone || String(purchase.phoneNumber).endsWith(phone.slice(-9));
     if (amount !== Math.round(Number(purchase.amountKes)) || !receipt || !phoneMatches) {
-      await updatePurchaseFromCallback({ checkoutRequestId: callback.CheckoutRequestID, status: "failed" });
-      return { accepted: true, status: "failed" };
+      // Unverified/mismatched metadata must not kill a genuine purchase.
+      return { accepted: true, status: "pending" };
     }
+    const verified = await queryStkPush(callback.CheckoutRequestID);
+    if (verified !== "success") return { accepted: true, status: verified };
     const updatedPurchase = await updatePurchaseFromCallback({ checkoutRequestId: callback.CheckoutRequestID, status: "success", receipt });
     // Payment verification must remain successful even if the email provider is temporarily unavailable.
     if (updatedPurchase) {

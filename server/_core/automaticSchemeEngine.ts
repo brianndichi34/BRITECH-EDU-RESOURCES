@@ -288,6 +288,12 @@ export function generateAutomaticScheme(input: TeachingDocumentInput) {
     const label = clean(match[2] || `${match[3] || "Term interruption"} (${match[5] || "break"})`);
     if (Number.isInteger(weekNumber) && weekNumber >= startWeek && weekNumber < startWeek + input.weeks) breakWeeks.set(weekNumber, label);
   }
+  // Also accept "Week 7 (mid-term break)" free-text form.
+  for (const match of nonTeachingBreaks.matchAll(/(?:Week|Wk)\s*(\d+)\s*\(([^)]+)\)/gi)) {
+    const weekNumber = Number(match[1]);
+    if (Number.isInteger(weekNumber) && weekNumber >= startWeek && weekNumber < startWeek + input.weeks)
+      breakWeeks.set(weekNumber, clean(match[2]));
+  }
   const teachingWeekCount = input.weeks - breakWeeks.size;
   const plannedTeachingLessons = teachingWeekCount * lessonsPerWeek;
   const topicLessonSchedule = allocateTopicsByWorkload(topicSequence, plannedTeachingLessons);

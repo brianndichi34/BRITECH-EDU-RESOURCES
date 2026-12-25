@@ -222,6 +222,12 @@ export async function requestTemporaryPassword(emailInput: unknown, roleInput: u
   if (!user) throw new Error("Unable to create the account.");
   if (role === "admin" && user.role !== "admin") throw new Error("This account is not an administrator.");
 
+  // Never overwrite a permanent password: anyone who knows an email could
+  // otherwise lock the teacher out. Send a reset code instead.
+  if (user.passwordHash && !user.mustChangePassword && !user.passwordExpiresAt) {
+    await requestPasswordReset(email);
+    return { ok: true, resetCodeSent: true, expiresInMinutes: 30 };
+  }
   const password = generateTemporaryPassword();
   await setTemporaryPassword(user.id, await hashPassword(password), new Date(Date.now() + TEMP_PASSWORD_TTL_MS));
   await sendTemporaryPasswordEmail(email, password, role);

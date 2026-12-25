@@ -218,6 +218,9 @@ export function extractPaperLinks(html: string, pageUrl: string, q: { levelKey: 
     let fileName = ""; try { fileName = decodeURIComponent(new URL(href).pathname.split("/").pop() ?? ""); } catch { /* keep empty */ }
     const fileYears = yearsIn(fileName);
     if (fileYears.length && !fileYears.includes(q.year)) continue;
+    // Timetable/instruction downloads sit next to marking-scheme headings on
+    // collection pages and were mislabelled as marking schemes.
+    if (/timetable|time table/i.test(`${before} ${anchorText}`)) continue;
     const rawClassification = classifyPaperText(context);
     const classification = rawClassification === "other" && pageOfficial ? "official" : rawClassification;
     if (classification==="prediction") continue;

@@ -58,7 +58,8 @@ export async function truncatePdfPages(pdf: Buffer, percent = 75): Promise<{ pdf
     const src = await PDFDocument.load(pdf, { ignoreEncryption: false });
     const total = src.getPageCount();
     if (total < 1) return null;
-    const shown = Math.max(1, Math.min(total, Math.floor(total * percent / 100)));
+    let shown = Math.max(1, Math.min(total, Math.floor(total * percent / 100)));
+    if (percent < 100 && total > 1) shown = Math.min(shown, total - 1); // never preview the final page unpaid
     if (shown >= total && percent >= 100) return { pdf, totalPages: total, shownPages: total };
     const out = await PDFDocument.create();
     const pages = await out.copyPages(src, Array.from({ length: shown }, (_, i) => i));
