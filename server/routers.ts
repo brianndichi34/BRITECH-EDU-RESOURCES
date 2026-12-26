@@ -302,9 +302,16 @@ export const appRouter = router({
       let content = cached?.content ?? "";
       if (!content) {
         const result = await searchPastPapersOnline({ ...input, mode: "papers" }, { useAi: false });
-        const primary = result.primaryOfficial;
-        if (!primary) throw new Error("No official KNEC question paper verified yet for this selection, so a marking scheme cannot be prepared from it.");
-        const pdf = await fetchOfficialPdf(primary.url);
+        const candidates = result.found.filter(f => f.official && f.documentKind === "question-paper")
+          .sort((a, b) => Number(/arena\.co\.ke/.test(b.sourceName)) - Number(/arena\.co\.ke/.test(a.sourceName)));
+        if (!candidates.length) throw new Error("No official KNEC question paper verified yet for this selection, so a marking scheme cannot be prepared from it.");
+        // Identity-checked source only: Arena structured links first,
+        // mislabelled blog files never feed the marking scheme.
+        let pdf: Buffer | null = null;
+        for (const candidate of candidates.slice(0, 3)) {
+          try { const part = await fetchOfficialPdf(candidate.url); if (part.length <= 14 * 1024 * 1024) { pdf = part; break; } } catch { /* next */ }
+        }
+        if (!pdf) throw new Error("The official question paper could not be loaded to prepare a marking scheme. Retry shortly.");
         // Permanent engine automatically takes over if AI is not working.
         let aiOk = false;
         try {
