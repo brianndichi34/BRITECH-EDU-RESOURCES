@@ -54,7 +54,7 @@ export async function generateMarkingSchemeFromPaper(input: {
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(110000),
+      signal: AbortSignal.timeout(50000),
       body: JSON.stringify({
         contents: [{ role: "user", parts: [
           { text: markingSchemePrompt(input.level, input.area, input.year) },
