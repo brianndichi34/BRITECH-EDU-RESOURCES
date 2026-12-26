@@ -1029,3 +1029,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .ms-question{color:#0b2a4a;font-weight:700}
 .ms-answer{color:#067647}
 .ms-marks{color:#b54708;font-weight:700}
+.britech-password-wrap{position:relative;display:block}
+.britech-password-wrap input{padding-right:44px!important}
+.britech-password-toggle{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:36px;height:36px;display:grid;place-items:center;border:0;background:transparent;color:#5b7a99;cursor:pointer;border-radius:8px}
+.britech-caps-warning{display:block;margin-top:6px;color:#b45309;font-weight:700}
+.britech-strength{margin:-6px 0 14px;height:6px;background:#e5edf5;border-radius:99px;position:relative}
+.britech-strength span{display:block;height:100%;background:linear-gradient(90deg,#f59e0b,#059669);border-radius:99px;transition:width .2s}
+.britech-strength small{display:block;margin-top:6px;color:#5b7a99;font-size:11px}
